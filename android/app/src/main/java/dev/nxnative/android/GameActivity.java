@@ -80,6 +80,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private PadMotion padMotion;   // a gamepad's own gyroscope and accelerometer as its player's six-axis sensor (PadMotion), the phone's own sensors stay the host's
     private volatile Rumble rumble;   // the game's vibration on the controller's or the phone's vibrator
     private boolean input, started;
+    /**
+     * PEANUTS: the game's screen that shows now, the last one created in this process. A second launch can reach a new instance while the first still shows: Android
+     * resumes the new one before it stops the old one (onStop and surfaceDestroyed after the new onResume and surfaceCreated). The host has one window, one background
+     * state and one audio interruption for the whole process, so a screen another one replaced tells it nothing more: no onStop (the game would stay suspended), no
+     * null surface (the new window's would be let go), no focus loss (the new screen holds the focus), no companion away or stop
+     */
+    private static GameActivity current;
+    private boolean replaced() { return current != this; }
+    private boolean replacing;
     private InputManager inputManager;
     private AudioManager audio;
     private AudioFocusRequest focus;
@@ -90,6 +99,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        replacing = current != null && current != this;   // PEANUTS: a screen still there (not destroyed) that this one replaces, told in attach()
+        current = this;   // PEANUTS: replaced()
         fitOrientation();
         // PEANUTS: the game stays behind the lock screen (GitHub issue #198: after the lid closed it was drawn over the lock screen, which then had no way to the PIN
         // prompt). Only a control command asks for it (--ez show_when_locked true, as Ondevice's), for test runs on a phone that locks
@@ -1065,6 +1076,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void attach() {
         Native.note("the game's screen opened again; the running game carries on");
+        if (replacing) Native.note("the screen it replaces was not stopped yet: its stop, surface and audio focus are no longer passed to the host");   // PEANUTS: replaced()
         log = null;   // the run's log is the first screen's; this one shows no log
         overlay.setVisibility(View.GONE);
         input = Native.hasInput();
@@ -1114,7 +1126,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     @Override protected void onDestroy() {
         runningDisplayMode.clear(this);   // PEANUTS: release this game window's display request
-        dev.peanuts.Companion.stop();   // PEANUTS
+        if (!replaced()) dev.peanuts.Companion.stop();   // PEANUTS (replaced(): the new screen's companion stays)
+        if (current == this) current = null;   // PEANUTS: replaced(); a screen recreated later sets it again in onCreate
         TextInput.gone(this);
         UserPicker.gone(this);
         CtrlScreen.gone(this);
@@ -1273,7 +1286,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN).build())
-                .setOnAudioFocusChangeListener(f -> Native.audioInterrupt(focusState.changed(f)), ui)
+                .setOnAudioFocusChangeListener(f -> { if (!replaced()) Native.audioInterrupt(focusState.changed(f)); }, ui)   // PEANUTS: replaced(): the loss this screen gets when the new one asks for the focus
                 .build();
         // Granted at once calls no listener: an interruption the screen that went saw (a call while in the background) is over for this one
         if (requestFocus()) Native.audioInterrupt(false);
@@ -1431,10 +1444,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onPause() {
         runningDisplayMode.clear(this);   // PEANUTS: a background activity keeps no display request
         resumedNow = false;
-        if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
+        if (started && !replaced()) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }   // PEANUTS: replaced()
         super.onPause();
     }
     @Override protected void onStop() {
+        if (replaced()) { super.onStop(); return; }   // PEANUTS: a screen the new one replaced: the game is in front, in that one
         if (started) { stopped = true; if (!isChangingConfigurations()) hostInBackground = true; Native.lifecycle(1); }
         if (!isChangingConfigurations()) dev.peanuts.Companion.away();   // PEANUTS: Home or another app is in front: the companion's window leaves the second display (a Presentation outlives its activity's stop)
         super.onStop();
@@ -1445,10 +1459,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (started) Native.motionRotation(getDisplay().getRotation());
     }
 
-    @Override public void surfaceCreated(SurfaceHolder h) { Native.setSurface(h.getSurface()); }
+    @Override public void surfaceCreated(SurfaceHolder h) { if (!replaced()) Native.setSurface(h.getSurface()); }   // PEANUTS: replaced()
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); }
-    @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { if (!replaced()) Native.setSurface(h.getSurface()); }   // PEANUTS: replaced()
+    @Override public void surfaceDestroyed(SurfaceHolder h) { if (!replaced()) Native.setSurface(null); }   // PEANUTS: replaced(): the host draws in the new screen's window
 
     private static boolean gamepad(int source) {
         return (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
