@@ -667,7 +667,7 @@ static uint64_t g_pq_in, g_pq_read, g_pq_done, g_pq_fill;   // tickets: reserved
 static vkpanel g_panel; static vkgrid g_grid;
 static _Atomic uint64_t g_panel_ns, g_panel_seed;
 static _Atomic uint32_t g_grid_timed, g_grid_late, g_grid_presents;
-static vkgrid g_fgrid; static _Atomic uint32_t g_fgrid_timed, g_fgrid_late, g_fg_images;   // PEANUTS: DM_VK_FG_GRID (present_one); the present thread's, the counters read by vka_panel_line
+static vkgrid g_fgrid; static _Atomic uint32_t g_fgrid_timed, g_fgrid_late, g_fg_images, g_fgrid_pulled;   // PEANUTS: DM_VK_FG_GRID (present_one); the present thread's, the counters read by vka_panel_line
 static void pres_note(uint64_t n, double t) { if (!n || n >> 31) return; g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }   // PEANUTS: n >> 31 (generated frames' present IDs: present_one)
 static void timing_poll(void) {
     if (!V.display_timing || !g_swap || !vk.vkGetPastPresentationTimingGOOGLE) return;
@@ -963,8 +963,22 @@ static int present_one(const pq_item *it) {
         if (!grid && g_fg_on && g_panel.period && VKA_ENV("DM_VK_FG_GRID", 1)) {
             int lu = VKA_ENV("DM_VK_FG_LEAD_US", 3000); lu = lu < 0 ? 0 : lu > 20000 ? 20000 : lu;   // (0-20 ms: a negative value is no lead, not a huge one)
             uint64_t lead = (VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0) + (uint64_t)lu * 1000ull;
-            int late = 0; grid = vkgrid_next_deadline(&g_fgrid, g_panel.last, g_panel.period, period, now_ns(), lead, &late);
+            int late = 0; uint64_t tnow = now_ns(); grid = vkgrid_next_deadline(&g_fgrid, g_panel.last, g_panel.period, period, tnow, lead, &late);
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; atomic_fetch_add_explicit(&g_fgrid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_fgrid_late, 1, memory_order_relaxed); }
+            // PEANUTS: DM_VK_FG_PULLBACK=1 (live, default 0 = off: on a Galaxy S26 Ultra, 30 fps x4 flow 100 %, 2 and 23 images dropped a minute with it, 0 and 0 without, and the
+            // real image's latency unchanged at ~32 ms, 2026-11-22): the chain only moves later (a late image takes the first point it can have, and the next ones follow
+            // it), so one slow frame left every later image a refresh further ahead for good, up to eight refreshes. When over 120 images (1 s at 120 Hz) every image had
+            // more than a refresh plus 1 ms to spare beyond the lead, the chain is pulled back one refresh: the next image takes the point of the one just queued, which the
+            // compositor then drops (one image, at most once a second), and the latency falls by a refresh
+            if (grid) {
+                static uint64_t minslack = UINT64_MAX; static unsigned nwin;
+                uint64_t r = g_panel.period, first = tnow + (lead > r / 2 ? lead : r / 2), slack = grid > first ? grid - first : 0;
+                if (slack < minslack) minslack = slack;
+                if (++nwin >= 120) {
+                    if (VKA_ENV("DM_VK_FG_PULLBACK", 0) && minslack != UINT64_MAX && minslack >= r + 1000000ull && g_fgrid.last > r) { g_fgrid.last -= r; atomic_fetch_add_explicit(&g_fgrid_pulled, 1, memory_order_relaxed); }
+                    minslack = UINT64_MAX; nwin = 0;
+                }
+            }
         } else if (!g_fg_on || !VKA_ENV("DM_VK_FG_GRID", 1)) g_fgrid.last = 0;
         if (g_fg_on) atomic_fetch_add_explicit(&g_fg_images, 1, memory_order_relaxed);
         // PEANUTS end
@@ -1120,11 +1134,11 @@ void vka_panel_line(unsigned long long frame, const double *iv_ms, unsigned n, u
     if (rs == 1) snprintf(comp, sizeof comp, "loaded, its page asked for %u times", &peanuts_frame_polls ? peanuts_frame_polls() : 0);
     else snprintf(comp, sizeof comp, "%s", rs < 0 ? "not in this build" : rs == 0 ? "pending" : rs == 2 ? "none" : "refused");
     VLOG("panel up to frame %llu: refresh %.3f ms (%.2f Hz, %s); acquire pacer %.3f ms a frame (%s); on-screen for 1 / 2 / 3 / 4+ refreshes: %u / %u / %u / %u frames, no timing %u, discarded %u; "
-         "desired present times on the grid: %u of %u presents, %u started over late%s; frame generation: %u of %u images on the grid, %u started over late%s, swapchain %u images, compositor deadline %.1f ms; companion %s",
+         "desired present times on the grid: %u of %u presents, %u started over late%s; frame generation: %u of %u images on the grid, %u started over late, %u pulled back a refresh%s, swapchain %u images, compositor deadline %.1f ms; companion %s",
          frame, ref, 1000.0 / ref, p ? "measured" : seed ? "the driver's figure, not measured yet" : "not known, 60 Hz assumed", tick_ns / 1e6, src, h[1], h[2], h[3], h[4], none, gone,
          atomic_exchange_explicit(&g_grid_timed, 0, memory_order_relaxed), atomic_exchange_explicit(&g_grid_presents, 0, memory_order_relaxed), atomic_exchange_explicit(&g_grid_late, 0, memory_order_relaxed),
          VKA_ENV("DM_VK_PRESENT_GRID", 1) ? "" : " (DM_VK_PRESENT_GRID=0)",
-         atomic_exchange_explicit(&g_fgrid_timed, 0, memory_order_relaxed), atomic_exchange_explicit(&g_fg_images, 0, memory_order_relaxed), atomic_exchange_explicit(&g_fgrid_late, 0, memory_order_relaxed),
+         atomic_exchange_explicit(&g_fgrid_timed, 0, memory_order_relaxed), atomic_exchange_explicit(&g_fg_images, 0, memory_order_relaxed), atomic_exchange_explicit(&g_fgrid_late, 0, memory_order_relaxed), atomic_exchange_explicit(&g_fgrid_pulled, 0, memory_order_relaxed),
          VKA_ENV("DM_VK_FG_GRID", 1) ? "" : " (DM_VK_FG_GRID=0)", g_nimg, atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) / 1e6, comp);   // PEANUTS: frame generation, swapchain, deadline
 }
 // PEANUTS end
