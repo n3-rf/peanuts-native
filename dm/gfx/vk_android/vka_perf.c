@@ -39,6 +39,7 @@ static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static APerformanceHintSession *g_s; static int g_state;   // 0 not tried, 1 usable, -1 not available / off
 enum { MAXT = 16 };
 static int32_t g_tid[MAXT]; static int g_nt, g_dirty;
+static uint8_t g_game[MAXT];   // PEANUTS: which of g_tid are game threads (DM_VK_ADPF_GAME: replaced at each look; the host's threads stay)
 static int64_t g_target = 16666667;
 
 static int avail(void) {
@@ -92,10 +93,62 @@ void vka_perf_thread(int nice) {
     int32_t t = (int32_t)gettid();
     pthread_mutex_lock(&g_mu);
     int k = 0; while (k < g_nt && g_tid[k] != t) k++;
-    if (k == g_nt && g_nt < MAXT) { g_tid[g_nt++] = t; g_dirty = 1; }
+    if (k == g_nt && g_nt < MAXT) { g_game[g_nt] = 0; g_tid[g_nt++] = t; g_dirty = 1; }   // PEANUTS: g_game
     session_update();
     pthread_mutex_unlock(&g_mu);
+    void vka_perf_game_start(void); vka_perf_game_start();   // PEANUTS
 }
+// PEANUTS begin: the game's own busy threads in the session too (DM_VK_ADPF_GAME=<pct>, live; default 0 = off until a phone A/B shows it helps). Only the host's threads
+// join above (the replay, the encoder, the present and completion threads), so the clocks the session asks for never reach the game's threads ("0x<id> <name>": BOTW's
+// main thread at 20 % of a core and two Workers at 13 and 11 %, Galaxy S26 Ultra 2026-11-22), which deliver the frames the replay waits for. Every 5 s, on a thread of its
+// own (reading ~100 /proc entries takes milliseconds, not for the replay's thread), each game thread's CPU time since the last look: those at pct % of a core or more
+// are the session's game threads until the next look (at most what MAXT leaves). nx2android does the same (15 %, every 300 frames)
+static int game_share(int32_t tid, char *name, size_t n, uint64_t *ticks) {   // the thread's name and utime + stime (clock ticks) from /proc/self/task/<tid>/stat
+    char path[64], b[512]; snprintf(path, sizeof path, "/proc/self/task/%d/stat", (int)tid);
+    FILE *f = fopen(path, "re"); if (!f) return 0;
+    size_t r = fread(b, 1, sizeof b - 1, f); fclose(f); b[r] = 0;
+    char *o = strchr(b, '('), *c = strrchr(b, ')'); if (!o || !c || c < o) return 0;
+    size_t len = (size_t)(c - o - 1); if (len >= n) len = n - 1; memcpy(name, o + 1, len); name[len] = 0;
+    unsigned long long ut = 0, st = 0; int field = 3; char *q = c + 2, *e;   // fields after the name start at 3 (state); utime is 14, stime 15
+    while (*q && field < 14) { if (*q++ == ' ') field++; }
+    ut = strtoull(q, &e, 10); st = strtoull(e, NULL, 10);
+    *ticks = (uint64_t)(ut + st); return 1;
+}
+static void *game_main(void *arg) {
+    (void)arg; pthread_setname_np(pthread_self(), "vk-adpf-scan");
+    enum { NP = 256 }; static struct { int32_t tid; uint64_t ticks; } prev[NP]; int np = 0; struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+    long hz = sysconf(_SC_CLK_TCK); if (hz <= 0) hz = 100;
+    for (;;) {
+        sleep(5);
+        int pct = VKA_ENV("DM_VK_ADPF_GAME", 0);
+        struct timespec t1; clock_gettime(CLOCK_MONOTONIC, &t1); double dt = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9; t0 = t1;
+        int32_t hot[MAXT]; int nh = 0, nn = 0; static struct { int32_t tid; uint64_t ticks; } cur[NP];
+        DIR *d = pct > 0 ? opendir("/proc/self/task") : NULL; struct dirent *de;
+        while (d && (de = readdir(d)) && nn < NP) {
+            int32_t tid = (int32_t)atoi(de->d_name); char nm[32]; uint64_t tk;
+            if (tid <= 0 || !game_share(tid, nm, sizeof nm, &tk) || strncmp(nm, "0x", 2)) continue;
+            cur[nn].tid = tid; cur[nn++].ticks = tk;
+            for (int i = 0; i < np; i++) if (prev[i].tid == tid) { if (dt > 0 && tk >= prev[i].ticks && (double)(tk - prev[i].ticks) / (double)hz >= dt * pct / 100.0 && nh < MAXT) hot[nh++] = tid; break; }
+        }
+        if (d) closedir(d);
+        memcpy(prev, cur, sizeof cur[0] * (size_t)nn); np = nn;
+        pthread_mutex_lock(&g_mu);
+        int32_t keep[MAXT]; uint8_t kg[MAXT]; int nk = 0, was = 0, same = 1;
+        for (int i = 0; i < g_nt; i++) if (!g_game[i]) { keep[nk] = g_tid[i]; kg[nk++] = 0; } else was++;
+        for (int i = 0; i < nh && nk < MAXT; i++) { keep[nk] = hot[i]; kg[nk++] = 1; }
+        if (nk != g_nt) same = 0; else for (int i = 0; i < nk; i++) if (keep[i] != g_tid[i]) same = 0;
+        if (!same) { memcpy(g_tid, keep, sizeof keep[0] * (size_t)nk); memcpy(g_game, kg, (size_t)nk); g_nt = nk; g_dirty = 1; session_update();
+                     int ng = 0; for (int i = 0; i < nk; i++) ng += kg[i];
+                     static int nl; if (nl++ < 8) VLOG("ADPF session: %d game thread(s) at %d %% of a core or more (was %d), %d threads in all (DM_VK_ADPF_GAME)", ng, pct, was, nk); }
+        pthread_mutex_unlock(&g_mu);
+    }
+    return NULL;
+}
+void vka_perf_game_start(void) {
+    static _Atomic int once; if (atomic_exchange(&once, 1)) return;
+    pthread_t th; if (!pthread_create(&th, NULL, game_main, NULL)) pthread_detach(th);
+}
+// PEANUTS end
 // Once per frame, on the thread that presents (mtl_present): the present period the game asked for, and this thread's CPU time since its last present as the work done
 // DM_VK_ADPF_SPAN=p (live; default 0 = off): the reports with GPU time say how long the frame's work took, not how long the frame was shown. Without it the total
 // duration of each report is the wall time between two presents, which is the present period itself: every report reads "exactly on target" whatever the work took
