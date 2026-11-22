@@ -699,5 +699,6 @@ void vka_fps_fg(int state, int mult);
 // and the output period for the window's frame rate (0 = frame generation off). Present thread only
 enum { VKA_FG_MAX = 3 };
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format, vka_img **gen, double *hold, double *out_period);
+uint64_t vka_fg_gpu_ns(void);   // PEANUTS: a generation submission's time to its end on the GPU, p90 (DM_VK_FG_LEAD_FLOOR; 0: not known)
 uint64_t vka_refresh_ns(void);   // vka_present.c: the panel's refresh period in ns from display timing, 0 when not known (present thread)
 #include "vka_tf.h"   // PEANUTS: NVN transform feedback (vka_tf.c)

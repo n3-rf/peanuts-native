@@ -717,9 +717,9 @@ static void timing_poll(void) {
         static uint32_t nrep; nrep += n;
         if (nrep >= 1200) {   // (about 10 s at 120 images a second)
             nrep = 0;
-            VLOG("grid margin: frame generation %.2f ms (DM_VK_FG_LEAD_AUTO=%d; raised %u, lowered %u; %u of %u shown late, %u dropped), game frames %.2f ms (DM_VK_PRESENT_LEAD_AUTO=%d; raised %u, lowered %u; %u of %u shown late, %u dropped; chain pulled back %u times, DM_VK_PRESENT_PULLBACK=%d)",
-                 g_flead.lead / 1e6, VKA_ENV("DM_VK_FG_LEAD_AUTO", 1), g_flead.ups, g_flead.downs, g_flead.late, g_flead.shown, g_flead.dropped,
-                 g_rlead.lead / 1e6, VKA_ENV("DM_VK_PRESENT_LEAD_AUTO", 1), g_rlead.ups, g_rlead.downs, g_rlead.late, g_rlead.shown, g_rlead.dropped,
+            VLOG("grid margin: frame generation %.2f ms, floor %.2f ms (DM_VK_FG_LEAD_AUTO=%d, DM_VK_FG_LEAD_FLOOR=%d; raised %u, lowered %u; %u of %u shown a refresh late, %u later, %u dropped; %u not judged, unsteady), game frames %.2f ms (DM_VK_PRESENT_LEAD_AUTO=%d; raised %u, lowered %u; %u of %u shown a refresh late, %u later, %u dropped; %u not judged; chain pulled back %u times, DM_VK_PRESENT_PULLBACK=%d)",
+                 vklead_margin(&g_flead) / 1e6, g_flead.floor / 1e6, VKA_ENV("DM_VK_FG_LEAD_AUTO", 1), VKA_ENV("DM_VK_FG_LEAD_FLOOR", 1), g_flead.ups, g_flead.downs, g_flead.late, g_flead.shown, g_flead.far, g_flead.dropped, g_flead.unsteady,
+                 vklead_margin(&g_rlead) / 1e6, VKA_ENV("DM_VK_PRESENT_LEAD_AUTO", 1), g_rlead.ups, g_rlead.downs, g_rlead.late, g_rlead.shown, g_rlead.far, g_rlead.dropped, g_rlead.unsteady,
                  atomic_load_explicit(&g_grid_pulled, memory_order_relaxed), VKA_ENV("DM_VK_PRESENT_PULLBACK", 0));
         }
     }
@@ -992,15 +992,16 @@ static int present_one(const pq_item *it) {
         // a desired present time on the measured grid, one hold after the last (vka_panel.h vkgrid_next). The period is never shorter than the host's frame limit allows,
         // as in vka_fg_frame: a game on the host's 120 Hz tick held to 60 fps declares 8.3 ms, went out untimed and landed 1 and 3 refreshes apart. The lines below
         // remain for frame generation, for periods that are no whole number of refreshes, and until the grid is measured
-        uint64_t grid = 0;
+        uint64_t grid = 0; uint32_t lead_hold = 0;   // PEANUTS: lead_hold, the hold the grid timed this image at (vka_leadauto.h vklead_steady)
         if (!g_fg_on && it->ticket && g_panel.period && VKA_ENV("DM_VK_PRESENT_GRID", 1)) {
             int nxhost_fps_limit_get(void) __attribute__((weak));
             int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0, late = 0; uint64_t per = period;
             if (lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;
             // PEANUTS(upstream-candidate): honor the compositor queue deadline, not merely a future desired-present timestamp.
             uint64_t lead = VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0;
-            lead_init(); if (VKA_ENV("DM_VK_PRESENT_LEAD_AUTO", 1)) lead += g_rlead.lead;   // PEANUTS: DM_VK_PRESENT_LEAD_AUTO (live, 1; 0 = the deadline alone, as before): vka_leadauto.h
+            lead_init(); if (VKA_ENV("DM_VK_PRESENT_LEAD_AUTO", 1)) lead += vklead_margin(&g_rlead);   // PEANUTS: DM_VK_PRESENT_LEAD_AUTO (live, 1; 0 = the deadline alone, as before): vka_leadauto.h
             uint64_t tnow = now_ns(); grid = vkgrid_next_deadline(&g_grid, g_panel.last, g_panel.period, per, tnow, lead, &late);
+            if (grid) lead_hold = vkpanel_hold(per, g_panel.period);
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; atomic_fetch_add_explicit(&g_grid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_grid_late, 1, memory_order_relaxed); }
             // PEANUTS: DM_VK_PRESENT_PULLBACK=1 (live, default 0 = off: a trial). The chain only moves later: a late frame takes the first point it can have and the next
             // ones follow it, so on a Galaxy S26 Ultra at 120 fps (2026-11-22, the menu of BotW) the time from queue to screen stepped between 16.7 and 27.8 ms. When over
@@ -1029,9 +1030,10 @@ static int present_one(const pq_item *it) {
         if (!grid && g_fg_on && g_panel.period && VKA_ENV("DM_VK_FG_GRID", 1)) {
             int lu = VKA_ENV("DM_VK_FG_LEAD_US", 3000); lu = lu < 0 ? 0 : lu > 20000 ? 20000 : lu;   // (0-20 ms: a negative value is no lead, not a huge one)
             // PEANUTS: DM_VK_FG_LEAD_AUTO (live, default 1; 0 = DM_VK_FG_LEAD_US): the margin set from the display's reports (vka_leadauto.h) instead of a phone's figure
-            lead_init(); uint64_t margin = VKA_ENV("DM_VK_FG_LEAD_AUTO", 1) ? g_flead.lead : (uint64_t)lu * 1000ull;
+            lead_init(); vklead_floor(&g_flead, vka_fg_gpu_ns()); uint64_t margin = VKA_ENV("DM_VK_FG_LEAD_AUTO", 1) ? vklead_margin(&g_flead) : (uint64_t)lu * 1000ull;   // (floor: DM_VK_FG_LEAD_FLOOR, vka_framegen.c)
             uint64_t lead = (VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0) + margin;
             int late = 0; uint64_t tnow = now_ns(); grid = vkgrid_next_deadline(&g_fgrid, g_panel.last, g_panel.period, period, tnow, lead, &late);
+            if (grid) lead_hold = vkpanel_hold(period, g_panel.period);
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; atomic_fetch_add_explicit(&g_fgrid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_fgrid_late, 1, memory_order_relaxed); }
             // PEANUTS: DM_VK_FG_PULLBACK=1 (live, default 0 = off: on a Galaxy S26 Ultra, 30 fps x4 flow 100 %, 2 and 23 images dropped a minute with it, 0 and 0 without, and the
             // real image's latency unchanged at ~32 ms, 2026-11-22): the chain only moves later (a late image takes the first point it can have, and the next ones follow
@@ -1097,7 +1099,10 @@ static int present_one(const pq_item *it) {
         static uint32_t gen_id;   // PEANUTS: generated frames get present IDs of their own (bit 31 set; pres_note leaves them out), so their timings can be told apart (DM_VK_PRESENT_TRACE)
         VkPresentTimeGOOGLE pt = {it->ticket ? (uint32_t)it->ticket : 0x80000000u | (++gen_id & 0x7fffffffu), want};
         lead_init(); if (!it->ticket) vklead_queued(&g_flead, pt.presentID); else if (!g_fg_on) vklead_queued(&g_rlead, pt.presentID);   // PEANUTS: vka_leadauto.h
-        g_timed_ids[TIMED_SLOT(pt.presentID)] = grid && (!it->ticket || !g_fg_on) ? pt.presentID : ~pt.presentID;   // PEANUTS: (above; a game frame under frame generation is neither margin's)
+        // PEANUTS: (above; a game frame under frame generation is neither margin's, and an image outside a steady stream teaches neither: vklead_steady)
+        {   vklead *ls = !it->ticket ? &g_flead : !g_fg_on ? &g_rlead : NULL;
+            int teach = ls && vklead_steady(ls, now_ns(), grid ? lead_hold : 0, g_panel.period) && grid;   // (an untimed image ends the run)
+            g_timed_ids[TIMED_SLOT(pt.presentID)] = teach ? pt.presentID : ~pt.presentID; }
         VkPresentTimesInfoGOOGLE ptv = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, .swapchainCount = 1, .pTimes = &pt};
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .pNext = V.display_timing ? &ptv : NULL, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_sdone[idx], .swapchainCount = 1, .pSwapchains = &g_swap, .pImageIndices = &idx};
         // PEANUTS: trace the original target as well as the API timestamp; a midpoint request and a missed GPU deadline are different failures.

@@ -59,6 +59,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     if (atomic_load(&g_on) > 0) { atomic_store(&g_state, -1); reason("%s", "not in this build (built without NX_LSFG)"); vka_fps_fg(-1, 1); }
     return 0;
 }
+uint64_t vka_fg_gpu_ns(void) { return 0; }   // PEANUTS: (DM_VK_FG_LEAD_FLOOR)
 #else
 enum { NFG = 3 };
 static struct {
@@ -237,6 +238,44 @@ static void fg_dump(unsigned k, uint64_t count, size_t ng) {
     if (mem) vk.vkFreeMemory(V.dev, mem, NULL);
 }
 
+// PEANUTS begin: DM_VK_FG_LEAD_FLOOR (live, default 1; vka_present.c): the floor of frame generation's margin (DM_VK_FG_LEAD_AUTO) is the time a generation
+// submission takes from its vkQueueSubmit to its end on the GPU, the 90th percentile of the last 64 timed. The submission waits for the game frame's own work, so this is
+// the time its first generated image still needs once queued (on a Galaxy S26 Ultra, 30 fps x4: 3.1 ms, p90 3.3, read in the display's reports 2026-11-22). Without it
+// the margin fell to 0 within a minute of steady play, where nothing tries it (the grid's chain only moves later), and the next jump of the chain dropped images
+// (a margin of 0 dropped ~60 a minute). A thread of its own waits for one submission at a time (the one handed over while it is idle); the slot's fence is not reset
+// while it waits (fg_gw_release). Nothing runs while DM_VK_FG_LEAD_AUTO is 0
+static pthread_mutex_t g_gw_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_gw_cv = PTHREAD_COND_INITIALIZER;
+static VkFence g_gw_f; static uint64_t g_gw_t; static int g_gw_slot = -1, g_gw_up;   // the submission being waited for (slot -1: none), when it was handed to the queue
+static uint64_t g_gw_s[64]; static unsigned g_gw_n; static _Atomic uint64_t g_gw_p90;
+static int u64cmp(const void *a, const void *b) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b; return x < y ? -1 : x > y; }
+static void *fg_gw_main(void *a) {
+    (void)a; pthread_setname_np(pthread_self(), "vk-fggpu"); void vka_perf_thread(int nice); vka_perf_thread(-8);   // (as vk-tlsig: woken late, it would read the GPU slower than it is)
+    pthread_mutex_lock(&g_gw_mu);
+    for (;;) {
+        while (!g_gw_f) pthread_cond_wait(&g_gw_cv, &g_gw_mu);
+        VkFence f = g_gw_f; uint64_t t = g_gw_t; pthread_mutex_unlock(&g_gw_mu);
+        VkResult r = vk.vkWaitForFences(V.dev, 1, &f, VK_TRUE, 1000000000ull); uint64_t d = now_ns() - t;
+        pthread_mutex_lock(&g_gw_mu);
+        if (r == VK_SUCCESS) {
+            g_gw_s[g_gw_n++ % 64] = d;
+            if (g_gw_n >= 64 && g_gw_n % 16 == 0) { uint64_t c[64]; memcpy(c, g_gw_s, sizeof c); qsort(c, 64, sizeof c[0], u64cmp); atomic_store_explicit(&g_gw_p90, c[57], memory_order_relaxed); }
+        }
+        g_gw_f = VK_NULL_HANDLE; g_gw_slot = -1; pthread_cond_broadcast(&g_gw_cv);
+    }
+    return NULL;
+}
+static void fg_gw_take(unsigned k, VkFence f, uint64_t t) {   // after a submission: time it when the thread is idle
+    if (!VKA_ENV("DM_VK_FG_LEAD_AUTO", 1) || !VKA_ENV("DM_VK_FG_LEAD_FLOOR", 1)) return;
+    pthread_mutex_lock(&g_gw_mu);
+    if (!g_gw_up) { pthread_t th; g_gw_up = pthread_create(&th, NULL, fg_gw_main, NULL) ? -1 : 1; if (g_gw_up > 0) pthread_detach(th); }
+    if (g_gw_up > 0 && !g_gw_f) { g_gw_f = f; g_gw_t = t; g_gw_slot = (int)k; pthread_cond_signal(&g_gw_cv); }
+    pthread_mutex_unlock(&g_gw_mu);
+}
+static void fg_gw_release(unsigned k) {   // before slot k's fence is reset: the thread is done waiting for it
+    pthread_mutex_lock(&g_gw_mu); while (g_gw_slot == (int)k) pthread_cond_wait(&g_gw_cv, &g_gw_mu); pthread_mutex_unlock(&g_gw_mu);
+}
+uint64_t vka_fg_gpu_ns(void) { return VKA_ENV("DM_VK_FG_LEAD_FLOOR", 1) ? atomic_load_explicit(&g_gw_p90, memory_order_relaxed) : 0; }
+// PEANUTS end
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format, vka_img **gen, double *hold, double *out_period) {
     settings_init();
     *hold = 0; *out_period = 0;
@@ -318,6 +357,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     }
     vk.vkWaitForFences(V.dev, 1, &F.fr[k].fence, VK_TRUE, UINT64_MAX);
     if (F.fr[k].held) { vka_tex_drop(F.fr[k].held); F.fr[k].held = NULL; }
+    fg_gw_release(k);   // PEANUTS: DM_VK_FG_LEAD_FLOOR
     vk.vkResetFences(V.dev, 1, &F.fr[k].fence);
     VkCommandBuffer cb = F.fr[k].cb; vk.vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
@@ -339,6 +379,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .pNext = &ti, .waitSemaphoreCount = fence ? 1 : 0, .pWaitSemaphores = &V.tl, .pWaitDstStageMask = &st,
                        .commandBufferCount = 1, .pCommandBuffers = &cb};
     pthread_mutex_lock(&V.qmu); VkResult r = vk.vkQueueSubmit(V.q, 1, &si, F.fr[k].fence); pthread_mutex_unlock(&V.qmu);
+    if (!r) fg_gw_take(k, F.fr[k].fence, now_ns());   // PEANUTS: DM_VK_FG_LEAD_FLOOR
     F.fr[k].held = im;   // the window texture stays alive until this submission is done
     if (r) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("frame generation submission %d", r); ng = 0; }
     { static int last, left; int d = VKA_ENV("DM_LSFG_DUMP", 0);   // (see fg_dump)
