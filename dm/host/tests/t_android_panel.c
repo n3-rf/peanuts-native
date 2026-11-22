@@ -124,6 +124,16 @@ int main(void) {
     CHECK(!z.seed && !z.period, "33 ms");
     vkpanel_seed(&z, SIXTY); run(&z, 1000000000, THOR, 100, NULL); CHECK(z.period, "a good seed after bad ones");
     vkpanel_seed(&z, 2000000); CHECK(!z.period && !z.seed, "a bad seed drops the estimate");
+    {   // PEANUTS: a 240 Hz vsync over a 120 Hz panel (Galaxy S26 Ultra: 240.00 Hz reported, frames 16.67 and 25.00 ms apart), folded as vka_present.c does: the grid is 8.33 ms, at 60 and 40 fps and at 30 fps (4)
+        CHECK(vkpanel_fold(4166667) == 8333334 && vkpanel_fold(1000000) == 4000000 && vkpanel_fold(SIXTY) == SIXTY && !vkpanel_fold(0), "vkpanel_fold");
+        static const int hold[] = {2, 3, 4};
+        for (int h = 0; h < 3; h++) {
+            vkpanel q = {0}; const uint64_t vs = 4166667, r = 2 * vs; uint64_t t = 3000000000ull; vkpanel_seed(&q, vkpanel_fold(vs));
+            CHECK(q.seed == r, "a 4.17 ms vsync seeds 8.33 ms: %llu", (unsigned long long)q.seed);
+            for (int i = 0; i < 600; i++) { t += r * (uint64_t)(h == 0 ? (rnd() % 3 ? 2 : 3) : hold[h]); vkpanel_sample(&q, (uint64_t)((int64_t)t + jitter(30000))); }
+            CHECK(q.period && vkpn_absdiff(q.period, r) < 2000, "240 Hz vsync, frames %d refreshes of 120 Hz: estimate %llu", hold[h], (unsigned long long)q.period);
+        }
+    }
 
     // ---- a pacing period as whole refreshes ----
     CHECK(vkpanel_fit(SIXTY, THOR) == THOR && vkpanel_fit(33333333, THOR) == 2 * THOR && vkpanel_fit(50000000, THOR) == 3 * THOR, "60 / 30 / 20 on 59.83 Hz");

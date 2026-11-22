@@ -29,6 +29,14 @@ typedef struct {
 static inline uint64_t vkpn_absdiff(uint64_t a, uint64_t b) { return a > b ? a - b : b - a; }
 static inline void vkpanel_reset(vkpanel *p, uint64_t t) { p->period = 0; p->last = p->t0 = t; p->n = p->blocks = p->bad = 0; }
 // The driver's refresh period. One within 1 % of the last is the same panel mode (the driver's own figure wanders by 0.01-0.02 Hz); another starts over
+// PEANUTS: a figure below VKPN_MIN_NS is doubled up to twice (at most 4x) when that brings it in: it is the display's vsync, not its frame rate. A Galaxy S26 Ultra
+// reports 240.00 Hz (4.17 ms; Android's mode: vsyncRate 240, peakRefreshRate 120) while its frames land 8.33 ms apart (127 presents of 2026-11-22: 16.67 and 25.00 ms,
+// never an odd multiple of 4.17), and was "not known, 60 Hz assumed" with no desired present time. A multiple of the vsync is always on it, so a panel that does
+// show every vsync loses only grid points. vka_present.c folds the driver's figure before it is stored (refresh_fold, DM_VK_REFRESH_FOLD)
+static inline uint64_t vkpanel_fold(uint64_t refresh_ns) {
+    for (int i = 0; i < 2 && refresh_ns && refresh_ns < VKPN_MIN_NS; i++) refresh_ns *= 2;
+    return refresh_ns;
+}
 static inline void vkpanel_seed(vkpanel *p, uint64_t refresh_ns) {
     if (refresh_ns < VKPN_MIN_NS || refresh_ns > VKPN_MAX_NS) { if (p->seed) { p->seed = 0; vkpanel_reset(p, 0); } return; }
     if (p->seed && vkpn_absdiff(p->seed, refresh_ns) * 100 < p->seed) return;

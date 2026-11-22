@@ -20,6 +20,9 @@
 #include "vka_present_fit.h"
 #include "vka_ovl.h"
 #include "vka_panel.h"   // PEANUTS: the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
+// PEANUTS: the driver's refresh folded to the panel's frame rate (vka_panel.h vkpanel_fold: a 240 Hz vsync over a 120 Hz panel is 120 Hz). DM_VK_REFRESH_FOLD=0
+// (live, default 1): the figure as reported, as before (4.17 ms is then "not known, 60 Hz assumed"); a change is read again within 30 presents (refresh_poll)
+static uint64_t refresh_fold(uint64_t ns) { return VKA_ENV("DM_VK_REFRESH_FOLD", 1) ? vkpanel_fold(ns) : ns; }
 #include <android/native_window.h>
 #include <dlfcn.h>
 #include <math.h>
@@ -626,7 +629,7 @@ static int swap_create(void) {
         }
     }
     g_refresh_ns = 0;
-    if (V.display_timing && vk.vkGetRefreshCycleDurationGOOGLE) { VkRefreshCycleDurationGOOGLE rc; if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, sw, &rc)) g_refresh_ns = rc.refreshDuration; }
+    if (V.display_timing && vk.vkGetRefreshCycleDurationGOOGLE) { VkRefreshCycleDurationGOOGLE rc; if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, sw, &rc)) g_refresh_ns = refresh_fold(rc.refreshDuration); }   // PEANUTS: a vsync faster than the panel shows frames is its frame rate (refresh_fold)
     g_last_desired = 0; g_recreate = 0;
     g_refresh_n = 0;
     VLOG("swapchain %ux%u, %u images, format %d, FIFO, transform %#x (surface %#x%s), refresh %.2f Hz%s", ext.width, ext.height, g_nimg, pick.format, pre, caps.currentTransform,
@@ -721,11 +724,12 @@ static void refresh_poll(void) {
     if (!V.display_timing || !vk.vkGetRefreshCycleDurationGOOGLE) return;
     // After a window frame rate change every 30 presents until 300; with frame generation on also every 240 after that (the panel may change on its own: LTPO, thermal)
     static unsigned slow;
+    { static int fold = -1; int f = VKA_ENV("DM_VK_REFRESH_FOLD", 1); if (fold >= 0 && f != fold) g_refresh_n = 1; fold = f; }   // PEANUTS: DM_VK_REFRESH_FOLD changed: read the refresh again
     if (g_refresh_n ? ++g_refresh_n % 30 : !g_fg_on || ++slow % 240) return;
     VkRefreshCycleDurationGOOGLE rc;
     // A reading within 1 % of the last is the same refresh (the driver's estimate drifts by 0.01-0.02 Hz: 60.22 / 60.23 / 60.24 Hz): taken without a line, and the chain of
     // desired present times goes on; before 2026-11-03 each drift logged a line and restarted the chain (one frame paced from "now" instead of its slot)
-    if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && rc.refreshDuration != g_refresh_ns) {
+    if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && (rc.refreshDuration = refresh_fold(rc.refreshDuration)) != g_refresh_ns) {   // PEANUTS: refresh_fold (above)
         uint64_t a = rc.refreshDuration, b = g_refresh_ns, d = a > b ? a - b : b - a;
         if (b && d * 100 < b) g_refresh_ns = a;
         else { VLOG("display refresh %.2f Hz", 1e9 / rc.refreshDuration); g_refresh_ns = rc.refreshDuration; g_last_desired = 0; }
