@@ -68,7 +68,7 @@ void nxhost_set_window(ANativeWindow *w) {
 enum { NFRAME = 3, MAXIMG = 8, PQ = 8, PRING = 512 };
 static ANativeWindow *g_win; static VkSurfaceKHR g_surf; static VkSwapchainKHR g_swap; static VkFormat g_swap_fmt; static VkExtent2D g_ext;
 static VkImage g_simg[MAXIMG]; static VkSemaphore g_sdone[MAXIMG]; static uint32_t g_nimg;
-static struct { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; vka_img *held; int used; } g_fr[NFRAME];
+static struct { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; vka_img *held; int used; int sub; } g_fr[NFRAME];   // PEANUTS: sub, the fence was handed to the queue (present_one)
 static VkCommandPool g_ppool; static unsigned g_fi;
 static uint64_t g_refresh_ns, g_last_desired, g_drawable_ns;
 static int g_recreate;
@@ -897,7 +897,29 @@ static int present_one(const pq_item *it) {
           VRED("DM_VK_TEST_HANG=%d: present ticket %llu waits for fence %llu (%llu handed to the queue)", mode, (unsigned long long)it->ticket, (unsigned long long)wv[1], (unsigned long long)V.tl_queued); } }
     void vka_qhold_add(int k, uint64_t ns); uint64_t th0 = now_ns();
     r = vka_hung() ? VK_ERROR_DEVICE_LOST : vk.vkQueueSubmit(V.q, 1, &si, g_fr[k].fence);
+    g_fr[k].sub = !r;   // PEANUTS: (DM_VK_PRESENT_PREVWAIT below)
     uint64_t th1 = now_ns();
+    // PEANUTS begin: DM_VK_PRESENT_PREVWAIT=1 (live, default 0 until an A/B on the phone): with frame generation, once this copy is in the queue the lock is let go while
+    // the previous present's copy finishes on the GPU, then taken again to present. vkQueuePresentKHR waits in Android's queueBuffer for the GPU end of the buffer
+    // queued before ("Throttling EGL Production": the swapchain connects as NATIVE_WINDOW_API_EGL), the copy that signalled g_fr[prev].fence, and it waited with V.qmu
+    // held: on a Galaxy S26 Ultra at 30 fps x4 (Perfetto, 2026-11-22, 28.5 s) vkQueuePresentKHR took 7.87 ms a game frame under the lock, 6.76 of it in that wait,
+    // while vk-enc slept on the lock with the next frame's parts (1,578 times) and vk-replay waited for vk-enc 2.80 ms a frame; in the heavy state (10-13 % of 5 s
+    // windows) the lock was held 12-13.5 ms a frame. The copy is already queued, so the next frame's parts that go in meanwhile run after it on the GPU, not before;
+    // the present thread waits as long as before, and the desired time below is chosen after the wait
+    if (!r && g_fg_on && VKA_ENV("DM_VK_PRESENT_PREVWAIT", 0)) {
+        static uint64_t n, nw, sum, mx; unsigned pk = (k + NFRAME - 1) % NFRAME; uint64_t w = 0;
+        if (g_fr[pk].sub && vk.vkGetFenceStatus(V.dev, g_fr[pk].fence) == VK_NOT_READY) {
+            pthread_mutex_unlock(&V.qmu);
+            uint64_t t0 = now_ns(); if (!vka_hung()) vk.vkWaitForFences(V.dev, 1, &g_fr[pk].fence, VK_TRUE, vka_hang_ns());   // (a timeout: queueBuffer waits as before)
+            w = now_ns() - t0; nw++;
+            pthread_mutex_lock(&V.qmu);
+            th1 = now_ns();   // (the time under the lock below leaves the wait out)
+        }
+        n++; sum += w; if (w > mx) mx = w;
+        if (n == 600) { VLOG("present: %llu of %llu presents waited for the previous copy outside the queue lock (%.2f ms on average, %.1f at most; DM_VK_PRESENT_PREVWAIT)",
+                             (unsigned long long)nw, (unsigned long long)n, nw ? sum / 1e6 / nw : 0.0, mx / 1e6); n = nw = sum = mx = 0; }
+    }
+    // PEANUTS end
     VkResult pr = r;
     if (!r) {
         // PEANUTS: choose the deadline after GPU/gate/queue waits and submission. A time chosen before them could already be past at QueuePresent,
