@@ -682,7 +682,9 @@ static void timing_poll(void) {
     // PEANUTS: every actual present time (generated frames too) also feeds the estimate of the panel's refresh period and phase (vka_panel.h). When the estimate is
     // dropped (readings off the grid: the panel changed its mode on its own) the driver's refresh period is read again, as after a window frame rate change
     vkpanel_seed(&g_panel, g_refresh_ns);
+    g_panel.rephase = (uint32_t)(VKA_ENV("DM_VK_FG_REPHASE", 0) != 0);   // PEANUTS: a phase change of the panel keeps the measured period (vka_panel.h vkpanel_sample)
     for (uint32_t i = 0; i < n; i++) if (vkpanel_sample(&g_panel, pt[i].actualPresentTime) && !g_refresh_n) g_refresh_n = 1;
+    { static uint32_t seen; if (g_panel.rephased != seen) { uint32_t k = g_panel.rephased; if (k <= 8 || !(k & (k - 1)) || VKA_ENV("DM_VK_PRESENT_TRACE", 0)) VLOG("panel: the refresh grid's phase moved, the measured period %.3f ms stays (%u times; DM_VK_FG_REPHASE)", g_panel.period / 1e6, k); seen = k; } }   // PEANUTS
     atomic_store_explicit(&g_panel_ns, g_panel.period, memory_order_relaxed); atomic_store_explicit(&g_panel_seed, g_panel.seed, memory_order_relaxed);
 }
 

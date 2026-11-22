@@ -221,6 +221,30 @@ int main(void) {
     deadline_grid_cases(8437500, 11333333, "Thor 118.52 Hz");
     deadline_grid_cases(16710000, 16666666, "Thor 59.84 Hz");
 
+    // PEANUTS: DM_VK_FG_REPHASE (vkpanel.rephase): a panel that moves its frames by half a refresh (a Galaxy S26 Ultra: one 12.5 ms interval, then 8.33 ms again).
+    // Without the switch the 8th reading off the grid drops the estimate and 32 refreshes pass without one, as before; with it the phase moves at the second
+    // reading and the period stays. One stray reading moves nothing either way
+    for (int flag = 0; flag < 2; flag++) {
+        vkpanel p = {0}; p.rephase = (uint32_t)flag; uint64_t r = 8333333, t = 1000000000ull; int lost = 0, zero = 0;
+        vkpanel_seed(&p, r);
+        for (int i = 0; i < 600; i++) { t += r; lost += vkpanel_sample(&p, t + (uint64_t)(i * 7919 % 20000)); }
+        CHECK(p.period && !lost, "rephase %d: a steady 120 Hz panel is measured", flag);
+        t += r / 2 - 40000;   // (a hair under half a refresh: at exactly 8.5 refreshes the 8th reading is a coin flip between "a pause" and "a new grid")
+        for (int i = 0; i < 200; i++) { t += r; lost += vkpanel_sample(&p, t + (uint64_t)(i * 7919 % 20000)); zero += !p.period; }
+        if (flag) CHECK(!lost && !zero && p.rephased == 1 && vkpn_absdiff(p.period, r) < 100 && (p.last - t) % r < 20000, "rephase on: %d lost, %d readings without a period, %u phase moves, period %llu", lost, zero, p.rephased, (unsigned long long)p.period);
+        else CHECK(lost == 1 && zero >= 30 && !p.rephased, "rephase off (as before): %d lost, %d readings without a period, %u phase moves", lost, zero, p.rephased);
+        vkpanel q = {0}; q.rephase = (uint32_t)flag; vkpanel_seed(&q, r); t = 5000000000ull;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&q, t); }
+        uint64_t per = q.period; vkpanel_sample(&q, t + r + 3000000); t += 2 * r; vkpanel_sample(&q, t);
+        CHECK(!q.rephased && q.last == t && q.period == per, "rephase %d: one stray reading moves nothing", flag);
+        // another period (120 -> 90 Hz: readings 1.33 refreshes apart) is no phase move: the same readings give the same state with and without the switch
+        static vkpanel c0; vkpanel c = {0}; c.rephase = (uint32_t)flag; vkpanel_seed(&c, r); t = 7000000000ull;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&c, t); }
+        for (int i = 0; i < 400; i++) { t += 11111111; vkpanel_sample(&c, t); }
+        if (!flag) c0 = c;
+        else CHECK(!c.rephased && c.period == c0.period && c.last == c0.last && c.resets == c0.resets && c.n == c0.n && c.blocks == c0.blocks, "120 -> 90 Hz: %u phase moves, period %llu / %llu, resets %u / %u", c.rephased, (unsigned long long)c.period, (unsigned long long)c0.period, c.resets, c0.resets);
+    }
+
     printf(fails ? "t_android_panel: %d FAILED\n" : "t_android_panel: all passed\n", fails);
     return fails != 0;
 }

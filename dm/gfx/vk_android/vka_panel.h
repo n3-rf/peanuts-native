@@ -24,6 +24,8 @@ typedef struct {
     uint32_t n, blocks; // refreshes since t0; whole blocks measured since the last reset
     uint32_t bad;       // readings in a row off the grid
     uint32_t resets;    // times the estimate was dropped (read by the test; no log line has it)
+    // PEANUTS: DM_VK_FG_REPHASE (set by vka_present.c timing_poll, 0 = as before): the last reading off the grid, and the times the grid's phase alone was moved
+    uint32_t rephase, rephased; uint64_t badlast;
 } vkpanel;
 
 static inline uint64_t vkpn_absdiff(uint64_t a, uint64_t b) { return a > b ? a - b : b - a; }
@@ -52,6 +54,15 @@ static inline int vkpanel_sample(vkpanel *p, uint64_t t) {
     uint64_t ref = p->period ? p->period : p->seed, d = t - p->last, k = (d + ref / 2) / ref;
     if (k > VKPN_GAP) { p->last = p->t0 = t; p->n = 0; p->bad = 0; return 0; }   // a pause (a load, the app in the background): the period stays, the block starts again
     if (k < 1 || vkpn_absdiff(d, k * ref) > ref / 16) {   // off the grid: one such reading is left out; several in a row are a new grid
+        // PEANUTS: DM_VK_FG_REPHASE=1 (live, default 0): two readings off the grid that are a whole number of refreshes apart are the same panel on another phase,
+        // not another period: the grid's phase moves to them and the measured period stays. A Galaxy S26 Ultra (vsync 240 Hz, frames every 8.33 ms) moves its frames by
+        // half a refresh now and then (one 12.5 ms interval, then 8.33 ms again, 4.17 ms off the old phase; 8 times in 1,072 s of traces, 2026-11-22): the 8th such reading
+        // dropped the estimate, and for the 32 refreshes it takes to come back (13 game frames at 30 fps x4) frame generation's images had no grid: 26 of those 52 dropped
+        if (p->rephase && p->period && p->badlast > p->last && t > p->badlast) {
+            uint64_t d2 = t - p->badlast, k2 = (d2 + ref / 2) / ref;
+            if (k2 >= 1 && k2 <= VKPN_GAP && vkpn_absdiff(d2, k2 * ref) <= ref / 16) { p->last = p->t0 = t; p->n = 0; p->bad = 0; p->badlast = 0; p->rephased++; return 0; }
+        }
+        p->badlast = t;
         if (++p->bad < VKPN_BAD) return 0;
         int had = p->period != 0; vkpanel_reset(p, t); p->resets += (uint32_t)had; return 1;
     }
