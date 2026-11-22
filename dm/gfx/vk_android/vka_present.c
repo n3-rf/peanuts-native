@@ -973,7 +973,11 @@ static int present_one(const pq_item *it) {
     if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_recreate = 1;
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (pr) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vkQueuePresentKHR %d", pr); }
-    timing_poll();
+    // PEANUTS: the past presentation times once a game frame, after its own present (it comes after its generated frames), not after each image: with LSFG x4 on a
+    // Galaxy S26 Ultra (Perfetto, 2026-11-22, 28.7 s) the 3,419 polls made 15,416 getFrameTimestamps calls in Android's swapchain, 336 ms in all, ~0.39 ms a game
+    // frame on vk-present. The readings are the same, read in one go (4 new a poll at x4, the driver keeps more). Without frame generation every present is a game
+    // frame: nothing changes. DM_VK_TIMING_EVERY=1 (live, default 0): after each image, as before
+    if (it->ticket || VKA_ENV("DM_VK_TIMING_EVERY", 0)) timing_poll();
     return 1;
 }
 
