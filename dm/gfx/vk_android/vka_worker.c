@@ -59,10 +59,73 @@ int vka_worker_on(void) {
 #include <sched.h>
 #include <dirent.h>
 #include <errno.h>
+#include <stdio.h>
+#include <unistd.h>
 static void aff_set(pid_t tid, unsigned mask) {
     cpu_set_t cs; CPU_ZERO(&cs); for (int c = 0; c < 32; c++) if (mask >> c & 1) CPU_SET(c, &cs);
     if (sched_setaffinity(tid, sizeof cs, &cs)) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VRED("sched_setaffinity(%d, %#x): errno %d", (int)tid, mask, errno); }
 }
+// PEANUTS begin: the replay thread on the fastest cores by default (DM_VK_AFF_AUTO, live, default 1; 0 = Android places it, as before). Measured on a Galaxy S26 Ultra
+// (cores 6-7 the prime cluster), Spirit woods, 120 fps cap, every cluster thermally held near 1.5 GHz, 2026-11-22: left to Android the replay thread landed on 6-7 once
+// (56.9 fps, recording 11.5 ms) and on 0-5 once (37.8 fps, 19.6 ms); held on 6-7 it gave 54.9 and 53.7 fps (12.2 ms both): ~1.6x faster at the same clock on the prime
+// cores (their larger caches: the draw path waits on memory), and no longer a draw of the scheduler. The fast cores: the highest cpu_capacity (the kernel's per-core speed),
+// else the highest cpuinfo_max_freq; with one such core only, the cores at 3/4 of it or more join (one core would be shared with the game's threads). Looked at every 2 s
+// (one sysfs read per cluster): Android resets a thread to every core when the app changes foreground state, and the thermal caps move. When the fast cores' cap
+// (scaling_max_freq) falls below 2/3 of another cluster's, below what their speed a clock makes up for on the S26, the thread goes to every core until it no longer does.
+// DM_VK_AFF_REPLAY (a fixed mask) wins over it. Without core facts (no cpufreq in sysfs) or with one cluster nothing is done.
+// DM_VK_AFF_AUTO=1 (the default) holds it on ONE of the fast cores (the highest-numbered), =2 on all of them. On the S26 Ultra, 2026-11-22 (5 s readings): held on 6-7
+// the thread moved between the two at almost every reading, each core looked half loaded (14 % and 51 %), and Samsung's WALT governor took the cluster down to
+// 0.88-1.13 GHz; left alone on core 6 (30 readings of 30) the cluster stayed at its 1.50 GHz cap. One core keeps the load where the governor sees it whole
+// (deduced from those readings; one core against two against Android's placement is the live A/B: DM_VK_AFF_AUTO=1 / 2 / 0)
+static long aff_sys(int c, const char *f) {
+    char path[96]; snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/%s", c, f);
+    FILE *fp = fopen(path, "r"); long v = 0; if (fp) { if (fscanf(fp, "%ld", &v) != 1) v = 0; fclose(fp); }
+    return v;
+}
+enum { AFF_NC = 32 };
+static int g_aff_probed, g_aff_nrep, g_aff_rep[AFF_NC]; static unsigned g_aff_fast, g_aff_one, g_aff_all, g_aff_set;   // rep: one core of each cluster (its top clock and capacity)
+static void aff_probe(void) {
+    g_aff_probed = 1;
+    int n = (int)sysconf(_SC_NPROCESSORS_CONF); if (n > AFF_NC) n = AFF_NC;
+    long cap[AFF_NC] = {0}, top[AFF_NC] = {0}, best = 0;
+    for (int c = 0; c < n; c++) {
+        top[c] = aff_sys(c, "cpufreq/cpuinfo_max_freq"); if (top[c] <= 0) continue;
+        long k = aff_sys(c, "cpu_capacity"); cap[c] = k > 0 ? k : top[c]; if (cap[c] > best) best = cap[c];
+        g_aff_all |= 1u << c;
+        int seen = 0; for (int i = 0; i < g_aff_nrep; i++) if (top[g_aff_rep[i]] == top[c] && cap[g_aff_rep[i]] == cap[c]) seen = 1;
+        if (!seen) g_aff_rep[g_aff_nrep++] = c;
+    }
+    for (int c = 0; c < n; c++) if (top[c] > 0 && cap[c] == best) g_aff_fast |= 1u << c;
+    if (__builtin_popcount(g_aff_fast) == 1) for (int c = 0; c < n; c++) if (top[c] > 0 && cap[c] * 4 >= best * 3) g_aff_fast |= 1u << c;
+    if (!best || g_aff_fast == g_aff_all) { g_aff_fast = 0; return; }   // one cluster, or no clocks: nothing to choose
+    g_aff_one = 1u << (31 - __builtin_clz(g_aff_fast));   // the highest-numbered fast core
+    VLOG("replay thread placement (DM_VK_AFF_AUTO): fast cores %#x of %#x (%s %ld), one core %#x", g_aff_fast, g_aff_all, aff_sys(0, "cpu_capacity") > 0 ? "capacity" : "kHz", best, g_aff_one);
+}
+// Every 2 s: the mask the thread should have now, set when it has another (Android's reset, a cap that moved); off = back to every core when it was placed here
+static void aff_auto(int on) {
+    static uint64_t next; static unsigned want_was; static int on_was = -1; uint64_t now = wns();
+    if (!on) { if (g_aff_set) { aff_set(0, g_aff_all); g_aff_set = 0; want_was = 0; } on_was = 0; return; }
+    if (on != on_was) { on_was = on; next = 0; }   // 1 <-> 2: placed again now
+    if (now < next) return;
+    next = now + 2000000000ull;
+    if (!g_aff_probed) aff_probe();
+    if (!g_aff_fast) return;
+    long fast = 0, other = 0;   // the highest cap of the fast cores and of the others (kHz)
+    for (int i = 0; i < g_aff_nrep; i++) {
+        int c = g_aff_rep[i]; long k = aff_sys(c, "cpufreq/scaling_max_freq"); if (k <= 0) k = aff_sys(c, "cpufreq/cpuinfo_max_freq");
+        if (g_aff_fast >> c & 1) { if (k > fast) fast = k; } else if (k > other) other = k;
+    }
+    unsigned mine = on == 1 ? g_aff_one : g_aff_fast, want = fast * 3 >= other * 2 ? mine : g_aff_all;
+    cpu_set_t cur; unsigned have = 0;
+    if (!sched_getaffinity(0, sizeof cur, &cur)) for (int c = 0; c < AFF_NC; c++) if (CPU_ISSET(c, &cur)) have |= 1u << c;
+    if (have != want) aff_set(0, want);   // (fails while the app's cpuset leaves the cores out, in the background: tried again 2 s later)
+    g_aff_set = 1;
+    if (want != want_was) {
+        VLOG("replay thread placement: cores %#x, %s (caps %ld / %ld MHz)", want, want != g_aff_all ? (on == 1 ? "one fast core" : "the fast cores") : "every core: the fast cores are capped far below the others", fast / 1000, other / 1000);
+        want_was = want;
+    }
+}
+// PEANUTS end
 static void aff_check(void) {
     static unsigned r_was, a_was;
     unsigned r = (unsigned)VKA_ENV("DM_VK_AFF_REPLAY", 0), a = (unsigned)VKA_ENV("DM_VK_AFF_ALL", 0);
@@ -70,6 +133,7 @@ static void aff_check(void) {
             while (d && (e = readdir(d))) if (e->d_name[0] != '.') { aff_set((pid_t)atoi(e->d_name), a); n++; }
             if (d) closedir(d); VLOG("DM_VK_AFF_ALL=%#x: %d threads", a, n); } }
     if (r != r_was) { r_was = r; if (r) { aff_set(0, r); VLOG("DM_VK_AFF_REPLAY=%#x", r); } }
+    if (!r) aff_auto(VKA_ENV("DM_VK_AFF_AUTO", 1));   // PEANUTS: (a fixed mask wins)
 }
 // ---------- Queue dependencies (vka_qsched.h), on the worker thread ----------
 uint64_t vka_rp_sub_commit_sig(uint64_t reserved, uint64_t signal);   // vka_exec.c
