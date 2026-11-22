@@ -387,6 +387,20 @@ static void ts_busiest(const tsnap *base, const tsnap *now, char *out, size_t n)
         o += (size_t)snprintf(out + o, n - o, "%s '%s' %.0f", k ? "," : "", nm, top[k].d / 1e6);
     }
 }
+// PEANUTS begin: the diagnostic samplers kept out of the game's way (DM_VK_PROBE_QUIET, live, default 1; 0 = as before). dm-lfthreads (here) and vk-maps (vka_mem.c)
+// ran at the nice of the thread that started them (-4, the game's Workers' own) and preempted those for up to 27 ms at a time, and kept running while the game is
+// suspended: on a Galaxy S26 Ultra (Perfetto, 2026-11-22) dm-lfthreads 0.61 % of a core (4 passes a second, ~400 /proc files a second) and vk-maps 0.53 % (bursts of
+// 21-28 ms) in play, 1.24 % together in a suspended game. Quiet, each runs at nice 10 and takes no periodic reading while the game is suspended (a long frame's request
+// is still answered). Returns 1 while the caller should skip its periodic reading. The calling thread's own nice comes back when the switch is turned off
+int vka_probe_quiet(void) {
+    static __thread int orig = 99, was = -1;
+    int q = VKA_ENV("DM_VK_PROBE_QUIET", 1) != 0;
+    if (orig == 99) orig = getpriority(PRIO_PROCESS, 0);
+    if (q != was) { setpriority(PRIO_PROCESS, 0, q ? 10 : orig); was = q; }
+    int dm_guest_suspended(void);
+    return q && dm_guest_suspended();
+}
+// PEANUTS end
 static void *ts_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "dm-lfthreads");
     tsnap *tmp = malloc(sizeof *tmp), *base = malloc(sizeof *base); if (!tmp || !base) return NULL;
@@ -400,6 +414,7 @@ static void *ts_main(void *a) {
             ts.tv_sec += (time_t)(dl / 1000000000ull); ts.tv_nsec += (long)(dl % 1000000000ull); if (ts.tv_nsec >= 1000000000l) { ts.tv_sec++; ts.tv_nsec -= 1000000000l; }
             pthread_cond_timedwait(&g_tscv, &g_tsmu, &ts); continue;
         }
+        if (vka_probe_quiet() && q < 0) { next = now + (uint64_t)ts_period_ms() * 1000000ull; continue; }   // PEANUTS: suspended: no periodic reading (DM_VK_PROBE_QUIET)
         uint64_t since = q >= 0 ? g_tsq[q].since : 0, fq = q >= 0 ? g_tsq[q].f : 0;
         pthread_mutex_unlock(&g_tsmu);
         int ok = ts_read(tmp);

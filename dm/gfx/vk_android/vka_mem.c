@@ -1666,6 +1666,7 @@ static void *maps_main(void *arg) {
     for (;;) {
         int s = VKA_ENV("DM_VK_MAPS_PERIOD_S", 5); if (s < 1) s = 1;
         sleep((unsigned)s);
+        int vka_probe_quiet(void); if (vka_probe_quiet()) continue;   // PEANUTS: nice 10, and no count while the game is suspended (vka_perf.c, DM_VK_PROBE_QUIET)
         maps_tick(&line_due);
     }
     return NULL;
