@@ -70,6 +70,22 @@ void vka_dstate_reset(vka_dstate *d) {   // NVN's defaults (nvn_mtl.m state_rese
     d->s_vfmt = vka_stamp(); d->s_vbuf = vka_stamp(); d->s_push = vka_stamp();
     for (int st = 0; st < VKA_NSTAGE; st++) { d->s_ssbo[st] = vka_stamp(); d->s_tex[st] = vka_stamp(); }
 }
+// PEANUTS begin: DM_VK_DEFER_STATS=1 (live, default 0): how the replayed BindTexturesDeferred handles were read, every 5 s: directly (placed guest memory), by one
+// fault-safe read (process_vm_readv: the game's heap, where BotW keeps them) or word by word, and the time it took. The count that decides whether a direct read of the
+// game's heap is worth its risk (Opus audit B2, 2026-11-22: estimated 0.3-1 ms a frame on vk-replay, unmeasured)
+static void defer_note(int how, uint64_t ns) {
+    static _Atomic uint64_t n[3], t[3], f0, t0;
+    atomic_fetch_add_explicit(&n[how], 1, memory_order_relaxed); atomic_fetch_add_explicit(&t[how], ns, memory_order_relaxed);
+    uint64_t vka_frame(void); struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); uint64_t now = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec, s = atomic_load(&t0);
+    if (!s) { atomic_store(&t0, now); atomic_store(&f0, vka_frame()); return; }
+    if (now - s < 5000000000ull || !atomic_compare_exchange_strong(&t0, &s, now)) return;
+    uint64_t f = vka_frame(), nf = f > atomic_load(&f0) ? f - atomic_load(&f0) : 1; atomic_store(&f0, f);
+    uint64_t c[3], d[3]; for (int i = 0; i < 3; i++) { c[i] = atomic_exchange(&n[i], 0); d[i] = atomic_exchange(&t[i], 0); }
+    VLOG("deferred texture binds over %.1f s: %.1f a frame directly (%.2f us each), %.1f by one fault-safe read (%.2f us), %.1f word by word (%.2f us); %.3f ms a frame in all (DM_VK_DEFER_STATS)",
+         (now - s) / 1e9, (double)c[0] / nf, c[0] ? d[0] / 1e3 / c[0] : 0.0, (double)c[1] / nf, c[1] ? d[1] / 1e3 / c[1] : 0.0, (double)c[2] / nf, c[2] ? d[2] / 1e3 / c[2] : 0.0,
+         (d[0] + d[1] + d[2]) / 1e6 / nf);
+}
+// PEANUTS end
 static _Atomic uint64_t g_stamp;
 uint64_t vka_stamp(void) { return atomic_fetch_add_explicit(&g_stamp, 1, memory_order_relaxed) + 1; }
 int nvn_dpool_base(const void *pool, int tex);   // hle_nvn.c: where a descriptor pool's IDs start in the host table
@@ -111,10 +127,12 @@ int vka_state_op(vka_dstate *d, uint32_t op, const void *a) {
         if (b->n < 0 || b->n > 32) { VRED_ONCE("texture bind record with count %d: overwritten after recording", b->n); break; }
         uint64_t h[32]; memcpy(h, b->h, 8 * (size_t)b->n);
         if (b->defer && b->src && b->n) {   // BindTexturesDeferred: the handles as memory holds them now (nvn_mtl.m bh_fresh); placed guest memory read directly, else word by word through the fault-safe read
-            uint32_t w[32];
-            if (vka_addr(b->src, 4u * (uint64_t)b->n, NULL, NULL, NULL)) { memcpy(w, (const void *)(uintptr_t)b->src, 4 * (size_t)b->n); for (int k = 0; k < b->n; k++) h[k] = w[k]; }
-            else if (!plat_mem_read(b->src, w, 4 * (size_t)b->n)) for (int k = 0; k < b->n; k++) h[k] = w[k];   // one read for the run (they are in the game's heap; profile p2: 3.4 % in process_vm_readv)
-            else for (int k = 0; k < b->n; k++) if (!plat_mem_read(b->src + 4u * k, &w[k], 4)) h[k] = w[k];   // a run across an unreadable page: word by word
+            uint32_t w[32]; int how;   // PEANUTS: how (DM_VK_DEFER_STATS below)
+            int st = VKA_ENV("DM_VK_DEFER_STATS", 0); struct timespec t0; if (st) clock_gettime(CLOCK_MONOTONIC, &t0);   // PEANUTS
+            if (vka_addr(b->src, 4u * (uint64_t)b->n, NULL, NULL, NULL)) { how = 0; memcpy(w, (const void *)(uintptr_t)b->src, 4 * (size_t)b->n); for (int k = 0; k < b->n; k++) h[k] = w[k]; }
+            else if (how = 1, !plat_mem_read(b->src, w, 4 * (size_t)b->n)) for (int k = 0; k < b->n; k++) h[k] = w[k];   // one read for the run (they are in the game's heap; profile p2: 3.4 % in process_vm_readv)
+            else { how = 2; for (int k = 0; k < b->n; k++) if (!plat_mem_read(b->src + 4u * k, &w[k], 4)) h[k] = w[k]; }   // a run across an unreadable page: word by word
+            if (st) { struct timespec t1; clock_gettime(CLOCK_MONOTONIC, &t1); defer_note(how, (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec))); }   // PEANUTS
         }
         if (b->stage >= 0 && b->stage < VKA_NSTAGE && b->first >= 0 && b->first + b->n <= VKA_NTEX) { memcpy(&d->b.tex[b->stage][b->first], h, 8 * (size_t)b->n); d->s_tex[b->stage] = vka_stamp(); }
         break; }
