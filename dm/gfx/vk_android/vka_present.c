@@ -20,6 +20,7 @@
 #include "vka_present_fit.h"
 #include "vka_ovl.h"
 #include "vka_panel.h"   // PEANUTS: the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
+#include "vka_fgphase.h"   // PEANUTS: the frame limiter's phase against that grid with frame generation (DM_VK_FG_PHASE)
 // PEANUTS: the driver's refresh folded to the panel's frame rate (vka_panel.h vkpanel_fold: a 240 Hz vsync over a 120 Hz panel is 120 Hz). DM_VK_REFRESH_FOLD=0
 // (live, default 1): the figure as reported, as before (4.17 ms is then "not known, 60 Hz assumed"); a change is read again within 30 presents (refresh_poll)
 static uint64_t refresh_fold(uint64_t ns) { return VKA_ENV("DM_VK_REFRESH_FOLD", 1) ? vkpanel_fold(ns) : ns; }
@@ -668,6 +669,25 @@ static vkpanel g_panel; static vkgrid g_grid;
 static _Atomic uint64_t g_panel_ns, g_panel_seed;
 static _Atomic uint32_t g_grid_timed, g_grid_late, g_grid_presents;
 static vkgrid g_fgrid; static _Atomic uint32_t g_fgrid_timed, g_fgrid_late, g_fg_images, g_fgrid_pulled;   // PEANUTS: DM_VK_FG_GRID (present_one); the present thread's, the counters read by vka_panel_line
+// PEANUTS begin: DM_VK_FG_PHASE (vka_fgphase.h; present_one below). g_fgph and the burst counts belong to the present thread; the wait it asks of the frame limiter
+// crosses to the game's thread in two atomics (the wait, and when it was asked), taken by vka_fg_phase_delay: no lock, nothing on any path while the switch is off
+static vkfgphase g_fgph; static int g_fgph_prev_real = 1; static uint32_t g_fgph_burst, g_fgph_burst_last, g_fgph_logn;
+static _Atomic uint64_t g_fgph_pending, g_fgph_pending_at, g_fgph_taken;
+static void fgph_release(void) {
+    if (g_fgph.n || g_fgph.key) { vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); }
+    g_fgph_prev_real = 1; g_fgph_burst = 0;
+}
+// The wait to add to the frame limiter's next tick (hle_fpslock.c fps_limit_wait, the game's thread, once a tick): what the present thread asked for at the last game
+// frame's first generated image, once, and only if that was within VKFGP_STALE_NS. 0 with the switch off or nothing asked
+uint64_t vka_fg_phase_delay(void) {
+    if (!VKA_ENV("DM_VK_FG_PHASE", 0)) return 0;
+    uint64_t d = atomic_exchange_explicit(&g_fgph_pending, 0, memory_order_relaxed);
+    if (!d || now_ns() - atomic_load_explicit(&g_fgph_pending_at, memory_order_relaxed) > VKFGP_STALE_NS) return 0;
+    if (d > VKFGP_STEP_NS) d = VKFGP_STEP_NS;
+    atomic_fetch_add_explicit(&g_fgph_taken, d, memory_order_relaxed);
+    return d;
+}
+// PEANUTS end
 static void pres_note(uint64_t n, double t) { if (!n || n >> 31) return; g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }   // PEANUTS: n >> 31 (generated frames' present IDs: present_one)
 static void timing_poll(void) {
     if (!V.display_timing || !g_swap || !vk.vkGetPastPresentationTimingGOOGLE) return;
@@ -962,6 +982,7 @@ static int present_one(const pq_item *it) {
         // minute and about one gap in five lasting 16.7 or 25 ms. Deduced, not shown: a chain with no lead hands the burst's first image a time already past and its
         // second one a time inside the same compositor frame, so the first is dropped whenever it is not latched a refresh early. x3 on 120 Hz (11.1 ms) is no whole
         // number of refreshes: the chain below as before
+        int fgph_timed = 0;   // PEANUTS: DM_VK_FG_PHASE (below)
         if (!grid && g_fg_on && g_panel.period && VKA_ENV("DM_VK_FG_GRID", 1)) {
             int lu = VKA_ENV("DM_VK_FG_LEAD_US", 3000); lu = lu < 0 ? 0 : lu > 20000 ? 20000 : lu;   // (0-20 ms: a negative value is no lead, not a huge one)
             uint64_t lead = (VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0) + (uint64_t)lu * 1000ull;
@@ -977,11 +998,48 @@ static int present_one(const pq_item *it) {
                 uint64_t r = g_panel.period, first = tnow + (lead > r / 2 ? lead : r / 2), slack = grid > first ? grid - first : 0;
                 if (slack < minslack) minslack = slack;
                 if (++nwin >= 120) {
-                    if (VKA_ENV("DM_VK_FG_PULLBACK", 0) && minslack != UINT64_MAX && minslack >= r + 1000000ull && g_fgrid.last > r) { g_fgrid.last -= r; atomic_fetch_add_explicit(&g_fgrid_pulled, 1, memory_order_relaxed); }
+                    if (VKA_ENV("DM_VK_FG_PULLBACK", 0) && minslack != UINT64_MAX && minslack >= r + 1000000ull && g_fgrid.last > r) { g_fgrid.last -= r; atomic_fetch_add_explicit(&g_fgrid_pulled, 1, memory_order_relaxed); vkfgphase_pulled(&g_fgph); }
                     minslack = UINT64_MAX; nwin = 0;
                 }
             }
+            // PEANUTS begin: DM_VK_FG_PHASE=1 (live, default 0): the frame limiter's phase is held so that a game frame's first generated image has
+            // DM_VK_FG_PHASE_US (live, 2500; 0-10000) to spare before the first grid point it can have, plus up to 4 ms more after late frames (vka_fgphase.h).
+            // Its spare time is read here once a game frame, and the wait it asks for is taken by the limiter at its next tick (vka_fg_phase_delay). Only while
+            // this grid times the images: any other path below releases it, as does another hold, lead, swapchain, a panel measured again or moved
+            // (DM_VK_FG_REPHASE) and another number of generated images a game frame. Waits only: with the switch off nothing here runs
+            if (grid && VKA_ENV("DM_VK_FG_PHASE", 0)) {
+                int tu = VKA_ENV("DM_VK_FG_PHASE_US", 2500); tu = tu < 0 ? 0 : tu > 10000 ? 10000 : tu;
+                uint64_t r = g_panel.period, first = tnow + (lead > r / 2 ? lead : r / 2);
+                uint64_t key = 1 + (uint64_t)vkpanel_hold(period, r) * 1000003ull + (uint64_t)g_panel.rephased * 10007ull + (uint64_t)g_panel.resets * 101ull + (uint64_t)(uintptr_t)g_swap + lead / 1000 * 7ull + (uint64_t)tu * 3ull;
+                if (key != g_fgph.key) { vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); g_fgph.key = key; }   // (the burst's count goes on: the next reading is still a first image's)
+                if (late) vkfgphase_late(&g_fgph);
+                fgph_timed = 1;
+                if (it->src) {
+                    if (g_fgph_prev_real) {   // the game frame's first generated image
+                        uint64_t d = vkfgphase_sample(&g_fgph, (int64_t)(grid - first), late, (uint64_t)tu * 1000ull);
+                        atomic_store_explicit(&g_fgph_pending_at, tnow, memory_order_relaxed); atomic_store_explicit(&g_fgph_pending, d, memory_order_relaxed);
+                        if (VKA_ENV("DM_VK_PRESENT_TRACE", 0)) VLOG("present trace phase at=%llu spare=%lld aim=%llu wait=%llu asked=%llu taken=%llu late=%d held=%u",
+                                                                    (unsigned long long)tnow, (long long)(grid - first), (unsigned long long)g_fgph.goal, (unsigned long long)d,
+                                                                    (unsigned long long)g_fgph.asked_all, (unsigned long long)atomic_load_explicit(&g_fgph_taken, memory_order_relaxed), late, g_fgph.n);
+                        if (++g_fgph_logn >= 300) {   // one line every 300 game frames (10 s at 30 fps), only with the switch on
+                            static uint64_t taken_was; uint64_t taken = atomic_load_explicit(&g_fgph_taken, memory_order_relaxed);
+                            VLOG("fg phase: spare time aimed at %.2f ms (DM_VK_FG_PHASE_US %.2f + %.2f after late frames); the first generated image had %.2f ms on average, %.2f at least "
+                                 "(%u game frames, %u late, readings dropped %u times); the frame limit was asked to wait %.2f ms more and took %.2f; %.2f ms asked and %.2f taken in all, %u late in all; %s",
+                                 g_fgph.goal / 1e6, tu / 1e3, g_fgph.bump / 1e6, g_fgph.w_n ? g_fgph.w_sum / 1e6 / g_fgph.w_n : 0.0, g_fgph.w_n ? g_fgph.w_min / 1e6 : 0.0, g_fgph.w_n, g_fgph.w_late,
+                                 g_fgph.w_released, g_fgph.w_asked / 1e6, (taken - taken_was) / 1e6, g_fgph.asked_all / 1e6, taken / 1e6, g_fgph.late_all,
+                                 g_fgph.n < VKFGP_WIN ? "waiting for readings" : g_fgph.w_asked ? (g_fgph.w_asked && taken == taken_was ? "asking, and the frame limit takes nothing (no limit, or the frame step holds it)" : "moving") : "holding");
+                            taken_was = taken; g_fgph_logn = 0; g_fgph.w_asked = 0; g_fgph.w_sum = g_fgph.w_min = 0; g_fgph.w_n = g_fgph.w_late = g_fgph.w_released = 0;
+                        }
+                    }
+                    g_fgph_burst++; g_fgph_prev_real = 0;
+                } else {   // the game's own image ends the burst: another number of generated images is another chain of holds
+                    if (g_fgph_burst != g_fgph_burst_last) { uint64_t k = g_fgph.key; vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); g_fgph.key = k; g_fgph_burst_last = g_fgph_burst; }
+                    g_fgph_burst = 0; g_fgph_prev_real = 1;
+                }
+            }
+            // PEANUTS end
         } else if (!g_fg_on || !VKA_ENV("DM_VK_FG_GRID", 1)) g_fgrid.last = 0;
+        if (!fgph_timed) fgph_release();   // PEANUTS: DM_VK_FG_PHASE: not timed by frame generation's grid (or the switch off): nothing held, nothing asked
         if (g_fg_on) atomic_fetch_add_explicit(&g_fg_images, 1, memory_order_relaxed);
         // PEANUTS end
         if (grid) { }   // PEANUTS: timed above

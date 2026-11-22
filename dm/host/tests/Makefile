@@ -526,6 +526,15 @@ $(B)/t_android_panel: t_android_panel.c $(VKA)/vka_panel.h | $(B)
 android-panel: $(B)/t_android_panel
 	$(B)/t_android_panel
 # PEANUTS end
+# PEANUTS begin: the frame limiter's phase held against the panel's grid with frame generation (vka_fgphase.h, DM_VK_FG_PHASE): a model of the limiter's tick, the
+# chain of grid times and the wait asked of the next tick. Built with run; android-fgphase builds and runs it
+run: $(B)/t_android_fgphase
+$(B)/t_android_fgphase: t_android_fgphase.c $(VKA)/vka_fgphase.h $(VKA)/vka_panel.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgphase.c
+.PHONY: android-fgphase
+android-fgphase: $(B)/t_android_fgphase
+	$(B)/t_android_fgphase
+# PEANUTS end
 # PEANUTS begin: how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf
