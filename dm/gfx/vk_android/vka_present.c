@@ -48,6 +48,7 @@ static uint64_t refresh_fold(uint64_t ns) {
 __attribute__((weak)) void dm_guest_frame_tick(void) {}
 __attribute__((weak)) void peanuts_tick(void);   // PEANUTS: absent in a build without dm/peanuts
 __attribute__((weak)) int peanuts_ovl_corner(int slot, int dflt);   // PEANUTS: the stats block's corner chosen in the launcher (dm/peanuts/peanuts_graph.c); absent in a build without dm/peanuts
+__attribute__((weak)) int peanuts_ovl_bands(int slot, int ew, int eh, int *out, int max);   // PEANUTS: the stats block cut in bands over the free space of a foldable (dm/peanuts/peanuts_graph.c); 0 = its corner
 
 // ---------- The window ----------
 static pthread_mutex_t g_pmu = PTHREAD_MUTEX_INITIALIZER;
@@ -638,9 +639,24 @@ static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
     }
     if (!g_ovl.img) return;
     int ew = (int)(rot_quarter(g_pre) ? g_ext.height : g_ext.width), eh = (int)(rot_quarter(g_pre) ? g_ext.width : g_ext.height);   // the display, as the user sees it
-    vko_draw d[OVL_SLOTS]; int nd = 0, x0 = INT32_MAX, y0 = INT32_MAX, x1 = 0, y1 = 0;
+    enum { OVL_BANDS = 64 };   // PEANUTS: the most bands of the stats block (peanuts_ovl_bands)
+    vko_draw d[OVL_SLOTS + OVL_BANDS]; int nd = 0, x0 = INT32_MAX, y0 = INT32_MAX, x1 = 0, y1 = 0;   // PEANUTS: + OVL_BANDS
+    // PEANUTS begin: the free space of a foldable (dev.peanuts.SameScreen): the stats block's bands, each a part of the block (sx, sy, sw x sh) into a rectangle of the display
+    // (dx, dy, dw x dh), first the zones' backgrounds then the lines; the block is not drawn in its corner then. A band outside the block the image holds is left out
+    int band[OVL_BANDS * 8], nb = peanuts_ovl_bands && g_ovl.w_[1] > 0 ? peanuts_ovl_bands(1, ew, eh, band, OVL_BANDS) : 0;
+    for (int i = 0; i < nb; i++) {
+        const int *q = band + i * 8;   // dx, dy, dw, dh, sx, sy, sw, sh
+        if (q[4] < 0 || q[5] < 0 || q[4] + q[6] > g_ovl.w_[1] || q[5] + q[7] > g_ovl.h_[1]) continue;
+        if (!vko_place_rect((int)g_pre, (int)g_ext.width, (int)g_ext.height, ew, eh, q[0], q[1], q[2], q[3], q[4], g_ovl.y[1] + q[5], q[6], q[7], (int)g_ovl.w, (int)g_ovl.h, &d[nd])) continue;
+        if (d[nd].x < x0) x0 = d[nd].x;
+        if (d[nd].y < y0) y0 = d[nd].y;
+        if (d[nd].x + d[nd].w > x1) x1 = d[nd].x + d[nd].w;
+        if (d[nd].y + d[nd].h > y1) y1 = d[nd].y + d[nd].h;
+        nd++;
+    }
+    // PEANUTS end
     for (int s = 0; s < OVL_SLOTS; s++)
-        if (vko_place((int)g_pre, (int)g_ext.width, (int)g_ext.height, ew, eh, (peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s]) /* PEANUTS: the launcher's corner for the stats block */, g_ovl.w_[s], g_ovl.h_[s], (int)g_ovl.w, (int)g_ovl.h, g_ovl.y[s], &d[nd])) {
+        if ((s != 1 || nb <= 0) /* PEANUTS: drawn in bands */ && vko_place((int)g_pre, (int)g_ext.width, (int)g_ext.height, ew, eh, (peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s]) /* PEANUTS: the launcher's corner for the stats block */, g_ovl.w_[s], g_ovl.h_[s], (int)g_ovl.w, (int)g_ovl.h, g_ovl.y[s], &d[nd])) {
             if (d[nd].x < x0) x0 = d[nd].x;
             if (d[nd].y < y0) y0 = d[nd].y;
             if (d[nd].x + d[nd].w > x1) x1 = d[nd].x + d[nd].w;

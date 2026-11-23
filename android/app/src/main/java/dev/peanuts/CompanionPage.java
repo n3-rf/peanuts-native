@@ -29,7 +29,7 @@ import java.util.Map;
 
 /**
  * The companion page: CompanionPresentation shows it on the second display, CompanionScreen on the built-in one when Swap screens moved the game to the other
- * (dev.peanuts.Screens). With a companion package loaded, the host's DSMod runtime rasterises the page and this shows it as a bitmap, scaled to
+ * (dev.peanuts.Screens), SameScreen in the game's own window (window null: the game's window keeps its own flags and brightness). With a companion package loaded, the host's DSMod runtime rasterises the page and this shows it as a bitmap, scaled to
  * fit the display, and sends touches back in page pixels. Without one, the host's snapshot (frames, build, chains, scan) is shown as text: the development view.
  */
 final class CompanionPage {
@@ -46,7 +46,9 @@ final class CompanionPage {
     private int pollTick;
 
     private final Context context;
-    private final Window window;
+    private final Window window;   // null: in the game's own window (SameScreen)
+    /** Called when the page gets a new size (SameScreen: the companion keeps the page's shape) */
+    Runnable onPageSize;
 
     CompanionPage(Context context, Window window, String gameName) {
         this.context = context;
@@ -61,16 +63,18 @@ final class CompanionPage {
     View create() {
         // NOT_FOCUSABLE as Eden Duo's AuxPresentation does: a focusable second window takes the input focus when touched, and the game on the main
         // display then loses the controller (seen on the AYN Thor: after a tap on Screen-2 the game ignored its buttons). Touches still arrive.
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        if (getWindow() != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         // The two panels are lit independently: Screen-2 follows the system brightness (as Eden Duo's), instead of sitting at full while the main screen dims
-        applyBrightness(systemBrightness());
-        brightnessObserver = new android.database.ContentObserver(ui) {
-            @Override public void onChange(boolean selfChange) { applyBrightness(systemBrightness()); }
-        };
-        try {
-            getContext().getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS), false, brightnessObserver);
-            getContext().getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE), false, brightnessObserver);
-        } catch (RuntimeException e) { android.util.Log.w("peanuts", "companion: cannot watch brightness: " + e); }
+        if (getWindow() != null) {   // the game's own window (SameScreen) keeps its brightness
+            applyBrightness(systemBrightness());
+            brightnessObserver = new android.database.ContentObserver(ui) {
+                @Override public void onChange(boolean selfChange) { applyBrightness(systemBrightness()); }
+            };
+            try {
+                getContext().getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS), false, brightnessObserver);
+                getContext().getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE), false, brightnessObserver);
+            } catch (RuntimeException e) { android.util.Log.w("peanuts", "companion: cannot watch brightness: " + e); }
+        }
         FrameLayout root = new FrameLayout(getContext());
         root.setBackgroundColor(Color.BLACK);
         page = new ImageView(getContext());
@@ -125,6 +129,7 @@ final class CompanionPage {
     }
 
     private void applyBrightness(float value) {
+        if (getWindow() == null) return;   // the game's window: its own brightness
         WindowManager.LayoutParams p = getWindow().getAttributes();
         if (p.screenBrightness != value) { p.screenBrightness = value; getWindow().setAttributes(p); }
     }
@@ -141,6 +146,7 @@ final class CompanionPage {
                 // This window's bitmap is empty: ask for the frame there is. Without it a window made again (the game back from the background, the display
                 // attached again) stayed black until the companion drew something new, since a frame is handed out once (seen on the AYN Thor, 2026-11-15)
                 try { Bridge.frameAgain(); } catch (UnsatisfiedLinkError ignored) { }
+                if (onPageSize != null) onPageSize.run();
             }
             boolean fresh;
             try { fresh = Bridge.frame(pixels, w, h); } catch (UnsatisfiedLinkError e) { fresh = false; }

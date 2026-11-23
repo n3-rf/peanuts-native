@@ -36,7 +36,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting gameRow, updateRow, dlcRow, keysRow, fontsRow, buildRow, companionsRow, hapticsRow, motionRow, swapRow, tvRow, bottomRow, gamesRow;
+    private static PUi.Setting gameRow, updateRow, dlcRow, keysRow, fontsRow, buildRow, companionsRow, hapticsRow, motionRow, swapRow, tvRow, bottomRow, gamesRow, freeRow, freePlaceRow;
     private static Activity rowsOf;
 
     private LibrarySettings() {}
@@ -95,6 +95,24 @@ public final class LibrarySettings {
             });
             card.addView(swapRow.view);
         }
+        // Free space: the companion and the overlay in the room around the game's picture (a foldable's inner screen; dev.peanuts.SameScreen), for the games whose
+        // Second screen is not set. Only where there is no second display: with one, a game's companion goes there (each game's Second screen can still pick Same screen)
+        freeRow = null; freePlaceRow = null;
+        if (!dev.peanuts.Companion.hasSecondDisplay(a)) {
+            freeRow = new PUi.Setting(a, "", "Free space", v -> {   // no emoji: its tile is Peanuts' "screen-free" icon (SettingsSections)
+                PeanutsPrefs.freeSpace(a, !PeanutsPrefs.freeSpace(a));
+                Haptics.play(v, Haptics.Word.CLICK);
+                refreshRows();
+            });
+            card.addView(freeRow.view);
+            freePlaceRow = new PUi.Setting(a, "", "Companion in the free space", v -> {
+                if (!PeanutsPrefs.freeSpace(a)) { Haptics.play(v, Haptics.Word.REJECT); return; }
+                PeanutsPrefs.freeSpacePlace(a, dev.peanuts.SameScreen.PLACES[(placeIndex(a) + 1) % dev.peanuts.SameScreen.PLACES.length]);   // Auto, Centre, Left, Right, Hidden, Auto
+                Haptics.play(v, Haptics.Word.CLICK);
+                refreshRows();
+            });
+            card.addView(freePlaceRow.view);
+        }
         // TV and monitors: the system decides what a TV shows (the default), or a game plays on it (dev.peanuts.Screens, #358)
         tvRow = new PUi.Setting(a, "", "TV and monitors", v -> {   // no emoji: its tile is Peanuts' "tv" icon (SettingsSections, SettingsPage.rowIcon)
             PeanutsPrefs.tvPlay(a, !PeanutsPrefs.tvPlay(a));
@@ -146,6 +164,13 @@ public final class LibrarySettings {
         refreshRows();
     }
 
+    /** Settings' place of the companion in the free space, as an index of SameScreen.PLACES (Auto for a value it does not know) */
+    private static int placeIndex(Activity a) {
+        String p = PeanutsPrefs.freeSpacePlace(a);
+        for (int i = 0; i < dev.peanuts.SameScreen.PLACES.length; i++) if (dev.peanuts.SameScreen.PLACES[i].equals(p)) return i;
+        return 0;
+    }
+
     private static CharSequence companionsValue(Activity a) {
         String base = "The catalog: install, update or remove a game's companion";
         return PeanutsPrefs.developerReadout(a) ? PUi.joined(base, "developer readout on (long press to turn off)") : base;
@@ -171,6 +196,17 @@ public final class LibrarySettings {
         if (swapRow != null) swapRow.value(PeanutsPrefs.swapScreens(a)
                 ? "On: games start on the other screen, the companion is on this one. Tap to swap back. Takes effect at the next game start."
                 : "Off: games start on this screen, the companion is on the other one. Tap to swap, for a clip-on top screen. Takes effect at the next game start.");
+        if (freeRow != null) freeRow.value(PeanutsPrefs.freeSpace(a)
+                ? "On: the companion and the overlay fill the room around the game's picture, as on a foldable's inner screen. Tap to leave it black. Takes effect at the next game start."
+                : "Off: the room around the game's picture stays black. Tap to put the companion and the overlay there, as on a foldable's inner screen. Takes effect at the next game start.");
+        if (freePlaceRow != null) {
+            boolean on = PeanutsPrefs.freeSpace(a);
+            int i = placeIndex(a), next = (i + 1) % dev.peanuts.SameScreen.PLACES.length;
+            freePlaceRow.view.setAlpha(on ? 1f : 0.5f);
+            freePlaceRow.value(!on ? "Needs Free space on."
+                    : dev.peanuts.SameScreen.PLACE_LABELS[i] + ": " + dev.peanuts.SameScreen.PLACE_LINES[i] + ". Tap for " + dev.peanuts.SameScreen.PLACE_LABELS[next]
+                    + ". A game's in-game panel can set its own.");
+        }
         if (tvRow != null) tvRow.value(PeanutsPrefs.tvPlay(a)
                 ? "Play on the TV: a game starts full screen on a TV or monitor. Tap to follow the system."
                 : "System: a TV or monitor shows what Android sends it. Tap to start games on the TV instead.");

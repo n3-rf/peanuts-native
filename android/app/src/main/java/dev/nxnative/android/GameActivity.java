@@ -127,6 +127,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // The on-screen controls take every touch and pass it to the host, which tells controls from touchscreen fingers
         controls = new TouchControls(this, Native.hasInput());
         root.addView(controls, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        dev.peanuts.SameScreen.attach(this, root, controls);   // PEANUTS: the companion and the stats in the free space of a foldable (Second screen: Same screen)
         // The build tag: an overlay item, on by default (fpsTick follows the switches); bold, flush in the top-left corner
         tag = overlayText(Gravity.TOP | Gravity.START, 1f);
         tag.setText(Prefs.buildTag(this));

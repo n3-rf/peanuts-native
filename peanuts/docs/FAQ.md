@@ -713,7 +713,22 @@ Turn it off without removing it:
 
 What you should see: the row reads **Off: the companion does not load**. It applies at the game's next start, and the second screen is left to Android.
 
-On a device without a second display the row starts at **Off: no second display found, the companion does not load**, and a new build does not install the companion unless you tick it. Pick **Physical display** to load it anyway, for a display you connect later.
+On a device without a second display the row starts at **Off: no second display found, the companion does not load**, and a new build does not install the companion unless you tick it. With Settings › Screens › **Free space** on, it starts at **Same screen** instead, and a new build installs the companion. Pick **Physical display** to load it anyway, for a display you connect later.
+
+### Can I see the companion on the same screen as the game (a foldable)?
+
+Yes, when the game's picture leaves enough room around it, as on a foldable's inner screen:
+
+1. For every game: **Settings** › **Screens** › **Free space**, tap it to **On**. **Companion in the free space** under it picks where the companion goes.
+   For one game: hold the game's cover, open its **Companion** area, tap **Second screen** and pick **Same screen (free space)**. A game's own choice comes first.
+   Either applies at the game's next start. On a device with a second screen, Settings has no Free space row: pick Same screen for the game.
+2. In the game, open the in-game panel › **Display** › **Picture** and set **Position** to **Top** or **Bottom**, so the free space is one band.
+
+What you should see: when the band is at least 250 dp high (about 4 cm), the companion takes it at its own shape and the overlay's stats fill the rest of it, larger,
+in columns. Under 250 dp, with the picture at the top or the bottom, the stats alone fill the band when that makes them at least 1.5 times larger; with the picture
+in the middle nothing changes. In the game, **Display** › **Free space** places the companion (**Auto**, **Centre**, **Left**, **Right**) or hides it (**Hidden**) at once, and says
+how much room there is. A smaller picture (**Size**) makes more room. The stats keep their own switches (**Overlay**). It works in both orientations and on any
+screen, not only foldables.
 
 ### What can I do on a companion's pages?
 
@@ -731,7 +746,7 @@ The companions are published with screenshots and a description of each at https
 - **Game update:** your game update must be the one the companion supports. Check **You have** in the game's sheet against the README's list. After switching to or installing a version that does not list your game's build, the app warns that it may fail to load.
 - **Installed while the game was running:** it loads at the game's next start. Stop the game and start it again.
 - **Second screen is Off** for that game: see the entry above.
-- **No second display:** on a single-screen device nothing is shown.
+- **No second display:** on a single-screen device nothing is shown, unless the game's Second screen is **Same screen** (see the entry above).
 - **App too old for the companion:** the install is refused with a message that asks you to update the app.
 
 ### What happens with companions when I am offline?

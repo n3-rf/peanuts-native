@@ -89,6 +89,7 @@ public final class GameAreasJvmTest {
         GameAreas.Place ss = GameAreas.place("Second screen", null, null);
         eq("screens-android", GameAreas.icon(ss, "Second screen", "Off: no second display found, the companion does not load", null));
         eq("screens-cover", GameAreas.icon(ss, "Second screen", "Physical: the companion shows on the second display", null));
+        eq("screen-free", GameAreas.icon(ss, "Second screen", "Same screen: the companion and the overlay in the free space around the picture", null));
         eq(null, GameAreas.icon(null, "x", null, null));
 
         // the tiles' lines

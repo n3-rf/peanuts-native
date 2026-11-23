@@ -72,6 +72,7 @@ public final class SettingsSections {
             new Section("screens", "Screens", "companion", "What each screen shows, and when the screen stays on.",
                     new Group("Second screen", r("Bottom screen", "companion"), r("Games without a companion", "screens-cover"), r("Swap screens", "swap-off"),
                             r("Companions", "companion")),
+                    new Group("Free space", r("Free space", "screen-free"), r("Companion in the free space", "companion")),
                     new Group("TV", r("TV and monitors", "tv")),
                     new Group("Display", r("Screen rotation", "screen-landscape"), r("Keep the screen on while preparing", "awake"))),
             new Section("users", "Users", "user", "Who plays, and the Miis games can use.",
@@ -97,7 +98,7 @@ public final class SettingsSections {
 
     /** A section's few words of what it holds; its line when there are none. twoScreens: the device has a second screen (Screens says so) */
     public static String summary(Section s, boolean twoScreens) {
-        if (s.key.equals("screens") && !twoScreens) return "Rotation, a TV, keeping the screen on, and a second screen";
+        if (s.key.equals("screens") && !twoScreens) return "Rotation, the free space, a TV, keeping the screen on, and a second screen";
         for (String[] x : SUMMARY) if (x[0].equals(s.key)) return x[1];
         return s.line;
     }
@@ -115,6 +116,7 @@ public final class SettingsSections {
             {"Bottom screen", "On", "companion", "Off", "screens-android"},
             {"Games without a companion", "The game's cover", "screens-cover", "Stats", "gauge", "Android's", "screens-android", "Needs", "screens-android"},
             {"Swap screens", "On", "swap-on", "Off", "swap-off"},
+            {"Free space", "On", "screen-free", "Off", "screen-landscape"},
             {"Screen rotation", "Automatic", "screen-rotate", "Landscape", "screen-landscape"},
             {"Keep the screen on while preparing", "on", "awake", "off", "sleep"},
             {"Console mode", "Docked", "docked", "Handheld", "console"}};

@@ -2565,3 +2565,28 @@ one-line hook, kept in one marked block so it can go as it is.
 
 For upstream: Banana Native v0.3.51's `onTouchEvent` has a `clean` branch that returns before the show / hide button's test, so the request's line goes
 after that branch there. It needs the env_switches.py Java reads (Round 64) for the two switches to keep their rows.
+## The companion and the stats in the free space
+
+A game's Second screen gets a third choice, Same screen (the game page's Companion area). Settings › Screens gets a Free space group (no second display only):
+Free space (off by default) makes Same screen the default of every game whose Second screen is not set, and Companion in the free space is the companion's place for a
+game without its own (`LibrarySettings`, `SettingsSections`, `SettingsHelp`, `GameAreas`, `GameHelp`, `PeanutsPrefs.freeSpace` / `freeSpacePlace`, the icon
+`screen-free` in `peanuts/scripts/icons.py`); with it on, a new build installs the game's companion as with a second display (`PeanutsPrefs.installCompanion`). With it, the window outside the game's
+picture (as Display › Picture places and sizes it) takes the companion and the overlay's stats: the companion in a band of at least 250 dp at its page's shape, at
+Auto / Centre / Left / Right / Hidden (the in-game panel, Display › Free space, live, per game), the stats in the rest, larger, in 1 to 3 columns (up to 6 alone),
+without knowing their fields (the line bounds of the block's TextView only). Under 250 dp the stats alone take the band when the picture sits at the top or the
+bottom. Nothing depends on a device. `dev.peanuts.SameScreen` (new), `CompanionPage` (in the game's window: no window flags or brightness), `Companion`
+(`show`, `away`, `stop`, `firstPage`), `CompanionSection` (`SAME`), `Bridge.overlayBands`, `dm/peanuts/peanuts_graph.c` (`pn_graph_bands`, `peanuts_ovl_bands`, the JNI
+entry). Test: `dm/host/tests/t_peanuts_graph.c` (bands, and `vko_place_rect` for every turn).
+
+| File | Hunk | Marker |
+|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | `onCreate`: `SameScreen.attach` after the controls are added | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/TouchControls.java` | `layout`: `SameScreen.picture` with the picture's rectangle | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/SidePanel.java` | `display`: the Free space heading and rows after `picture()`, only with Same screen | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/Overlay.java` | `Block.host`: `SameScreen.perfs` (a new layout draws the block again); `Block.draw`: `SameScreen.text`, `fillRows` (the bitmap's height), `drawn` | `// PEANUTS:` |
+| `dm/gfx/vk_android/vka_ovl.h` | `vko_place_rect`: a part of the overlay image into a rectangle of the display, scaled, for every turn (pure, beside `vko_place`) | `// PEANUTS:` |
+| `dm/gfx/vk_android/vka_present.c` | the weak `peanuts_ovl_bands`; `ovl_draw`: the stats block's bands before the corners, slot 1 not in its corner while it has bands | `// PEANUTS`, `// PEANUTS begin`/`end` |
+| `dm/host/tests/Makefile` | `t_peanuts_graph` also depends on `vka_ovl.h` | comment |
+
+Upstream candidate: `vko_place_rect` and a list of rectangles for a block in `ovl_draw` are general (a block anywhere, at any size); the rest is Peanuts'.
+

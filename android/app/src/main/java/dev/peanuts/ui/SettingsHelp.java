@@ -64,6 +64,8 @@ public final class SettingsHelp {
         put(m, "Bottom screen", "On a device with a second screen: the game you are on, with Play and its page, while you are in the app. Off leaves that screen to Android.", "On");
         put(m, "Games without a companion", "What the second screen shows while you play a game that has no companion: Android's own screen, the game's live stats, or its cover. The stats page's gear picks what it shows and its OLED guards.", "Android");
         put(m, "Swap screens", "Starts games on the other screen and the companion on this one, for a clip-on top screen. From the next game start.", "Off");
+        put(m, "Free space", "On a screen with room around the game's picture, as a foldable's inner screen: the companion and the overlay fill that room, for every game whose Second screen you did not set. Put the picture at the top or bottom in the in-game panel. From the next game start.", "Off");
+        put(m, "Companion in the free space", "Where the companion goes in that room: Auto, Centre, Left or Right, or Hidden for the overlay alone. A game's in-game panel can set its own.", "Auto");
         put(m, "Companions", "The catalog of companions, the second-screen pages made for games. Install, update or remove one.", null);
         put(m, "TV and monitors", "What a connected TV or monitor shows. System leaves it to Android and the device, as for any app. Play on the TV starts a game full screen there, and the screen it left goes black.", "System");
         put(m, "Screen rotation", "Whether a game keeps the screen in landscape, or turns with the phone.", "Landscape");

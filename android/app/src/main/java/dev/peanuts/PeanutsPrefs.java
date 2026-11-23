@@ -166,6 +166,18 @@ public final class PeanutsPrefs {
     public static boolean tvPlay(Context c) { return of(c).getBoolean("tv_play", false); }
     public static void tvPlay(Context c, boolean on) { of(c).edit().putBoolean("tv_play", on).apply(); }
 
+    /** Settings › Screens › Free space (dev.peanuts.SameScreen): true = a game whose Second screen the user did not set puts the companion and the overlay in the
+     *  room around its picture (CompanionSection.secondScreen's default on a device without a second display); false (the default) = that room stays black. Read by
+     *  the game's process at its start, so through MODE_MULTI_PROCESS as CompanionSection's choice */
+    @SuppressWarnings("deprecation")
+    public static boolean freeSpace(Context c) { return c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getBoolean("free_space", false); }
+    public static void freeSpace(Context c, boolean on) { of(c).edit().putBoolean("free_space", on).apply(); }
+    /** Settings › Screens › Companion in the free space: where the companion goes in that room for a game that has no place of its own (the in-game panel's
+     *  Free space rows set one): auto (the default), centre, left, right or hidden (dev.peanuts.SameScreen.PLACES) */
+    @SuppressWarnings("deprecation")
+    public static String freeSpacePlace(Context c) { return c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getString("free_space_place", "auto"); }
+    public static void freeSpacePlace(Context c, String place) { of(c).edit().putString("free_space_place", place).apply(); }
+
     /** The roots the library scans: the game folder first, then the update and DLC folders when set and different, then the build folder (walked the same
      *  two levels deep, so its {@code <title ID>/<name>.nup} entries are found) */
     public static List<File> roots(Context c) {
@@ -212,7 +224,7 @@ public final class PeanutsPrefs {
     /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one and the device has a second display to show it on) */
     public static boolean installCompanion(Context c, String titleId) {
         String k = key(titleId, "install_companion");
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : Companion.hasSecondDisplay(c);
+        return of(c).contains(k) ? of(c).getBoolean(k, true) : Companion.hasSecondDisplay(c) || freeSpace(c);   // Free space: the companion has this screen to show on
     }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 

@@ -34,6 +34,9 @@ public final class Bridge {
     public static native void graphRect(int x, int y, int w, int h);
     /** The corner of the screen for the overlay's stats block (slot 1), as dm/gfx/vk_android/vka_ovl.h: 0 top left, 1 top right, 2 bottom left, 3 bottom right (dm/peanuts/peanuts_graph.c) */
     public static native void overlayCorner(int corner);
+    /** The free space of a foldable (SameScreen): count bands of 8 ints {dx, dy, dw, dh, sx, sy, sw, sh}, a rectangle of the game's window (viewW x viewH pixels) and the part
+     *  of the overlay's top-right bitmap the host draws there instead of its corner; count 0 = none, the corner again (dm/peanuts/peanuts_graph.c) */
+    public static native void overlayBands(int[] bands, int count, int viewW, int viewH);
 
     /** The console mode the game sees now: 1 docked, 0 handheld (dm/peanuts/peanuts_services.c, the host's oe::GetOperationMode); it can change while the game runs */
     public static native int opMode();

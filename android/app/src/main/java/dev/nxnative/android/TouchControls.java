@@ -194,6 +194,7 @@ final class TouchControls extends View {
         float[] p = PictureFit.rect(w, h, placeX, placeY, stretch, pictureSize, aspect);
         picX = p[0]; picY = p[1]; picW = p[2]; picH = p[3];
         if (input) { Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH); }
+        dev.peanuts.SameScreen.picture(w, h, picX, picY, picW, picH);   // PEANUTS: the free space around the picture (dev.peanuts.SameScreen)
         // On a short screen (under 340 units high) everything shrinks with it
         float fit = Math.min(1f, h / u / 340f), d = u * scale * fit, m = 14 * u;
         // The controls take a band along the bottom no taller than a phone held in landscape (380 units, 2.8 inches): on a taller screen (a foldable's inner screen,

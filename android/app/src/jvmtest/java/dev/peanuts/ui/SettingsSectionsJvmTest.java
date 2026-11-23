@@ -41,6 +41,8 @@ public final class SettingsSectionsJvmTest {
         eq("graphics/Speed", SettingsSections.place("Overlay", "Display"));
         eq("controls/Buttons", SettingsSections.place("Xbox button label swap", "Controls"));
         eq("screens/Second screen", SettingsSections.place("Swap screens", "Library"));
+        eq("screens/Free space", SettingsSections.place("Free space", "Library"));
+        eq("screens/Free space", SettingsSections.place("Companion in the free space", "Library"));
         eq("screens/Display", SettingsSections.place("Keep the screen on while preparing", "System"));
         eq("users/Users", SettingsSections.place("Users", "System"));
         eq("users/Miis", SettingsSections.place("Miis", "Library"));
@@ -96,6 +98,8 @@ public final class SettingsSectionsJvmTest {
         eq("swap-off", SettingsSections.icon(SettingsSections.place("Swap screens", null), "Swap screens", "Onward", null));   // a word, not a prefix: the table's icon
         eq("screens-cover", SettingsSections.icon(screens, "Games without a companion", "The game's cover stays on the second screen", null));
         eq("screens-android", SettingsSections.icon(screens, "Games without a companion", "Needs Bottom screen on.", null));
+        eq("screen-free", SettingsSections.icon(screens, "Free space", "On: the companion and the overlay fill the room", null));
+        eq("screen-landscape", SettingsSections.icon(screens, "Free space", "Off: the room around the game's picture stays black", null));
         eq("screen-rotate", SettingsSections.icon(screens, "Screen rotation", "Automatic: the game follows the phone's rotation", null));
         eq("screen-landscape", SettingsSections.icon(screens, "Screen rotation", "Landscape: the game window stays horizontal", null));
         eq("awake", SettingsSections.icon(screens, "Keep the screen on while preparing", "While Home shows a game being prepared", true));

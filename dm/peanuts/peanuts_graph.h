@@ -5,6 +5,8 @@
 
 // The bars' columns and the frames they show, as dev.peanuts.overlay.Hud.BARS
 #define PN_GRAPH_BARS 48
+// The most bands the stats block is cut in over the free space of a foldable (dev.peanuts.SameScreen.MAX_BANDS; vka_present.c draws at most 64)
+#define PN_BANDS_MAX 64
 
 // Draws the graph into premultiplied RGBA pixels (stride bytes a row) in the box x, y, w, h: the box is first filled with the block's own background, sampled at
 // (x - 2, y + h / 2) (the pill left of the bars); then the last min(n, 48) frames of ms (oldest first) are PN_GRAPH_BARS equal columns, newest on the right, a 1 px gap when a
@@ -23,3 +25,10 @@ void pn_graph_corner(int corner);
 int peanuts_ovl_corner(int slot, int dflt);
 // The first `lead` rows of w-pixel rows (stride bytes apart) moved below the others, in place
 void pn_graph_rotate_rows(uint8_t *px, int stride, int w, int h, int lead);
+// The free space of a foldable (dev.peanuts.SameScreen; Bridge.overlayBands calls it): n bands of 8 ints {dx, dy, dw, dh, sx, sy, sw, sh}, a rectangle of the launcher's
+// window of vw x vh pixels and the part of the slot-1 block drawn there, at most PN_BANDS_MAX; n 0 = none, the block goes back to its corner. While bands are set the
+// block's rows are not moved for a bottom corner (pn_graph_rotate_rows): the launcher measured them in its own bitmap
+void pn_graph_bands(const int *b, int n, int vw, int vh);
+// The bands for the host's present (vka_present.c): slot 1's, each rectangle scaled from the window's pixels to the display's ew x eh; how many were written into out
+// (8 ints each, at most max); 0 = none
+int peanuts_ovl_bands(int slot, int ew, int eh, int *out, int max);

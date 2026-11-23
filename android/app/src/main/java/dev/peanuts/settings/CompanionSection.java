@@ -18,11 +18,12 @@ import dev.peanuts.build.Companions;
 
 /**
  * The Companion section of a game's page (its Game tab, GameSettings.build; a PEANUTS hook, HOOKS.md): the installed companion and the catalog's version, Install /
- * Update / Remove, and where the companion shows ("Second screen": Physical / Off, Off by default on a device without a second display, kept in the "peanuts" prefs as second_screen_&lt;title ID&gt; for dev.peanuts.Companion
- * to read). Rows are upstream's Ui.Setting and Ui.button, reached through SectionUi.
+ * Update / Remove, and where the companion shows ("Second screen": Physical / Same screen / Off, Off by default on a device without a second display, kept in the "peanuts"
+ * prefs as second_screen_&lt;title ID&gt; for dev.peanuts.Companion to read). Same screen: the companion and the overlay's stats in the free space of the game's own screen
+ * (dev.peanuts.SameScreen): chosen here, or the default of every game with Settings › Screens › Free space on (PeanutsPrefs.freeSpace) on a device without a second display. Rows are upstream's Ui.Setting and Ui.button, reached through SectionUi.
  */
 public final class CompanionSection {
-    public static final String PREFS = "peanuts", KEY_SECOND_SCREEN = "second_screen_", PHYSICAL = "physical", OFF = "off";
+    public static final String PREFS = "peanuts", KEY_SECOND_SCREEN = "second_screen_", PHYSICAL = "physical", OFF = "off", SAME = "same";
 
     private CompanionSection() {}
 
@@ -73,7 +74,7 @@ public final class CompanionSection {
 
     public static String secondScreen(Context c, String titleId) {
         String v = prefs(c).getString(KEY_SECOND_SCREEN + titleId, null);
-        return v != null ? v : dev.peanuts.Companion.hasSecondDisplay(c) ? PHYSICAL : OFF;   // not chosen: Off on a device without a second display
+        return v != null ? v : dev.peanuts.Companion.hasSecondDisplay(c) ? PHYSICAL : dev.peanuts.PeanutsPrefs.freeSpace(c) ? SAME : OFF;   // not chosen: Off on a device without a second display, or Same screen with Settings › Screens › Free space on
     }
 
     /** Whether the user chose the title's Second screen (else {@link #secondScreen} is the device's default) */
@@ -181,10 +182,12 @@ public final class CompanionSection {
             // A pack built before the app kept the game's original code, which the last start could not add: the companion works with less, and only this row says so
             if (have != null && packNotice != null) body.addView(ui.setting("⚠️", packNotice[0], packNotice[1], null), SectionUi.lp(0, 0));
             String ss = secondScreen(c, titleId);
-            body.addView(ui.setting("📱", "Second screen", ss.equals(OFF) ? (secondScreenChosen(c, titleId) ? "Off: the companion does not load" : "Off: no second display found, the companion does not load") : "Physical: the companion shows on the second display",
-                    v -> new AlertDialog.Builder(c).setTitle("Second screen").setSingleChoiceItems(new String[] {"Physical display", "Off"}, ss.equals(OFF) ? 1 : 0, (d, w) -> {
+            body.addView(ui.setting("📱", "Second screen", ss.equals(OFF) ? (secondScreenChosen(c, titleId) ? "Off: the companion does not load" : "Off: no second display found, the companion does not load")
+                            : ss.equals(SAME) ? (secondScreenChosen(c, titleId) ? "Same screen: the companion and the overlay in the free space around the picture"
+                                    : "Same screen: Settings › Screens › Free space is on, the companion and the overlay go around the picture") : "Physical: the companion shows on the second display",
+                    v -> new AlertDialog.Builder(c).setTitle("Second screen").setSingleChoiceItems(new String[] {"Physical display", "Same screen (free space)", "Off"}, ss.equals(OFF) ? 2 : ss.equals(SAME) ? 1 : 0, (d, w) -> {
                         dev.peanuts.ui.Feel.picked(d);
-                        secondScreen(c, titleId, w == 1 ? OFF : PHYSICAL);
+                        secondScreen(c, titleId, w == 2 ? OFF : w == 1 ? SAME : PHYSICAL);
                         d.dismiss();
                         render();
                     }).setNegativeButton("Cancel", null).show()), SectionUi.lp(0, 0));

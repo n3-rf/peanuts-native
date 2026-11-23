@@ -1,7 +1,10 @@
 // PEANUTS: the host's drawing of the overlay's frame-time bars (dm/peanuts/peanuts_graph.c), run on a PC: the background sampled left of the box, the 48 columns and
 // their places, the colours, premultiplied bytes, a short window, a box that does not fit, and the block / frame path with a stand-in for the host's overlay.
+// The free space of a foldable: the bands (pn_graph_bands, peanuts_ovl_bands) and their placement in a turned swapchain image (vka_ovl.h vko_place_rect).
 #include "../../peanuts/peanuts_frametime.c"
 #include "../../peanuts/peanuts_graph.c"
+#include "../../gfx/vk_android/vka_ovl.h"
+#include <math.h>
 #include <stdio.h>
 
 static int g_fail;
@@ -109,6 +112,59 @@ int main(void) {
     check(g_sets == 1 && g_set_px[((8 - 3 + 13) * W + 8) * 4 + 3] == 217 && g_set_px[((H - 1) * W) * 4 + 3] == 0, "pn_graph_frame uses the shifted box and the rotated copy");
     pn_graph_corner(1);
     peanuts_ovl_block(1, NULL, 0, 0, 0);
+
+    // the free space of a foldable: bands in the window's pixels, taken to the display's
+    int out[PN_BANDS_MAX * 8];
+    check(peanuts_ovl_bands(1, 2504, 2256, out, PN_BANDS_MAX) == 0, "no bands: the corner");
+    const int two[16] = {0, 0, 2504, 848, 0, H, 8, 8,   100, 40, 300, 30, 2, 5, 300, 30};
+    pn_graph_bands(two, 2, 2504, 2256);
+    check(peanuts_ovl_bands(0, 2504, 2256, out, PN_BANDS_MAX) == 0, "bands are slot 1's only");
+    check(peanuts_ovl_bands(1, 2504, 2256, out, PN_BANDS_MAX) == 2 && out[8] == 100 && out[9] == 40 && out[10] == 300 && out[11] == 30 && out[12] == 2 && out[13] == 5 && out[14] == 300,
+          "the window's size: the rectangles as given");
+    check(peanuts_ovl_bands(1, 1252, 1128, out, PN_BANDS_MAX) == 2 && out[8] == 50 && out[9] == 20 && out[10] == 150 && out[11] == 15 && out[14] == 300 && out[15] == 30,
+          "a half-size swapchain: the rectangles halved, the block's part unchanged");
+    check(peanuts_ovl_bands(1, 2504, 2256, out, 1) == 1, "at most max");
+    // while bands are set, a bottom corner does not move the block's rows
+    pn_graph_corner(3);
+    memset(blk, 0, sizeof blk);
+    for (int r = 3; r < H; r++) for (int c = 0; c < W; c++) memcpy(blk + (r * W + c) * 4, BG, 4);
+    pn_graph_rect(0, 0, 0, 0);
+    peanuts_ovl_block(1, blk, W, H, W * 4);
+    check(blk[3] == 0 && blk[(3 * W) * 4 + 3] != 0, "bands: the margin rows stay on top");
+    pn_graph_corner(1);
+    peanuts_ovl_block(1, NULL, 0, 0, 0);
+    pn_graph_bands(NULL, 0, 0, 0);
+    check(peanuts_ovl_bands(1, 2504, 2256, out, PN_BANDS_MAX) == 0, "bands cleared: the corner again");
+
+    // vko_place_rect: every turn, a scaled part of the image into a rectangle of the display; each display pixel's texture coordinate is the part's own pixel
+    {
+        const int pres[4] = {1, VKO_ROT90, VKO_ROT180, VKO_ROT270};
+        const int ew = 2504, eh = 2256, dx = 300, dy = 1500, dw = 600, dh = 90, sx = 4, sy = 70, sw = 200, sh = 30, tw = 256, th = 320;
+        for (int pi = 0; pi < 4; pi++) {
+            int pre = pres[pi], quarter = pre == VKO_ROT90 || pre == VKO_ROT270, IW = quarter ? eh : ew, IH = quarter ? ew : eh;
+            vko_draw o;
+            check(vko_place_rect(pre, IW, IH, ew, eh, dx, dy, dw, dh, sx, sy, sw, sh, tw, th, &o) && o.w * o.h == dw * dh, "vko_place_rect: a rectangle, turned");
+            const int pts[3][2] = {{0, 0}, {dw - 1, dh - 1}, {dw / 3, dh / 2}};
+            for (int k = 0; k < 3; k++) {
+                double X = dx + pts[k][0] + 0.5, Y = dy + pts[k][1] + 0.5, ix, iy;
+                switch (pre) {
+                case VKO_ROT90:  ix = eh - Y; iy = X; break;
+                case VKO_ROT180: ix = ew - X; iy = eh - Y; break;
+                case VKO_ROT270: ix = Y; iy = ew - X; break;
+                default:         ix = X; iy = Y; break;
+                }
+                double qx = (ix - o.x) / o.w, qy = (iy - o.y) / o.h;
+                double u = o.pc[0] * qx + o.pc[1] * qy + o.pc[4], v = o.pc[2] * qx + o.pc[3] * qy + o.pc[5];
+                double eu = (sx + (pts[k][0] + 0.5) * sw / dw) / tw, ev = (sy + (pts[k][1] + 0.5) * sh / dh) / th;
+                check(qx > 0 && qx < 1 && qy > 0 && qy < 1 && fabs(u - eu) < 1e-5 && fabs(v - ev) < 1e-5, "vko_place_rect: the pixel's texture coordinate");
+            }
+        }
+        vko_draw o;
+        check(vko_place_rect(1, 100, 50, 100, 50, 60, 10, 80, 20, 0, 0, 40, 10, 64, 64, &o) && o.x == 60 && o.w == 40 && fabs(o.pc[0] - 20.0 / 64) < 1e-6,
+              "vko_place_rect: cut at the display's edge with its texture's part");
+        check(!vko_place_rect(1, 100, 50, 100, 50, 120, 0, 10, 10, 0, 0, 10, 10, 64, 64, &o), "vko_place_rect: off the display, nothing");
+        check(!vko_place_rect(1, 100, 50, 100, 50, 0, 0, 0, 10, 0, 0, 10, 10, 64, 64, &o), "vko_place_rect: empty, nothing");
+    }
 
     printf(g_fail ? "FAILED\n" : "all ok\n");
     return g_fail ? 1 : 0;

@@ -20,6 +20,11 @@ static int gr_w, gr_h;
 static int g_rx, g_ry, g_rw, g_rh;   // the bars' box in the launcher's bitmap; g_rw or g_rh 0 = off
 static int gr_shift;                 // the leading transparent rows moved to the bottom of the copy (a bottom corner): the box is that many rows higher
 static _Atomic int gr_corner = 1;    // the stats block's corner, vka_ovl.h: 0 top left, 1 top right, 2 bottom left, 3 bottom right
+// The free space of a foldable (dev.peanuts.SameScreen, Bridge.overlayBands): the stats block cut in bands, each {dx, dy, dw, dh, sx, sy, sw, sh}: a rectangle of the
+// launcher's window (bw_w x bw_h pixels) and the part of the block drawn there. bw_n 0 = none, the block goes in its corner
+static pthread_mutex_t bw_mu = PTHREAD_MUTEX_INITIALIZER;
+static int bw_band[PN_BANDS_MAX * 8], bw_n, bw_w, bw_h;
+static _Atomic int bw_on;
 
 static int cmpf(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
 
@@ -109,7 +114,7 @@ VIS void peanuts_ovl_block(int slot, void *px, int w, int h, int stride) {
     if (gr_copy) {
         int corner = atomic_load(&gr_corner);
         // a bottom corner: the margin's rows go below the text, in the caller's pixels (what the host draws) and in the copy
-        gr_shift = corner >= 2 ? lead_rows((const uint8_t *)px, stride, w, h) : 0;
+        gr_shift = corner >= 2 && !atomic_load(&bw_on) ? lead_rows((const uint8_t *)px, stride, w, h) : 0;   // in bands, the launcher's rows are where it measured them
         pn_graph_rotate_rows((uint8_t *)px, stride, w, h, gr_shift);
         for (int r = 0; r < h; r++) memcpy(gr_copy + (size_t)r * w * 4, (const uint8_t *)px + (size_t)r * stride, (size_t)w * 4);
         if (rect_ok()) { draw_current(gr_copy, w * 4); draw_current((uint8_t *)px, stride); }   // the caller's pixels too: no frame of stale bars
@@ -126,6 +131,34 @@ VIS int peanuts_ovl_corner(int slot, int dflt) {
     if (slot == 1) return c;
     if (slot == 0 && c == 0) return 1;
     return dflt;
+}
+
+void pn_graph_bands(const int *b, int n, int vw, int vh) {
+    if (!b || n <= 0 || vw <= 0 || vh <= 0) n = 0;
+    if (n > PN_BANDS_MAX) n = PN_BANDS_MAX;
+    pthread_mutex_lock(&bw_mu);
+    if (n) memcpy(bw_band, b, (size_t)n * 8 * sizeof(int));
+    bw_n = n; bw_w = vw; bw_h = vh;
+    atomic_store(&bw_on, n > 0);
+    pthread_mutex_unlock(&bw_mu);
+}
+
+// The bands of slot 1 for the host's present (vka_present.c ovl_draw), their rectangles taken from the window's pixels to the display's (ew x eh): the same where the
+// swapchain is the window's size, scaled where it is not (a fixed surface size). The block's own part is unchanged. How many were written, 0 = the block's corner
+VIS int peanuts_ovl_bands(int slot, int ew, int eh, int *out, int max) {
+    if (slot != 1 || !out || max <= 0 || ew <= 0 || eh <= 0 || !atomic_load(&bw_on)) return 0;
+    pthread_mutex_lock(&bw_mu);
+    int n = bw_n < max ? bw_n : max;
+    for (int i = 0; i < n; i++) {
+        const int *q = bw_band + i * 8;
+        int *o = out + i * 8;
+        int x0 = (int)((int64_t)q[0] * ew / bw_w), y0 = (int)((int64_t)q[1] * eh / bw_h);
+        int x1 = (int)((int64_t)(q[0] + q[2]) * ew / bw_w), y1 = (int)((int64_t)(q[1] + q[3]) * eh / bw_h);
+        o[0] = x0; o[1] = y0; o[2] = x1 - x0; o[3] = y1 - y0;
+        o[4] = q[4]; o[5] = q[5]; o[6] = q[6]; o[7] = q[7];
+    }
+    pthread_mutex_unlock(&bw_mu);
+    return n;
 }
 
 void pn_graph_rect(int x, int y, int w, int h) {
@@ -154,5 +187,15 @@ JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_graphRect(JNIEnv *env, jclass cls
 JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_overlayCorner(JNIEnv *env, jclass cls, jint corner) {
     (void)env; (void)cls;
     pn_graph_corner(corner);
+}
+JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_overlayBands(JNIEnv *env, jclass cls, jintArray bands, jint n, jint vw, jint vh) {
+    (void)cls;
+    if (!bands || n <= 0) { pn_graph_bands(NULL, 0, 0, 0); return; }
+    jsize len = (*env)->GetArrayLength(env, bands);
+    if (n > len / 8) n = len / 8;
+    if (n > PN_BANDS_MAX) n = PN_BANDS_MAX;
+    int tmp[PN_BANDS_MAX * 8];
+    (*env)->GetIntArrayRegion(env, bands, 0, n * 8, tmp);
+    pn_graph_bands(tmp, n, vw, vh);
 }
 #endif

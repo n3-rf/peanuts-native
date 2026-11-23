@@ -502,6 +502,7 @@ final class SidePanel extends FrameLayout {
         resolutionRow();
 
         picture();
+        if (dev.peanuts.SameScreen.chosen(act, game())) { head("Free space"); dev.peanuts.SameScreen.rows(act, box); }   // PEANUTS: the companion's place in the free space, live (dev.peanuts.SameScreen)
 
         head("CRT filter");   // PEANUTS: CrtFilter, live
         CrtFilter.rows(act, box, game());
