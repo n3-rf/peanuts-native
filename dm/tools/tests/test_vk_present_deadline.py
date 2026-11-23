@@ -27,6 +27,7 @@ class PresentDeadline(unittest.TestCase):
 #include <stdint.h>
 #include <stddef.h>
 #include <stdatomic.h>
+#include <string.h>   // PEANUTS: strcmp, for VKA_ENV below
 #include "dm/gfx/vk_android/vka_panel.h"
 typedef int VkResult;
 enum { VK_ERROR_DEVICE_LOST = -4, VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE = 1,
@@ -48,7 +49,11 @@ static int submit_error, hung, submitted, presented, unlocked;
 int nxhost_fps_limit_get(void);
 static uint64_t now_ns(void) { return test_now; }
 static int vka_hung(void) { return hung; }
-#define VKA_ENV(k, fallback) (fallback)
+static int fg_grid_env, any_time;   // PEANUTS: DM_VK_FG_GRID in the cases below; any_time: the chain without a grid may ask for a time just past
+static uint64_t fg_margin_ns = 3000000;
+#define VKA_ENV(k, fallback) (!strcmp(k, "DM_VK_FG_GRID") ? fg_grid_env : (fallback))
+static vkgrid g_fgrid; static _Atomic uint32_t g_fgrid_timed, g_fgrid_late, g_fg_images;   // PEANUTS: DM_VK_FG_GRID
+static uint64_t fg_margin(void) { return fg_margin_ns; }
 #define VLOG(...) ((void)0) /* PEANUTS: diagnostic sink absent from this clock fixture. */
 static void pthread_mutex_unlock(int *mu) { assert(mu == &V.qmu); unlocked++; }
 void vka_qhold_add(int k, uint64_t ns) { (void)k; (void)ns; }
@@ -60,7 +65,7 @@ static VkResult present(int q, const VkPresentInfoKHR *pi) {
     (void)q; assert(submitted && !unlocked && pi->pNext);
     const VkPresentTimeGOOGLE *pt = pi->pNext->pTimes;
     assert(pt->presentID == 7); deadline = pt->desiredPresentTime;
-    assert(deadline >= test_now); presented++; return 0;
+    assert(any_time || deadline >= test_now); presented++; return 0;   // PEANUTS: any_time (DM_VK_FG_GRID)
 }
 static struct { VkResult (*vkQueueSubmit)(int, int, const void *, int);
     VkResult (*vkQueuePresentKHR)(int, const VkPresentInfoKHR *); } vk = {submit, present};
@@ -77,6 +82,7 @@ static void reset(void) {
     g_panel.period = g_refresh_ns; g_panel.last = anchor;
     g_grid.last = anchor; g_last_desired = 0;
     g_grid_timed = g_grid_late = g_grid_presents = 0;
+    g_fgrid_timed = g_fgrid_late = g_fg_images = 0;   // PEANUTS: DM_VK_FG_GRID
     test_now = anchor + 2000000; queue_delay = wait_delay = deadline = 0;
     submit_error = hung = submitted = presented = unlocked = 0;
 }
@@ -102,6 +108,24 @@ int main(void) {
     assert(submitted == 1 && !presented && unlocked == 1 && !g_grid_presents);
     reset(); hung = 1; exercise();
     assert(!submitted && !presented && unlocked == 1 && !g_grid_presents);
+    // PEANUTS: DM_VK_FG_GRID. With frame generation and the switch off, the chain as before: "now" minus half the driver's refresh, no grid time
+    reset(); g_fg_on = 1; any_time = 1; fg_grid_env = 0; exercise();
+    assert(presented == 1 && !g_fgrid_timed && !g_fg_images && deadline == test_now - g_refresh_ns / 2 && g_last_desired == test_now);
+    // On: a point of the measured grid at least the compositor's deadline plus the margin from now, then later ones, never going back
+    reset(); g_fg_on = 1; any_time = 0; fg_grid_env = 1; g_fgrid.last = 0; g_presentation_deadline = 11333333;
+    exercise();
+    uint64_t first = deadline + g_panel.period / 2;
+    assert(g_fgrid_timed == 1 && g_fg_images == 1 && first >= test_now + g_presentation_deadline + fg_margin_ns && g_last_desired == first);
+    assert((first - g_panel.last) % g_panel.period == 0);
+    submitted = presented = unlocked = 0; exercise();
+    assert(g_fgrid_timed == 2 && deadline + g_panel.period / 2 > first);
+    // Back to the chain without a grid: it goes on from the grid's last point, not from "now"
+    uint64_t last = deadline + g_panel.period / 2; submitted = presented = unlocked = 0; fg_grid_env = 0; any_time = 1; exercise();
+    assert(g_fgrid_timed == 2 && g_last_desired > last);
+    // Onto the grid from a chain ahead of it: its first point comes after that chain's last time
+    reset(); g_fg_on = 1; any_time = 0; fg_grid_env = 1; g_fgrid.last = 0; g_last_desired = test_now + 50000000; uint64_t ahead = g_last_desired; exercise();
+    assert(g_fgrid_timed == 1 && deadline + g_panel.period / 2 > ahead);
+    g_fg_on = 0; fg_grid_env = 0; any_time = 0; g_presentation_deadline = 0;
     return 0;
 }
 '''
