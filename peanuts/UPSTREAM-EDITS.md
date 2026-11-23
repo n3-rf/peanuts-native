@@ -832,6 +832,31 @@ The markers go when the fork takes upstream's v0.3.22 or later: the lines are th
 
 Done with the update to Banana Native v0.3.26 (Round 17): both files hold upstream's lines, and no `PEANUTS(backport)` marker is left in the tree.
 
+### Round 63, the game's screen in a task of its own, taken ahead of the next update (2026-11-23)
+
+Banana Native v0.3.51's fix for the black screen after the app's icon (the game's screen in Home's task, closed by the icon while its host ran on). The fork
+is on v0.3.26 otherwise. The lines are upstream's, so they carry `PEANUTS(backport)` (a block: `PEANUTS begin (backport)` / `PEANUTS end (backport)`,
+the form `upstream-update.sh` reads as a span), not `upstream-candidate`: nothing here goes to upstream.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/AndroidManifest.xml` | 1 | `GameActivity`: `taskAffinity="${applicationId}.game"`, `autoRemoveFromRecents` | block |
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 10 | `RunGuard` at create and new intent, `endProcess` (end, `onDestroy` for good), `stop()`, Home's card out of Recents at resume, the javadocs | block, trailing |
+| `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | Home's card back in Recents at resume | trailing |
+| `android/app/src/main/java/dev/nxnative/android/SidePanel.java` | 1 | the panel's Stop through `GameActivity.stop()` | trailing |
+| `android/app/src/main/java/dev/nxnative/android/RunGuard.java` (new) | whole file | upstream's, as it is | header |
+| `android/app/src/jvmtest/java/dev/nxnative/android/RunGuardJvmTest.java` (new), `dm/tools/tests/test_android_gametask.py` (new) | whole file | upstream's tests, as they are | header |
+| `docs/reference/threads.md` | 1 | "Two game instances, and a host left without its screen (Android)" | block |
+
+Peanuts-owned, no marker: `dev.peanuts.GameReturn.homeInRecents` (upstream's `dev.nxnative.android.GameReturn` code, in Peanuts' own `GameReturn`) and
+`GameReturn.removeGameTask` with its calls in `Ctl.stop` and `RuntimeShaders.endGame` (Peanuts ends the game from outside its process there); the
+two-screen texts in `Companion` and `ScreenPlace` (the game is now its task's root on every start, see Round 31).
+
+At the update to v0.3.51 or later, upstream's lines replace these and the markers go. Expect: add/add on `RunGuard.java`, `RunGuardJvmTest.java` and
+`test_android_gametask.py` (only comments differ: take upstream's); the threads.md entry once (upstream has the same title, so keep one, or `test_docs`
+finds a duplicate anchor); upstream's `dev.nxnative.android.GameReturn` next to `dev.peanuts.GameReturn`, whose `homeInRecents` calls in `MainActivity` and
+`GameActivity` then point at upstream's (keep `removeGameTask` in Peanuts').
+
 ### Round 15, Mario Kart 8 Deluxe 4.0.1 dumps and 4.0.0's own effect shaders (2026-11-16)
 
 A pack of a 4.0.1 dump (base + update 4.0.1 from NSPs, on a Mac) stopped with `the dump's shaders lack 134 of the 29785`. All 134 are rows of 4.0.0's
@@ -1363,6 +1388,9 @@ the game had been in the background. `GameActivity` now tells `Companion` each t
 `ScreenPlace`) sends the game back to the display it was started on when it has a task of its own (Swap screens), or lets the companion follow it (the game in Home's task, a refused move, a display that is
 gone), and opens the companion again. The same round makes the built-in display stay on top on a phone without per-display focus, where Back from its
 navigation bar otherwise found no focused window (`Companion.screenTouched`, all in Peanuts' own files).
+
+Since Round 63 the game has a task of its own on every start, so "a task of its own" above is every game started from Home too: Recents moving it
+sends it back, and Play on the TV moves a running game to a TV that comes.
 
 | File | Hunks | Change | Marker |
 |---|---|---|---|
