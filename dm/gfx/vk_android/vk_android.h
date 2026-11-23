@@ -14,6 +14,8 @@ __attribute__((visibility("default"))) void nxhost_prewarm_skip(void);   // PEAN
 __attribute__((visibility("default"))) void nxhost_set_window(struct ANativeWindow *w);
 // PEANUTS: Android Display.getPresentationDeadlineNanos queue lead; zero means unavailable. Callable before or after host start.
 __attribute__((visibility("default"))) void nxhost_presentation_deadline_set(uint64_t ns);
+// PEANUTS: the game's display's Display.getRefreshRate() in mHz (the rate it shows now, not its vsync); zero means unavailable. Callable before or after host start.
+__attribute__((visibility("default"))) void nxhost_display_refresh_set(uint32_t mhz);
 // No game needed: sets the window, then clears a texture in placed guest memory to a colour through the NVN replay (records, submit, fence), reads two texels back through a
 // texture→buffer copy, and presents it for frames frames (the colour goes round the hues every 6 s). Returns 0 when every step worked; the log lines start with "[vk] selftest".
 // Also run when NXHOST_VK_SELFTEST=<frames> is set at the first nxhost_set_window, on a thread of its own

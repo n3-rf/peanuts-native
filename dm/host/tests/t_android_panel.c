@@ -211,6 +211,27 @@ int main(void) {
     deadline_grid_cases(8437500, 11333333, "Thor 118.52 Hz");
     deadline_grid_cases(16710000, 16666666, "Thor 59.84 Hz");
 
+    // PEANUTS: vkpanel_fold (DM_VK_REFRESH_FOLD): the driver's vsync against the display's rate, only for a driver figure under 5 ms. A 240 Hz vsync under a 120 Hz or a
+    // 60 Hz mode gives the display's period; under a 30 Hz or 24 Hz vote (a period over 25 ms) the smallest whole part of it from 5 ms; a 120 Hz under 360 likewise;
+    // a driver figure of 5 ms or more is kept whatever the display says (120 -> 30, 60 -> 30, 180 -> 90: the grid as before); a display at the driver's own rate,
+    // faster than it, not a whole multiple of it (144 under 240), or not known keeps the driver's figure; the driver's 0.02 Hz drift is within the 1 %
+    {   struct { uint64_t drv, disp, want; const char *what; } c[] = {
+            {4166667, 8333333, 8333333, "240 Hz vsync, 120 Hz shown"}, {4166667, 16666667, 16666667, "240 Hz vsync, 60 Hz shown"},
+            {4166667, 33333333, 8333333, "240 Hz vsync, 30 Hz shown"}, {4166667, 41666667, 8333333, "240 Hz vsync, 24 Hz shown"},
+            {8333333, 33333333, 8333333, "120 Hz vsync, 30 Hz shown: as before"}, {16666667, 33333333, 16666667, "60 Hz vsync, 30 Hz shown: as before"},
+            {16611295, 33333333, 16611295, "60.2 Hz vsync, 30 Hz shown: as before"}, {8333333, 41666667, 8333333, "120 Hz vsync, 24 Hz shown: as before"},
+            {5555556, 11111111, 5555556, "180 Hz vsync, 90 Hz shown: as before (5.56 ms is believed)"}, {2777778, 8333333, 8333333, "360 Hz vsync, 120 Hz shown"},
+            {4166667, 4166667, 4166667, "a real 240 Hz panel"}, {8333333, 8333333, 8333333, "120 Hz, the same"}, {16666667, 8333333, 16666667, "display faster than the driver"},
+            {8333333, 16666667, 8333333, "120 Hz vsync, 60 Hz shown: as before"},
+            {4166667, 6944444, 4166667, "144 Hz shown under 240: no whole multiple"}, {4166667, 0, 4166667, "display not known"}, {0, 8333333, 0, "driver not known"},
+            {4165900, 8333333, 8333333, "the driver's figure 0.02 Hz off"}, {4166667, 8500000, 4166667, "2 % off: not the same grid"} };
+        for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) { uint64_t f = vkpanel_fold(c[i].drv, c[i].disp); CHECK(f == c[i].want, "fold, %s: %llu, not %llu", c[i].what, (unsigned long long)f, (unsigned long long)c[i].want);
+            if (c[i].drv >= VKPN_MIN_NS) CHECK(f == c[i].drv, "fold, %s: a driver figure of 5 ms or more changed", c[i].what);
+            else if (f != c[i].drv) CHECK(f >= VKPN_MIN_NS && f <= VKPN_MAX_NS, "fold, %s: %llu out of the grid's range", c[i].what, (unsigned long long)f); }
+        for (uint64_t drv = 2000000; drv < 30000000; drv += 137001) for (uint64_t disp = 1000000; disp < 60000000; disp += 251003) {   // any pair: never out of range
+            uint64_t f = vkpanel_fold(drv, disp); if (f != drv && (f < VKPN_MIN_NS || f > VKPN_MAX_NS || drv >= VKPN_MIN_NS)) { CHECK(0, "fold %llu %llu: %llu", (unsigned long long)drv, (unsigned long long)disp, (unsigned long long)f); break; } }
+        static vkpanel p; vkpanel_seed(&p, vkpanel_fold(4166667, 8333333)); CHECK(p.seed == 8333333, "a 240 Hz vsync under 120 Hz seeds the panel at 120 Hz");
+        static vkpanel q; vkpanel_seed(&q, 4166667); CHECK(!q.seed, "unfolded, a 240 Hz figure is not believed (as before)"); }
     printf(fails ? "t_android_panel: %d FAILED\n" : "t_android_panel: all passed\n", fails);
     return fails != 0;
 }

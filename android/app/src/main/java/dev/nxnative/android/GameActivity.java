@@ -468,7 +468,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void presentationDeadlineUpdate() {
         android.view.Display display = getDisplay();
         Native.presentationDeadlineSet(display == null ? 0 : display.getPresentationDeadlineNanos());
+        displayRefreshUpdate(display);
     }
+    // PEANUTS: the game's display's rate, the driver's refresh checked against it (DM_VK_REFRESH_FOLD): every 500 ms, and before the surface goes to the host so that a
+    // swapchain made after a pause or on another display (a foldable's other screen, DeX) does not take the old display's rate
+    private void displayRefreshUpdate(android.view.Display display) { Native.displayRefreshSet(display == null ? 0f : display.getRefreshRate()); }
     // PEANUTS end
 
     /**
@@ -1758,9 +1762,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (started) rotationWatch.now();   // PEANUTS: through RotationWatch, which tells the host only a change (#811)
     }
 
-    @Override public void surfaceCreated(SurfaceHolder h) { Native.setSurface(h.getSurface()); }
+    @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); }
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
     @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
 
     private static boolean gamepad(int source) {
