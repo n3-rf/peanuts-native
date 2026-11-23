@@ -92,14 +92,21 @@
             </intent-filter>
         </activity-alias>
         <!-- The game runs in a process of its own: the host starts once per process and ends it when it stops, the launcher stays. sensorLandscape is for a phone: GameActivity.fitOrientation drops the request on a large screen (GameOrientation), where it would letterbox the window -->
+        <!-- PEANUTS begin (backport): the game's task, as Banana Native v0.3.51. Its own task (taskAffinity), whoever starts it: never stacked on Home's
+             task, so the launcher's icon (which brings Home's task forward) cannot close the game's screen while its process runs on, and Recents has the game's
+             card; the card goes when the screen finishes (autoRemoveFromRecents), and the screen's finish ends the process (GameActivity.endProcess).
+             docs/reference/threads.md, "Two game instances, and a host left without its screen" -->
         <activity
             android:name=".GameActivity"
             android:exported="false"
             android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.game"
+            android:autoRemoveFromRecents="true"
             android:process=":game"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <!-- PEANUTS end (backport) -->
         <!-- The graphics selftest (nxhost_vk_selftest), in a process of its own so it never meets a running game's Vulkan device -->
         <activity
             android:name=".SelftestActivity"
