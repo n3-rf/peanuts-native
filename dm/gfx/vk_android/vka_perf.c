@@ -10,6 +10,7 @@
 #if defined(__ANDROID__)
 #include "vka.h"
 #include <dlfcn.h>
+#include <errno.h>   // PEANUTS: EBUSY
 #include <stdlib.h>
 #include <sys/resource.h>
 #include <time.h>
@@ -64,21 +65,45 @@ static int avail(void) {
     g_state = 1;
     return 1;
 }
+// PEANUTS begin: EBUSY from a graphics pipeline session (DM_VK_ADPF_BUSY)
+// The NDK: past the limit of graphics pipeline threads (APerformanceHint_getMaxGraphicsPipelineThreadsCount) APerformanceHint_createSessionUsingConfig "is not a failure
+// and will still create a session", returning EBUSY, and APerformanceHint_setThreads sets the threads and returns EBUSY; "all graphics pipeline sessions have undefined
+// behavior" then. The code before took both for failures: a session made with EBUSY was dropped without being closed (its threads stayed counted, so every later
+// pipeline session was over the limit as well), and a setThreads EBUSY closed the session only to make it again as a pipeline one. Now a pipeline session is tried
+// first and kept when Android says 0; on EBUSY, at its making or at a later setThreads, it is closed and a plain session made, and plain sessions are made from then
+// on in this run (the threads only grow). Closing rather than keeping it: past the limit the NDK promises nothing for any pipeline session, a plain one keeps the
+// boost of every thread. The limit is not checked beforehand: Android may not apply the figure it gives (its HintManagerService answers "not exceeded" on newer
+// releases while the count stays 5), so only its answer is believed. Where no EBUSY comes, nothing changes: a pipeline session is still tried as before, also
+// where APerformanceHint_isFeatureSupported says no graphics pipeline (an Android 16 Power HAL v5 never declares it; the mode is passed on regardless).
+// DM_VK_ADPF_BUSY=0 (read at each change of the threads) is the code before, its log too
+static int g_pipe, g_busy;   // the session is a graphics pipeline one; Android answered EBUSY to one
+static void session_drop(void) { if (g_s && H.close) H.close(g_s); g_s = NULL; g_pipe = 0; }
+// PEANUTS end
 static void session_update(void) {   // g_mu held
     if (!g_dirty || !g_nt) return;
     g_dirty = 0;
-    if (g_s && H.threads && !H.threads(g_s, g_tid, (size_t)g_nt)) return;
-    if (g_s && H.close) H.close(g_s);
-    g_s = NULL; int pipe = 0;
+    int fix = VKA_ENV("DM_VK_ADPF_BUSY", 1);   // PEANUTS
+    if (g_s && H.threads) {   // PEANUTS: setThreads's answer kept
+        int r = H.threads(g_s, g_tid, (size_t)g_nt);
+        if (!r) return;
+        if (fix && r == EBUSY && g_pipe) { g_busy = 1; VRED("ADPF: %d threads are over Android's graphics pipeline limit (setThreads EBUSY): a plain session", g_nt); }   // PEANUTS
+    }
+    session_drop();   // PEANUTS: (closed and cleared as before)
+    int pipe = 0;
     // DM_VK_ADPF_PIPELINE=0 (restart with the session; default 1): a plain session. With 1 (API 36) the session is made as part of the graphics pipeline, whose reported
     // GPU time is the platform's input for the GPU's clock as well; a session the platform refuses as one (it limits graphics pipeline threads) is made plainly
-    if (H.cfg_create && H.cfg_tids && H.cfg_target && H.cfg_pipeline && H.create_cfg && VKA_ENV("DM_VK_ADPF_PIPELINE", 1)) {
+    int try_pipe = !fix || !g_busy;   // PEANUTS: not after an EBUSY
+    if (try_pipe && H.cfg_create && H.cfg_tids && H.cfg_target && H.cfg_pipeline && H.create_cfg && VKA_ENV("DM_VK_ADPF_PIPELINE", 1)) {   // PEANUTS: try_pipe
         void *c = H.cfg_create();
         if (c) { H.cfg_tids(c, g_tid, (size_t)g_nt); H.cfg_target(c, g_target); H.cfg_pipeline(c, 1);
-                 int r = H.create_cfg(H.get(), c, &g_s); if (r || !g_s) { static int n; if (n++ < 2) VRED("ADPF graphics pipeline session of %d threads not made (%d): a plain one", g_nt, r); g_s = NULL; } else pipe = 1;
+                 int r = H.create_cfg(H.get(), c, &g_s), over = 0;
+                 if (fix && r && g_s) { session_drop(); if (r == EBUSY) g_busy = over = 1; }   // PEANUTS: made, but over the limit (EBUSY) or not usable: closed
+                 if (over) VRED("ADPF graphics pipeline session of %d threads made over Android's graphics pipeline limit (EBUSY) and closed: a plain one", g_nt);   // PEANUTS: (once: g_busy)
+                 else if (r || !g_s) { static int n; if (n++ < 2) VRED("ADPF graphics pipeline session of %d threads not made (%d): a plain one", g_nt, r); g_s = NULL; } else pipe = 1;
                  if (H.cfg_release) H.cfg_release(c); }
     }
     if (!g_s) g_s = H.create(H.get(), g_tid, (size_t)g_nt, g_target);
+    g_pipe = pipe;   // PEANUTS
     if (!g_s) { static int n; if (n++ < 2) VRED("ADPF session of %d threads not made", g_nt); }
     else VLOG("ADPF session%s: %d threads, target %.2f ms", pipe ? " (graphics pipeline)" : "", g_nt, g_target / 1e6);
 }
