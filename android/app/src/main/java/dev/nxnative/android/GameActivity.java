@@ -935,6 +935,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String ctl = null;
             for (String kv : env) {   // the last line wins, as for the host
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
+                if (kv.startsWith("DM_PAD_UNBUFFERED_KEEP=")) unbufferedKeep = !kv.substring(23).trim().equals("0");   // PEANUTS(upstream-candidate): on by default, so only 0 turns it off (as DM_OVERLAY)
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
                 if (kv.startsWith("DM_VK_PICTURE_SIZE=")) picSize = PictureFit.size((int) envNum(kv.substring(19)));
                 if (kv.startsWith("DM_VK_PICTURE_ASPECT=")) {   // w:h, as the present reads it
@@ -1411,7 +1412,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // and the host (Native.axes) as it arrives; the game reads it at its next input read. Button presses (key events) were never batched. Asked of the window's root
         // once it is attached (focus), so its ViewRootImpl takes it (View.requestUnbufferedDispatch(int), API 30)
         if (hasFocus) getWindow().getDecorView().requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
+        if (hasFocus && !joystickKept) { joystickKept = true; keepUnbufferedJoystick(getWindow().getDecorView()); }   // PEANUTS(upstream-candidate): DM_PAD_UNBUFFERED_KEEP
     }
+
+    // PEANUTS(upstream-candidate) begin: DM_PAD_UNBUFFERED_KEEP
+    /**
+     * The window root's joystick request (onWindowFocusChanged) is dropped as soon as focus moves inside the window: the view that takes or loses focus has its parents
+     * work out again what they ask (ViewGroup.onDescendantUnbufferedRequested keeps a non-pointer source only from the focused child, the root's own request included),
+     * and the window takes the root's new value. Driving the in-game panel with a gamepad, or closing it, moves focus, so the sticks went back to batched until the window
+     * next lost and gained focus (a dialog, the background). Asked again after each focus change in the window, once it is over (posted: whatever order Android calls the
+     * listener and the views in); asking again what is already asked does nothing. DM_PAD_UNBUFFERED_KEEP=0 (env.txt, read at start; the listener checks it each time) asks
+     * only on window focus, as before. Static: the companion's window (CompanionScreen) keeps its own the same way
+     */
+    static boolean unbufferedKeep = true;
+    private boolean joystickKept;   // this window's focus listener is in place
+    public static void keepUnbufferedJoystick(View root) {
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> { if (unbufferedKeep) root.post(() -> root.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK)); });
+    }
+    // PEANUTS(upstream-candidate) end
 
     @Override public void onTopResumedActivityChanged(boolean top) { super.onTopResumedActivityChanged(top); if (top) dev.peanuts.Companion.gameOnTop(this); }   // PEANUTS: back in front (Recents may have moved it to another display): the game goes back to its display, the companion where it belongs (#183)
     @Override protected void onStart() {

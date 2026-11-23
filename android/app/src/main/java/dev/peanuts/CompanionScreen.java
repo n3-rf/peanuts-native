@@ -146,7 +146,9 @@ public final class CompanionScreen extends Activity {
         super.onWindowFocusChanged(hasFocus);
         // As GameActivity's window: joystick motion unbatched, each event handed on as it arrives instead of at this window's next frame
         if (hasFocus) getWindow().getDecorView().requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
+        if (hasFocus && !joystickKept) { joystickKept = true; dev.nxnative.android.GameActivity.keepUnbufferedJoystick(getWindow().getDecorView()); }   // and again after a focus change in it
     }
+    private boolean joystickKept;
 
     /** Never finishes this activity: Companion does (a key the game did not take can still end up here) */
     @SuppressWarnings("deprecation")
