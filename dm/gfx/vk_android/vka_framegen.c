@@ -245,6 +245,7 @@ static void fg_dump(unsigned k, uint64_t count, size_t ng) {
 // swapchain full, the image's acquire waits and the generation is done before its time is chosen). The submission waits for the game frame's own work, so the figure is
 // the phone's, the game's and the multiplier's, not a constant. A thread of its own waits for one submission at a time (the one handed over while it is idle); the
 // slot's fence is not reset while it waits (fg_gw_release). Nothing runs while DM_VK_FG_GRID is 0 or DM_VK_FG_LEAD_US sets the margin
+// (DM_VK_FG_LEAD_AUTO=1, vka_leadauto.h: the floor of the margin set from the display's reports, whatever DM_VK_FG_LEAD_US is)
 static pthread_mutex_t g_gw_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_gw_cv = PTHREAD_COND_INITIALIZER;
 static VkFence g_gw_f; static int g_gw_slot = -1, g_gw_up;   // the submission's fence being waited for (slot -1: none)
 static uint64_t g_gw_q;                                       // the submission being timed: when it was submitted
@@ -270,7 +271,7 @@ static void *fg_gw_main(void *a) {
     return NULL;
 }
 static void fg_gw_take(unsigned k, VkFence f, uint64_t t) {   // after a submission made at t: time it when the thread is idle
-    if (!VKA_ENV("DM_VK_FG_GRID", 0) || VKA_ENV("DM_VK_FG_LEAD_US", -1) >= 0) return;
+    if (!VKA_ENV("DM_VK_FG_GRID", 0) || (VKA_ENV("DM_VK_FG_LEAD_US", -1) >= 0 && !VKA_ENV("DM_VK_FG_LEAD_AUTO", 0))) return;   // PEANUTS: DM_VK_FG_LEAD_AUTO's floor
     pthread_mutex_lock(&g_gw_mu);
     if (!g_gw_up) { pthread_t th; g_gw_up = pthread_create(&th, NULL, fg_gw_main, NULL) ? -1 : 1; if (g_gw_up > 0) pthread_detach(th); }
     if (g_gw_up > 0 && !g_gw_f) { g_gw_q = t; g_gw_f = f; g_gw_slot = (int)k; pthread_cond_signal(&g_gw_cv); }

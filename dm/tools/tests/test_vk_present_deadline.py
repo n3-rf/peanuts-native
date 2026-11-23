@@ -29,6 +29,7 @@ class PresentDeadline(unittest.TestCase):
 #include <stdatomic.h>
 #include <string.h>   // PEANUTS: strcmp, for VKA_ENV below
 #include "dm/gfx/vk_android/vka_panel.h"
+#include "dm/gfx/vk_android/vka_leadauto.h"   // PEANUTS: DM_VK_FG_LEAD_AUTO
 typedef int VkResult;
 enum { VK_ERROR_DEVICE_LOST = -4, VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE = 1,
        VK_STRUCTURE_TYPE_PRESENT_INFO_KHR = 2 };
@@ -54,6 +55,9 @@ static uint64_t fg_margin_ns = 3000000;
 #define VKA_ENV(k, fallback) (!strcmp(k, "DM_VK_FG_GRID") ? fg_grid_env : (fallback))
 static vkgrid g_fgrid; static _Atomic uint32_t g_fgrid_timed, g_fgrid_late, g_fg_images;   // PEANUTS: DM_VK_FG_GRID
 static uint64_t fg_margin(void) { return fg_margin_ns; }
+static vklead g_flead; static int g_flead_init, g_flead_floor; static uint32_t g_gen_id, g_timed[256];   // PEANUTS: DM_VK_FG_LEAD_AUTO, off here
+static int fg_lead_auto(void) { return 0; }
+static uint64_t vka_fg_gpu_ns(int *known) { *known = 0; return 0; }
 #define VLOG(...) ((void)0) /* PEANUTS: diagnostic sink absent from this clock fixture. */
 static void pthread_mutex_unlock(int *mu) { assert(mu == &V.qmu); unlocked++; }
 void vka_qhold_add(int k, uint64_t ns) { (void)k; (void)ns; }

@@ -555,6 +555,15 @@ $(B)/t_android_panel: t_android_panel.c $(VKA)/vka_panel.h | $(B)
 android-panel: $(B)/t_android_panel
 	$(B)/t_android_panel
 # PEANUTS end
+# PEANUTS begin: frame generation's grid margin from the display's reports (vka_leadauto.h, DM_VK_FG_LEAD_AUTO): the raise, the hold-off, the drops (missing IDs too),
+# the fall and its backoff, the bounds, and a model on the grid's chain against a fixed margin. Built with run; android-leadauto builds and runs it
+run: $(B)/t_android_leadauto
+$(B)/t_android_leadauto: t_android_leadauto.c $(VKA)/vka_leadauto.h $(VKA)/vka_panel.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_leadauto.c
+.PHONY: android-leadauto
+android-leadauto: $(B)/t_android_leadauto
+	$(B)/t_android_leadauto
+# PEANUTS end
 # PEANUTS begin: how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf
