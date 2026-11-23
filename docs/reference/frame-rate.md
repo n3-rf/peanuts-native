@@ -365,6 +365,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Fix:** the window gets the highest rate the game used within `DM_VK_FRAME_RATE_HOLD` ms (default 5000, live; 0 = every change as before): up at once, down only after the lower rate held that long; a 30 fps stretch inside it is held on screen for two refreshes by display timing. A refresh reading within 1 % of the last keeps the chain and logs nothing.
 - **Found on:** [Donkey Kong Bananza](../../dm/games/040074A01BF12000/README.md) on the Honor PNM-N49: 52-80 window rate changes and 29-46 switches of the panel to 30 Hz in 3-minute level runs (stutter-agent base1 / base2), 89-149 `display refresh` lines a run. Not yet checked on the phone.
 
+### The window's frame rate stayed after the vote was turned off live (Android)
+<!-- PEANUTS: DM_VK_FRAME_RATE=0 live (vka_present.c frame_rate_withdraw) -->
+
+- **Symptom:** (Android) `DM_VK_FRAME_RATE=0` set while the game runs changes nothing: the panel stays at the rate the window was given (60 Hz for a 60 fps game) until the surface is made again, so an A/B of the vote in a running game compares it with itself.
+- **Cause:** `frame_rate` returned early when the switch was off and never took back a rate it had given; `ANativeWindow_setFrameRate` holds until it is called again or the surface goes.
+- **Fix:** with the switch off and a rate given, the window gets rate 0 with `ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT` (the NDK's "no preference", the system's choice), once, and the refresh period is read again. Off from the start, nothing is given and nothing is withdrawn. The lookup of `ANativeWindow_setFrameRate` is shared by both calls (`set_rate_get`). Set back to 1, the next present votes again. Only the surface's vote is withdrawn: a display mode the launcher asks for (`RunningDisplayMode`, `preferredDisplayModeId`) still stands, so keep it the same between the arms of an A/B. Test: `dm/tools/tests/test_vk_frame_rate_withdraw.py`.
+- **Not checked:** on a phone (the `window frame rate withdrawn` line and the panel's rate after it).
+
 ### Frame generation on a panel kept at 60 Hz
 
 - **Symptom:** (Android) with frame generation on, a 60 fps game runs at 30 fps where it would not generate (menus, title), and loads take longer in wall time: Donkey Kong Bananza reached its level 18 s later (mark 51.5 s against 33.4 s with frame generation off) at the same frame count. The level's own load time is unchanged. The log shows the swapchain refresh at 60.00 Hz although the window asked for 120.
