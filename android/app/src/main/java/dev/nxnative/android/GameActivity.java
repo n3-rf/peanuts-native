@@ -937,6 +937,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     String[] wh = kv.substring(21).trim().split(":");
                     try { if (wh.length == 2 && Integer.parseInt(wh[0]) > 0 && Integer.parseInt(wh[1]) > 0) picAspect = Integer.parseInt(wh[0]) / (float) Integer.parseInt(wh[1]); } catch (NumberFormatException e) { /* the present ignores it too */ }
                 }
+                if (kv.startsWith("DM_TOUCH_UNBUFFERED=")) TouchControls.unbufferedGestures = envOn(kv.substring(20));   // PEANUTS(upstream-candidate)
+                if (kv.startsWith("DM_TOUCH_DELAY_LOG=")) TouchControls.delayLog = envOn(kv.substring(19));   // PEANUTS(upstream-candidate)
                 if (kv.startsWith("DM_CTL=")) ctl = kv.substring(7).trim();
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }

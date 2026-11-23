@@ -2522,3 +2522,18 @@ into env.txt (`env.add` of name=value) does not count, so a switch the host stop
 | `dm/tools/tests/test_rewrite_parallel.py` | the SIGTERM test skipped without `os.killpg` (POSIX only) |
 
 `dm/gfx/tools/split_pool.py` (Peanuts-owned) passes the pipes as handles on Windows. New: `dm/tools/rewrite_pool.py`, `dm/tools/tests/test_windows_parallel.py`.
+
+### Round 65, touch gestures handed to the game unbuffered (2026-11-23)
+
+`DM_TOUCH_UNBUFFERED` and `DM_TOUCH_DELAY_LOG` (off by default; [services](../docs/reference/services.md#touch-moves-batched-to-the-display-frame-on-android)).
+Candidates for upstream, so `PEANUTS(upstream-candidate)`; the block in `TouchControls` is about 30 lines (its switches, the delay log), more than a
+one-line hook, kept in one marked block so it can go as it is.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/TouchControls.java` | 4 | `import android.os.Build`; the block (`unbufferedGestures`, `delayLog`, `noteDelay`); the delay at each move; the request at a game gesture's first touch | block, trailing |
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | 1 | the two switches read from env.txt | trailing |
+| `docs/reference/services.md` | 1 | "Touch moves batched to the display frame on Android" | line above |
+
+For upstream: Banana Native v0.3.51's `onTouchEvent` has a `clean` branch that returns before the show / hide button's test, so the request's line goes
+after that branch there. It needs the env_switches.py Java reads (Round 64) for the two switches to keep their rows.
