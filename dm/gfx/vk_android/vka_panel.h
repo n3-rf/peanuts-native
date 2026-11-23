@@ -29,6 +29,20 @@ typedef struct {
 static inline uint64_t vkpn_absdiff(uint64_t a, uint64_t b) { return a > b ? a - b : b - a; }
 static inline void vkpanel_reset(vkpanel *p, uint64_t t) { p->period = 0; p->last = p->t0 = t; p->n = p->blocks = p->bad = 0; }
 // The driver's refresh period. One within 1 % of the last is the same panel mode (the driver's own figure wanders by 0.01-0.02 Hz); another starts over
+// PEANUTS: the driver's refresh against the display's own (Display.getRefreshRate): vkGetRefreshCycleDurationGOOGLE gives the display's vsync (SurfaceFlinger's
+// schedule period), which some panels run at a multiple of the rate they show (a vsync of 240 Hz under a 120 Hz mode: 4.17 ms, under VKPN_MIN_NS, so "not known").
+// Only then, a driver figure under VKPN_MIN_NS, is it folded: when the display's period is 2 to 16 times the driver's, within 1 %, the panel's grid is the display's
+// period, or for a display rate too low for the grid (a 30 Hz vote: 33.3 ms, over VKPN_MAX_NS) the smallest whole part of it that is VKPN_MIN_NS or more (8.33 ms
+// under a 240 Hz vsync). A driver figure of VKPN_MIN_NS or more is kept as it is, whatever the display says (a 120 Hz vsync under a 30 Hz vote keeps 8.33 ms,
+// the grid it measured before); so is one with no display rate known or none that is a whole multiple of it (144 shown under 240)
+static inline uint64_t vkpanel_fold(uint64_t driver_ns, uint64_t display_ns) {
+    if (!driver_ns || driver_ns >= VKPN_MIN_NS || !display_ns || display_ns < driver_ns * 2 - driver_ns / 100) return driver_ns;
+    uint64_t k = (display_ns + driver_ns / 2) / driver_ns;
+    if (k < 2 || k > 16 || vkpn_absdiff(display_ns, k * driver_ns) * 100 >= display_ns) return driver_ns;
+    if (display_ns <= VKPN_MAX_NS) return display_ns >= VKPN_MIN_NS ? display_ns : driver_ns;   // (a display under 5 ms: not believed either)
+    for (uint64_t j = 2; j < k; j++) if (k % j == 0 && display_ns / (k / j) >= VKPN_MIN_NS && display_ns / (k / j) <= VKPN_MAX_NS) return display_ns / (k / j);
+    return driver_ns;
+}
 static inline void vkpanel_seed(vkpanel *p, uint64_t refresh_ns) {
     if (refresh_ns < VKPN_MIN_NS || refresh_ns > VKPN_MAX_NS) { if (p->seed) { p->seed = 0; vkpanel_reset(p, 0); } return; }
     if (p->seed && vkpn_absdiff(p->seed, refresh_ns) * 100 < p->seed) return;

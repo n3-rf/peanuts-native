@@ -60,6 +60,7 @@ void nxhost_motion_sens(float factor);
 #pragma weak nxhost_overlay_set
 #pragma weak nxhost_overlay_state
 #pragma weak nxhost_presentation_deadline_set   // PEANUTS: active display's compositor queue lead
+#pragma weak nxhost_display_refresh_set   // PEANUTS: the game's display's rate (DM_VK_REFRESH_FOLD)
 #pragma weak peanuts_ovl_block   // PEANUTS: dm/peanuts/peanuts_graph.c, in libnxhost: the overlay graph's bars painted by the host every game frame
 void peanuts_ovl_block(int slot, void *px, int w, int h, int stride);   // PEANUTS: its prototype
 #pragma weak nxhost_framegen_set
@@ -481,6 +482,11 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_frameGenEnabled(JNIEnv *
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_presentationDeadlineSet(JNIEnv *env, jclass cls, jlong ns) {
     (void)env; (void)cls;
     if (nxhost_presentation_deadline_set) nxhost_presentation_deadline_set(ns > 0 ? (uint64_t)ns : 0);
+}
+// PEANUTS: the game's display's frame rate (Display.getRefreshRate) for the host's refresh check (DM_VK_REFRESH_FOLD); 0 or out of range = not known
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_displayRefreshSet(JNIEnv *env, jclass cls, jfloat hz) {
+    (void)env; (void)cls;
+    if (nxhost_display_refresh_set) nxhost_display_refresh_set(hz >= 1.0f && hz <= 1000.0f ? (uint32_t)(hz * 1000.0f + 0.5f) : 0);
 }
 
 // The frame rate cap (nxhost_fps_cap_set / _status): "<cap> <rates> <game fps> <limit held>" (input_android.h), "-1 0 0" when this host has no cap
