@@ -2501,6 +2501,13 @@ two explanations came within a fade. No upstream file changes.
 
 Tests: `peanuts/tests/test_game_page.py` (`GameHelpJvmTest`; the explanation, the keys only with a controller, the fade).
 
+### Round 64, the launcher's own switch reads in the switch table (2026-11-23)
+
+`dm/tools/env_switches.py` also scans the launcher's Java (`android/app/src/main/java`, `android/app/src/ondevice/java`; not `src/jvmtest`, whose names
+are fixtures), counting only reads of env.txt: `startsWith` of a quoted `name=`, `equals` of a quoted name, `getenv` (`JAVA_READ`). What the launcher writes
+into env.txt (`env.add` of name=value) does not count, so a switch the host stops reading still loses its row. Two hunks, `PEANUTS(upstream-candidate)`
+(upstream's checker has the same gap). Test: `dm/tools/tests/test_env_switches.py` `test_java_reads_not_writes`.
+
 ## A pack made on Windows on every thread
 
 [Packing](../docs/reference/packing.md#a-pack-made-on-windows-keeps-most-of-the-pcs-threads-idle). Upstream hunks, each `PEANUTS(upstream-candidate)`-marked; nothing changes on macOS or Linux output, and no Vulkan chain file changed:

@@ -20,11 +20,16 @@ CLASSES = ('player', 'path', 'switch', 'diagnostic', 'test')
 CODE = ('.c', '.m', '.h', '.inc', '.swift', '.py', '.sh', '.S', '.cpp')   # PEANUTS: .cpp, the companion runtime's sources (dm/peanuts/rt: DM_RT_VALUES)
 NAME = r'(?:DM|DMSH_VK)_[A-Z0-9_]*[A-Z0-9]'   # the host's and tools' DM_* switches, and the Android shader build's DMSH_VK_* (vk_android_build.py)
 READ = r'(?:getenv\(|environ(?:\.get\(|\[))\s*["\'](' + NAME + r')["\']'   # a literal name in getenv(…), os.environ.get(…) or os.environ[…]
+# PEANUTS(upstream-candidate): the launcher's Java reads a switch from env.txt by its line's start (kv.startsWith of the quoted name and =), its name (k.equals) or
+# getenv; its other quoted names are mostly what it writes there (env.add of name=value), which must not keep a row alive that nothing reads
+JAVA_READ = r'(?:\.startsWith\(|\.equals\(|getenv\()\s*"(' + NAME + r')=?"'
+JAVA = ('android/app/src/main/java/', 'android/app/src/ondevice/java/')   # PEANUTS(upstream-candidate): the launcher's sources (build.gradle adds ondevice), not its JVM tests
 
 
 def tracked():
-    # android/app/src/main/cpp: the launcher's JNI shim (nxlaunch.c), which reads the game process's own switches (DM_TEST_CRASH)
-    out = subprocess.run(['git', 'ls-files', 'dm', 'scripts', 'docs', 'README.md', 'android/app/src/main/cpp'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split('\n')
+    # android/app/src/main/cpp: the launcher's JNI shim (nxlaunch.c), which reads the game process's own switches (DM_TEST_CRASH); PEANUTS(upstream-candidate): JAVA, the
+    # switches the launcher reads from env.txt itself (GameActivity: DM_OVERLAY), with JAVA_READ only
+    out = subprocess.run(['git', 'ls-files', 'dm', 'scripts', 'docs', 'README.md', 'android/app/src/main/cpp', *JAVA], cwd=REPO, capture_output=True, text=True, check=True).stdout.split('\n')
     return [p for p in out if p and 'third_party' not in p.split('/')]
 
 
@@ -40,6 +45,10 @@ def scan():
             continue
         if p.endswith('CMakeLists.txt'):   # PEANUTS: a build's compile definitions (DM_NSP_DIRECT) are macros, not switches
             for l in re.findall(r'(?i)^.*compile_definitions.*$', text, re.M): macros |= set(re.findall(NAME, l))
+            continue
+        if p.startswith(JAVA):   # PEANUTS(upstream-candidate): the launcher's reads only (JAVA_READ); no macros, no fork rows
+            if p.endswith('.java'):
+                for n in set(re.findall(JAVA_READ, text)): reads.setdefault(n, set()).add(p)
             continue
         if not p.endswith(CODE) and not p.startswith('scripts/'): continue
         # names the code defines as preprocessor macros (the generated profile header's DM_GAME_*, host constants) are not switches, unless something also reads
