@@ -58,6 +58,9 @@ static uint64_t fg_margin(void) { return fg_margin_ns; }
 static vklead g_flead; static int g_flead_init, g_flead_floor; static uint32_t g_gen_id, g_timed[256];   // PEANUTS: DM_VK_FG_LEAD_AUTO, off here
 static int fg_lead_auto(void) { return 0; }
 static uint64_t vka_fg_gpu_ns(int *known) { *known = 0; return 0; }
+static vkfgfrac g_fgfrac; static _Atomic uint32_t g_fgrid_uneven, g_fgrid_unrounded, g_fgrid_restart;   // PEANUTS: DM_VK_FG_GRID_FRAC, off here
+static uint64_t vka_fg_gpu_max_ns(void) { return 0; }
+static void frac_note(const vkfgpath *p, uint32_t n, uint64_t r) { (void)p; (void)n; (void)r; }
 #define VLOG(...) ((void)0) /* PEANUTS: diagnostic sink absent from this clock fixture. */
 static void pthread_mutex_unlock(int *mu) { assert(mu == &V.qmu); unlocked++; }
 void vka_qhold_add(int k, uint64_t ns) { (void)k; (void)ns; }
@@ -73,9 +76,9 @@ static VkResult present(int q, const VkPresentInfoKHR *pi) {
 }
 static struct { VkResult (*vkQueueSubmit)(int, int, const void *, int);
     VkResult (*vkQueuePresentKHR)(int, const VkPresentInfoKHR *); } vk = {submit, present};
-typedef struct { double period, hold; uint64_t ticket; } item;
+typedef struct { double period, hold; uint64_t ticket; double game_period; uint8_t nimg, rank; } item;   // PEANUTS: game_period, nimg, rank (DM_VK_FG_GRID_FRAC)
 static void exercise(void) {
-    item value = {1. / 120, 0, 7}; const item *it = &value;
+    item value = {1. / 120, 0, 7, 1. / 120, 1, 1}; const item *it = &value;   // PEANUTS: (game_period, nimg, rank: a game frame alone)
     uint32_t idx = 0; unsigned k = 0; int si = 0; VkResult r;
 '''
         body = early + '\n    test_now += wait_delay;\n' + tail + '\n    (void)pr;\n}\n'

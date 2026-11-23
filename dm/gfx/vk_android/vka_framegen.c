@@ -63,6 +63,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     return 0;
 }
 uint64_t vka_fg_gpu_ns(int *known) { if (known) *known = 0; return 0; }   // PEANUTS: DM_VK_FG_GRID
+uint64_t vka_fg_gpu_max_ns(void) { return 0; }   // PEANUTS: DM_VK_FG_GRID_FRAC
 #else
 enum { NFG = 3 };
 static struct {
@@ -251,12 +252,13 @@ static void fg_dump(unsigned k, uint64_t count, size_t ng) {
 static pthread_mutex_t g_gw_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_gw_cv = PTHREAD_COND_INITIALIZER;
 static VkFence g_gw_f; static int g_gw_slot = -1, g_gw_up;   // the submission's fence being waited for (slot -1: none)
 static uint64_t g_gw_q;                                       // the submission being timed: when it was submitted
-static uint64_t g_gw_s[64]; static unsigned g_gw_n; static _Atomic uint64_t g_gw_p90; static _Atomic int g_gw_known;
+static uint64_t g_gw_s[64]; static unsigned g_gw_n; static _Atomic uint64_t g_gw_p90, g_gw_max; static _Atomic int g_gw_known;   // PEANUTS: g_gw_max (DM_VK_FG_GRID_FRAC)
 static int u64cmp(const void *a, const void *b) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b; return x < y ? -1 : x > y; }
 static void fg_gw_record(uint64_t done) {   // (under g_gw_mu)
     g_gw_s[g_gw_n++ % 64] = done > g_gw_q ? done - g_gw_q : 0;
     if (g_gw_n >= 64 && g_gw_n % 16 == 0) { uint64_t c[64]; memcpy(c, g_gw_s, sizeof c); qsort(c, 64, sizeof c[0], u64cmp);
-                                           atomic_store_explicit(&g_gw_p90, c[57], memory_order_relaxed); atomic_store_explicit(&g_gw_known, 1, memory_order_relaxed); }
+                                           atomic_store_explicit(&g_gw_p90, c[57], memory_order_relaxed); atomic_store_explicit(&g_gw_known, 1, memory_order_relaxed);
+                                           atomic_store_explicit(&g_gw_max, c[63], memory_order_relaxed); }   // PEANUTS: DM_VK_FG_GRID_FRAC
 }
 static void *fg_gw_main(void *a) {
     // At display priority (woken late, it would read the GPU slower than it is), not in the ADPF session: it only waits
@@ -273,7 +275,7 @@ static void *fg_gw_main(void *a) {
     return NULL;
 }
 static void fg_gw_take(unsigned k, VkFence f, uint64_t t) {   // after a submission made at t: time it when the thread is idle
-    if (!VKA_ENV("DM_VK_FG_GRID", 0) || (VKA_ENV("DM_VK_FG_LEAD_US", -1) >= 0 && !VKA_ENV("DM_VK_FG_LEAD_AUTO", 0))) return;   // PEANUTS: DM_VK_FG_LEAD_AUTO's floor
+    if (!VKA_ENV("DM_VK_FG_GRID", 0) || (VKA_ENV("DM_VK_FG_LEAD_US", -1) >= 0 && !VKA_ENV("DM_VK_FG_LEAD_AUTO", 0) && !VKA_ENV("DM_VK_FG_GRID_FRAC", 0))) return;   // PEANUTS: DM_VK_FG_LEAD_AUTO's floor, DM_VK_FG_GRID_FRAC's cushion
     pthread_mutex_lock(&g_gw_mu);
     if (!g_gw_up) { pthread_t th; g_gw_up = pthread_create(&th, NULL, fg_gw_main, NULL) ? -1 : 1; if (g_gw_up > 0) pthread_detach(th); }
     if (g_gw_up > 0 && !g_gw_f) { g_gw_q = t; g_gw_f = f; g_gw_slot = (int)k; pthread_cond_signal(&g_gw_cv); }
@@ -284,6 +286,7 @@ static void fg_gw_release(unsigned k) {   // before slot k's fence is reset: the
     pthread_mutex_lock(&g_gw_mu); while (g_gw_slot == (int)k) pthread_cond_wait(&g_gw_cv, &g_gw_mu); pthread_mutex_unlock(&g_gw_mu);
 }
 uint64_t vka_fg_gpu_ns(int *known) { if (known) *known = atomic_load_explicit(&g_gw_known, memory_order_relaxed); return atomic_load_explicit(&g_gw_p90, memory_order_relaxed); }
+uint64_t vka_fg_gpu_max_ns(void) { return atomic_load_explicit(&g_gw_max, memory_order_relaxed); }   // PEANUTS: DM_VK_FG_GRID_FRAC (the slowest of the same 64; 0: not known)
 // PEANUTS end
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
                  double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period) {   // PEANUTS(upstream-candidate)
