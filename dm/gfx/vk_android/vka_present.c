@@ -855,7 +855,10 @@ static void timing_poll(void) {
     // PEANUTS: every actual present time (generated frames too) also feeds the estimate of the panel's refresh period and phase (vka_panel.h). When the estimate is
     // dropped (readings off the grid: the panel changed its mode on its own) the driver's refresh period is read again, as after a window frame rate change
     vkpanel_seed(&g_panel, g_refresh_ns);
+    g_panel.rephase = (uint32_t)(VKA_ENV("DM_VK_FG_REPHASE", 0) != 0);   // PEANUTS: a phase change of the panel keeps the measured period (vka_panel.h vkpanel_sample)
     for (uint32_t i = 0; i < n; i++) if (vkpanel_sample(&g_panel, pt[i].actualPresentTime) && !g_refresh_n) g_refresh_n = 1;
+    {   static uint32_t seen; if (g_panel.rephased != seen) { uint32_t k = g_panel.rephased; seen = k;   // PEANUTS: DM_VK_FG_REPHASE, the first 8 then at each power of two
+          if (k <= 8 || !(k & (k - 1))) VLOG("panel: the refresh grid's phase moved, the measured period %.3f ms stays (%u times; DM_VK_FG_REPHASE)", g_panel.period / 1e6, k); } }
     atomic_store_explicit(&g_panel_ns, g_panel.period, memory_order_relaxed); atomic_store_explicit(&g_panel_seed, g_panel.seed, memory_order_relaxed);
 }
 
@@ -1163,7 +1166,7 @@ static int present_one(const pq_item *it) {
             // cushion can dip 0.25 ms a frame under the aim (bounded by the 0.5 ms least room)
             if (grid && !fgp.fhold && lim > 0 && VKA_ENV("DM_VK_FG_PHASE", 0)) {   // (lim: with no frame limit there is no tick to hold, nothing to read)
                 uint64_t r = g_panel.period, dl = lead - margin;
-                uint64_t key = 1 + (uint64_t)(fgp.H ? 100u + fgp.H * 8u + it->nimg : vkpanel_hold(period, r)) * 1000003ull + (uint64_t)g_panel.resets * 101ull + (uint64_t)(uintptr_t)g_swap + dl / 1000 * 7ull;
+                uint64_t key = 1 + (uint64_t)(fgp.H ? 100u + fgp.H * 8u + it->nimg : vkpanel_hold(period, r)) * 1000003ull + (uint64_t)g_panel.resets * 101ull + (uint64_t)g_panel.rephased * 10007ull + (uint64_t)(uintptr_t)g_swap + dl / 1000 * 7ull;   // PEANUTS: rephased (DM_VK_FG_REPHASE)
                 if (key != g_fgph.key) { vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); g_fgph.key = key; }   // (the burst's count goes on: the next reading is still a first image's)
                 if (late) vkfgphase_late(&g_fgph);
                 fgph_timed = 1;

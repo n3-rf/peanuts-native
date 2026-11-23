@@ -211,6 +211,47 @@ int main(void) {
     deadline_grid_cases(8437500, 11333333, "Thor 118.52 Hz");
     deadline_grid_cases(16710000, 16666666, "Thor 59.84 Hz");
 
+    // PEANUTS: DM_VK_FG_REPHASE (vkpanel.rephase): a panel that moves its frames by half a refresh (vsync 240 Hz under 120 Hz frames: one 12.5 ms interval, then 8.33 ms again).
+    // Without the switch the 8th reading off the grid drops the estimate and 32 refreshes pass without one, as before; with it the phase moves at the second
+    // reading and the period stays. One stray reading moves nothing either way; at most one move a block
+    for (int flag = 0; flag < 2; flag++) {
+        vkpanel p = {0}; p.rephase = (uint32_t)flag; uint64_t r = 8333333, t = 1000000000ull; int lost = 0, zero = 0;
+        vkpanel_seed(&p, r);
+        for (int i = 0; i < 600; i++) { t += r; lost += vkpanel_sample(&p, t + (uint64_t)(i * 7919 % 20000)); }
+        CHECK(p.period && !lost, "rephase %d: a steady 120 Hz panel is measured", flag);
+        t += r / 2 - 40000;   // (a hair under half a refresh: at exactly 8.5 refreshes the 8th reading is a coin flip between "a pause" and "a new grid")
+        for (int i = 0; i < 200; i++) { t += r; lost += vkpanel_sample(&p, t + (uint64_t)(i * 7919 % 20000)); zero += !p.period; }
+        if (flag) CHECK(!lost && !zero && p.rephased == 1 && vkpn_absdiff(p.period, r) < 100 && (p.last - t) % r < 20000, "rephase on: %d lost, %d readings without a period, %u phase moves, period %llu", lost, zero, p.rephased, (unsigned long long)p.period);
+        else CHECK(lost == 1 && zero >= 30 && !p.rephased, "rephase off (as before): %d lost, %d readings without a period, %u phase moves", lost, zero, p.rephased);
+        vkpanel q = {0}; q.rephase = (uint32_t)flag; vkpanel_seed(&q, r); t = 5000000000ull;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&q, t); }
+        uint64_t per = q.period; vkpanel_sample(&q, t + r + 3000000); t += 2 * r; vkpanel_sample(&q, t);
+        CHECK(!q.rephased && q.last == t && q.period == per, "rephase %d: one stray reading moves nothing", flag);
+        // another period (120 -> 90 Hz: readings 1.33 refreshes apart) is no phase move: the same readings give the same state with and without the switch
+        static vkpanel c0; vkpanel c = {0}; c.rephase = (uint32_t)flag; vkpanel_seed(&c, r); t = 7000000000ull;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&c, t); }
+        for (int i = 0; i < 400; i++) { t += 11111111; vkpanel_sample(&c, t); }
+        if (!flag) c0 = c;
+        else CHECK(!c.rephased && c.period == c0.period && c.last == c0.last && c.resets == c0.resets && c.n == c0.n && c.blocks == c0.blocks, "120 -> 90 Hz: %u phase moves, period %llu / %llu, resets %u / %u", c.rephased, (unsigned long long)c.period, (unsigned long long)c0.period, c.resets, c0.resets);
+        // a stray reading, then the move: the move is taken from the last reading off the grid, not the first
+        vkpanel m = {0}; m.rephase = (uint32_t)flag; vkpanel_seed(&m, r); t = 9000000000ull; lost = 0;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&m, t); }
+        vkpanel_sample(&m, t + r + 3000000); t += r / 2 - 40000;
+        for (int i = 0; i < 40; i++) { t += r; lost += vkpanel_sample(&m, t); }
+        if (flag) CHECK(m.rephased == 1 && !lost && m.period, "rephase on: a stray reading then a move: %u phase moves, %d lost", m.rephased, lost);
+        // a panel at twice the measured rate (60 -> 120 Hz, frames held 1 or 2 refreshes) and timestamps noisy past 1/16 of a refresh (0.35 ms at 120 Hz) look like a
+        // move at every other reading: at most one move a block, and the estimate is dropped as without the switch
+        vkpanel w = {0}; w.rephase = (uint32_t)flag; uint64_t r60 = 16666667; vkpanel_seed(&w, r60); t = 20000000000ull; lost = 0; uint32_t sd = 12345;
+        for (int i = 0; i < 300; i++) { t += r60; vkpanel_sample(&w, t); }
+        uint64_t t1 = t;
+        for (int i = 0; i < 3000; i++) { sd = sd * 1103515245u + 12345u; t += (sd >> 16) % 2 ? r : 2 * r; lost += vkpanel_sample(&w, t); }
+        CHECK(lost >= 1 && (uint64_t)w.rephased <= (t - t1) / ((uint64_t)VKPN_BLOCK * r) + 1, "rephase %d, 60 -> 120 Hz: %d lost, %u phase moves", flag, lost, w.rephased);
+        vkpanel j = {0}; j.rephase = (uint32_t)flag; vkpanel_seed(&j, r); t = 40000000000ull; uint64_t tj = t;
+        for (int i = 0; i < 20000; i++) { sd = sd * 1103515245u + 12345u; int64_t g = 0; for (int u = 0; u < 4; u++) { sd = sd * 1103515245u + 12345u; g += (int64_t)((sd >> 8) % 606218) - 303109; }
+            t += r; vkpanel_sample(&j, (uint64_t)((int64_t)t + g)); }   // (a sum of 4 uniforms: about 0.35 ms standard deviation)
+        CHECK((uint64_t)j.rephased <= (t - tj) / ((uint64_t)VKPN_BLOCK * r) + 1, "rephase %d, noisy timestamps: %u phase moves in %llu blocks", flag, j.rephased, (unsigned long long)((t - tj) / ((uint64_t)VKPN_BLOCK * r)));
+    }
+
     printf(fails ? "t_android_panel: %d FAILED\n" : "t_android_panel: all passed\n", fails);
     return fails != 0;
 }

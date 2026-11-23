@@ -24,6 +24,9 @@ typedef struct {
     uint32_t n, blocks; // refreshes since t0; whole blocks measured since the last reset
     uint32_t bad;       // readings in a row off the grid
     uint32_t resets;    // times the estimate was dropped (read by the test; no log line has it)
+    // PEANUTS: DM_VK_FG_REPHASE (set by vka_present.c timing_poll, 0 = as before): the last reading off the grid, the times the grid's phase alone was moved, and
+    // when it last was
+    uint32_t rephase, rephased; uint64_t badlast, movedat;
 } vkpanel;
 
 static inline uint64_t vkpn_absdiff(uint64_t a, uint64_t b) { return a > b ? a - b : b - a; }
@@ -44,6 +47,19 @@ static inline int vkpanel_sample(vkpanel *p, uint64_t t) {
     uint64_t ref = p->period ? p->period : p->seed, d = t - p->last, k = (d + ref / 2) / ref;
     if (k > VKPN_GAP) { p->last = p->t0 = t; p->n = 0; p->bad = 0; return 0; }   // a pause (a load, the app in the background): the period stays, the block starts again
     if (k < 1 || vkpn_absdiff(d, k * ref) > ref / 16) {   // off the grid: one such reading is left out; several in a row are a new grid
+        // PEANUTS: DM_VK_FG_REPHASE=1 (live, default 0): two readings off the grid that are a whole number of refreshes apart are the same panel on another phase,
+        // not another period: the grid's phase moves to them and the measured period stays. A compositor that shows fewer images than the panel has refreshes can
+        // move its phase (AOSP VSyncPredictor: a timeline started over, a render rate raised, shiftVsyncSequence); the base drops the estimate at the 8th reading
+        // off the grid when the move is under half a refresh with an image every refresh (over half, or with holds of 2 and 4, the 8th reading is a pause and the
+        // period stays), and so at moves of a third or two thirds of one too. Measured on one phone's traces: 8 moves in 1,072 s, each 0.43 s (13 game frames at
+        // 30 fps x4) without frame generation's grid and about 26 of those 52 images dropped; VKPN_FIRST alone is 32 refreshes. At most one move a block
+        // (VKPN_BLOCK refreshes): a panel whose true rate is a multiple of the measured one, or timestamps noisy past 1/16 of a refresh, would otherwise move it
+        // at every other reading and never drop the estimate; past the first move such readings take the path below, as before
+        if (p->rephase && p->period && p->badlast > p->last && t > p->badlast && (!p->movedat || t - p->movedat >= (uint64_t)VKPN_BLOCK * ref)) {
+            uint64_t d2 = t - p->badlast, k2 = (d2 + ref / 2) / ref;
+            if (k2 >= 1 && k2 <= VKPN_GAP && vkpn_absdiff(d2, k2 * ref) <= ref / 16) { p->last = p->t0 = p->movedat = t; p->n = 0; p->bad = 0; p->badlast = 0; p->rephased++; return 0; }
+        }
+        p->badlast = t;
         if (++p->bad < VKPN_BAD) return 0;
         int had = p->period != 0; vkpanel_reset(p, t); p->resets += (uint32_t)had; return 1;
     }
