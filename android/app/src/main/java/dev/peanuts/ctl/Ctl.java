@@ -374,6 +374,7 @@ public final class Ctl {
         } catch (IOException e) {
             throw new Request.Bad("unwritable", "The run's record could not be marked as stopped, so the game is left running: " + e.getMessage());
         }
+        GameReturn.removeGameTask(app);   // its card leaves Recents, as at the panel's Stop
         android.os.Process.killProcess(pid);
         res.ok("The game was stopped as its panel's Stop does: marked as stopped by the player, then its process ended. Unsaved progress is lost.").put("pid", pid);
     }

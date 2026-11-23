@@ -104,6 +104,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         setShowWhenLocked(onLock);
         setTurnScreenOn(onLock);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // PEANUTS begin (backport): the game's task (Banana Native v0.3.51). A screen created for another game in a process whose host runs one (RunGuard):
+        // it shows the running game, with the same "stop it first" as onNewIntent, never Native.load of the other title or attach() to a host that is not the one asked for
+        android.content.Intent otherAsked = null;
+        if (RunGuard.otherRunning(hostRunning, runIntent != null ? runIntent.getStringExtra("title_id") : null, getIntent().getStringExtra("title_id"))) {
+            otherAsked = getIntent();
+            setIntent(runIntent);
+        }
+        // PEANUTS end (backport)
         // This game's own host (libnxhost_<title ID>.so, with its profile compiled in): a game this APK has no profile for gets a sentence, not a crash
         String id = String.valueOf(getIntent().getStringExtra("title_id"));
         // The run's exit record and the uncaught-exception handler (ExitWatch): first, so even a failure below reaches the launcher's notice. A new record only for a new run
@@ -208,7 +216,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // The host starts once per process. A screen created again while it runs (Android recreated the activity: "Don't keep activities", a font or language
         // change while in the background) takes its window over; a screen restored into a new process (Android ended the old one while it was in the background)
         // has no game to show: the game was stopped, and the user starts it again
-        if (hostRunning) attach();
+        if (hostRunning) { attach(); if (otherAsked != null) otherRunning(otherAsked); }   // PEANUTS(backport): RunGuard
         else if (saved == null) start();
         else {
             String why = ExitWatch.restoredCause(this);   // what Android said about the end, told here once (the launcher does not tell it again)
@@ -1165,6 +1173,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
             hostRunning = true;
+            runIntent = new android.content.Intent(getIntent());   // PEANUTS(backport): RunGuard
             prewarmTick();   // PEANUTS: startup shader progress
             if ("java".equals(testCrash)) { Native.note("[RED] DM_TEST_CRASH=java: an exception on the main thread in 10 s"); ExitWatch.testCrash(ui); }   // =native: nxlaunch.c
             if (readinessLine != null) Native.note(readinessLine + (triedAnyway ? "; the player chose Try anyway" : ""));   // the readiness check (readinessHold)
@@ -1213,6 +1222,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** Native.start returned 0 in this process: the game runs (until the process ends), and a new screen attaches to it instead of starting it */
     private static boolean hostRunning;
+    /** The intent of the screen that started the host: a screen created in this process for another game shows this one instead (RunGuard). PEANUTS(backport) */
+    private static android.content.Intent runIntent;
     /** The run's DM_VK_STRETCH (Game settings › Display, the in-game panel) and DM_VK_PICTURE_SIZE, as the host has them now, for a screen that attaches to the running game */
     private static boolean runStretch;
     private static int runPictureSize = PictureFit.SIZE_MAX;
@@ -1317,13 +1328,34 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
     }
 
-    private void end() {
-        ExitWatch.stopped();
+    // PEANUTS begin (backport): the game's task (Banana Native v0.3.51)
+    void end() {
+        ExitWatch.stopped();   // first, as before: the launcher never takes this end for an unexpected one
         backToFrontend();
-        finish();
-        // On its own handler: onDestroy clears ui's callbacks
+        finishAndRemoveTask();   // the game's own task (taskAffinity <application ID>.game) leaves Recents with it
+        endProcess();   // now, not at onDestroy: Android may hold a finishing screen's destroy until the next one is idle
+    }
+
+    /** Stop (the in-game panel): as the player asked, the game ends with its screen */
+    void stop() {
+        Native.note("stopped by the user");
+        end();
+    }
+
+    /**
+     * The game ends with its screen: end() (Stop, Back at a start that cannot go on) and onDestroy of a screen that goes for good (RunGuard.endsProcess: any
+     * other finish, such as its task removed from Recents or a system finish). The process ends as Stop always ended it, so no host runs on without a screen
+     * (holding the save's lock and its memory, and catching the next Play of another game: Native.load refuses it). Saves are as safe as at Stop: each commit is
+     * journaled by the host (plat_android.c) and recovered at the next start (SaveStore.recover). Home's card comes back to Recents (GameReturn.homeInRecents)
+     * for a frontend's game, whose end shows no Home to do it. Twice (end(), then its onDestroy) is harmless
+     */
+    private void endProcess() {
+        ExitWatch.stopped();   // once per process: the player's end, not one to tell as unexpected
+        dev.peanuts.GameReturn.homeInRecents(this, true);
+        // On its own handler: onDestroy clears ui's callbacks. The delay lets Android take the finish first, as end() always did
         new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
     }
+    // PEANUTS end (backport)
 
     /** A game a frontend started (FrontendLaunch): the app's task goes behind the frontend, so its stop shows the frontend, not Home */
     void backToFrontend() { if (getIntent().getBooleanExtra("frontend", false)) moveTaskToBack(true); }
@@ -1331,7 +1363,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /**
      * The screen goes (Stop, or Android recreating the activity while the game runs, which then attaches a new one): what hostSetup registered is let go, and the
      * overlay and log loops stop, so a screen created again does not double them (two deviceAdded per pad, two route resets per change) or keep this one alive.
-     * The game itself is left as it is: onStop has suspended it
+     * A screen recreated leaves the game as it is (onStop has suspended it); a screen that goes for good ends the process (endProcess). PEANUTS(backport)
      */
     @Override protected void onDestroy() {
         dev.peanuts.ui.GameControls.clear(controlsHost);   // PEANUTS: no game, no controls on the stats page (unless a newer screen of the game set its own)
@@ -1353,7 +1385,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (audioMode != null) { audio.removeOnModeChangedListener(audioMode); audioMode = null; }   // PEANUTS: Play with other apps' sound
             if (route != null) { audio.unregisterAudioDeviceCallback(route); route = null; }
         }
+        boolean ends = RunGuard.endsProcess(isFinishing(), isChangingConfigurations());   // PEANUTS(backport): a screen that goes for good ends the game
         super.onDestroy();
+        if (ends) endProcess();   // PEANUTS(backport)
     }
 
     /** Play on another game while this one runs reaches this activity (singleTask, the same :game process): this game stays, and the user is told to stop it first */
@@ -1361,6 +1395,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onNewIntent(i);
         String want = i.getStringExtra("title_id"), have = getIntent().getStringExtra("title_id");
         if (want == null || want.equals(have)) return;
+        otherRunning(i);   // PEANUTS(backport): shared with onCreate (RunGuard)
+    }
+
+    /** Another game asked for (i) while this one runs: this game stays, and the user is told to stop it first. PEANUTS(backport) */
+    private void otherRunning(android.content.Intent i) {
         new AlertDialog.Builder(this).setTitle(getIntent().getStringExtra("name") + " is running")
                 .setMessage("Stop it first (the in-game panel › Stop the game), then start " + i.getStringExtra("name") + ". One game runs at a time.")
                 .setPositiveButton("OK", null).show();
@@ -1829,6 +1868,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     @Override protected void onResume() {
         super.onResume();
+        dev.peanuts.GameReturn.homeInRecents(this, false);   // PEANUTS(backport): one card in Recents while the game shows, the game's (Home puts its own back when it shows)
         resumedNow = true;   // also before the start: start() can come after the first onResume (the readiness check), and hostSetup() then starts the sensors
         if (!started) return;
         Native.lifecycle(3);
