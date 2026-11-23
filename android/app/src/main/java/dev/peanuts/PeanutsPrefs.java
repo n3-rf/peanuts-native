@@ -170,7 +170,7 @@ public final class PeanutsPrefs {
      *  room around its picture (CompanionSection.secondScreen's default on a device without a second display); false (the default) = that room stays black. Read by
      *  the game's process at its start, so through MODE_MULTI_PROCESS as CompanionSection's choice */
     @SuppressWarnings("deprecation")
-    public static boolean freeSpace(Context c) { return c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getBoolean("free_space", false); }
+    public static boolean freeSpace(Context c) { return c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getBoolean("free_space", FoldBuild.FREE_SPACE); }   // PEANUTS(personal build): FoldBuild
     public static void freeSpace(Context c, boolean on) { of(c).edit().putBoolean("free_space", on).apply(); }
     /** Settings › Screens › Companion in the free space: where the companion goes in that room for a game that has no place of its own (the in-game panel's
      *  Free space rows set one): auto (the default), centre, left, right or hidden (dev.peanuts.SameScreen.PLACES) */
