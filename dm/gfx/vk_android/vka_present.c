@@ -22,6 +22,7 @@
 #include "vka_present_fit.h"
 #include "vka_ovl.h"
 #include "vka_panel.h"   // PEANUTS: the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
+#include "vka_leadauto.h"   // PEANUTS: frame generation's grid margin from the display's reports (DM_VK_FG_LEAD_AUTO)
 #include <android/native_window.h>
 #include <dlfcn.h>
 #include <math.h>
@@ -870,16 +871,42 @@ static uint64_t fg_margin(void) {
     else if (known) { m = (g + 249999) / 250000 * 250000; if (m > 20000000ull) m = 20000000ull; src = "measured: a generation's time on the GPU from its submission, p90 of 64"; }
     else { m = 3000000ull; src = "not measured yet"; }
     static uint64_t was = UINT64_MAX; static unsigned lines;
-    if (m != was) { was = m; if (++lines <= 16 || !(lines % 64)) VLOG("frame generation's grid: margin %.2f ms beyond the compositor's deadline (%s)", m / 1e6, src); }
+    if (m != was && !VKA_ENV("DM_VK_FG_LEAD_AUTO", 0)) { was = m; if (++lines <= 16 || !(lines % 64)) VLOG("frame generation's grid: margin %.2f ms beyond the compositor's deadline (%s)", m / 1e6, src); }   // PEANUTS: DM_VK_FG_LEAD_AUTO logs its own
     return m;
 }
 // PEANUTS end
-static void pres_note(uint64_t n, double t) { if (!n) return; g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }
+// PEANUTS begin: DM_VK_FG_LEAD_AUTO=1 (live, default 0 = fg_margin): with DM_VK_FG_GRID=1 the margin is set from the display's reports (vka_leadauto.h), never under
+// the measured GPU time (fg_margin's figure, the floor). Generated images then get present IDs of their own (bit 31 set; pres_note leaves them out) so their reports
+// can be told apart; g_timed: whether the grid timed them in a steady stream (each by its ID modulo 256: Android reports an image five presents or more after it):
+// only those teach. Only generated images are judged (the game's own keep their tickets). g_flead_floor: the floor was known once (the learnt part then starts at 0).
+// The present thread's
+static vklead g_flead; static int g_flead_init, g_flead_floor; static uint32_t g_gen_id, g_gen_seen, g_timed[256];
+static int fg_lead_auto(void) { return VKA_ENV("DM_VK_FG_GRID", 0) && VKA_ENV("DM_VK_FG_LEAD_AUTO", 0); }
+// PEANUTS end
+static void pres_note(uint64_t n, double t) { if (!n || n >> 31) return;   /* PEANUTS: n >> 31, generated images (DM_VK_FG_LEAD_AUTO) */ g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }
 static void timing_poll(void) {
     if (!V.display_timing || !g_swap || !vk.vkGetPastPresentationTimingGOOGLE) return;
     VkPastPresentationTimingGOOGLE pt[16]; uint32_t n = 16;
     if (vk.vkGetPastPresentationTimingGOOGLE(V.dev, g_swap, &n, pt) < 0) return;
     for (uint32_t i = 0; i < n; i++) pres_note(pt[i].presentID, pt[i].actualPresentTime / 1e9);
+    // PEANUTS begin: DM_VK_FG_LEAD_AUTO: every report, in the order the images were queued, to the margin (vka_leadauto.h): an image shown a refresh after its desired
+    // time, dropped, or missing from the reports (its ID skipped) raises it; a run on time lowers it. Off, nothing here runs
+    if (g_flead_init && fg_lead_auto()) {
+        uint64_t r = g_panel.period ? g_panel.period : g_refresh_ns; vklead_set_refresh(&g_flead, r);
+        static VkSwapchainKHR seen; if (seen != g_swap) { seen = g_swap; g_gen_seen = 0; }   // a new swapchain: Android dropped the old one's pending reports, none is missing
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t id = pt[i].presentID; int gen = (id >> 31) != 0, own = gen && g_timed[id & 255] == id;
+            if (gen) { uint32_t miss = g_gen_seen && id - g_gen_seen > 1 && id - g_gen_seen < 64 ? id - g_gen_seen - 1 : 0; if (own) vklead_missing(&g_flead, miss, id); g_gen_seen = id; }
+            vklead_report(&g_flead, own, id, pt[i].desiredPresentTime, pt[i].actualPresentTime, r);
+        }
+        static uint32_t nrep; nrep += n;
+        if (nrep >= 1200) {   // (about 10 s at 120 images a second)
+            nrep = 0;
+            VLOG("frame generation's grid margin: %.2f ms (floor %.2f; raised %u, lowered %u; of %u judged, %u shown a refresh late, %u later, %u dropped of which %u missing from the reports, %u half a refresh off; %u not judged, unsteady; DM_VK_FG_LEAD_AUTO)",
+                 vklead_margin(&g_flead) / 1e6, g_flead.floor / 1e6, g_flead.ups, g_flead.downs, g_flead.shown + g_flead.dropped, g_flead.late, g_flead.far, g_flead.dropped, g_flead.missing, g_flead.phase, g_flead.unsteady);
+        }
+    }
+    // PEANUTS end
     // PEANUTS: raw driver feedback, correlated by present ID with the request below and SurfaceFlinger frame history. Disabled outside diagnosis.
     if (VKA_ENV("DM_VK_PRESENT_TRACE", 0)) for (uint32_t i = 0; i < n; i++)
         VLOG("present trace shown id=%u desired=%llu actual=%llu earliest=%llu margin=%llu poll=%llu",
@@ -1177,7 +1204,16 @@ static int present_one(const pq_item *it) {
         // burst's first image can get a time already past and its second one a time inside the same compositor frame, and the compositor drops the first. A hold that is
         // no whole number of refreshes (x3 at 30 fps on 120 Hz: 11.1 ms) keeps the chain below
         if (!grid && g_fg_on && g_panel.period && VKA_ENV("DM_VK_FG_GRID", 0)) {
-            uint64_t lead = (VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0) + fg_margin();
+            uint64_t margin = fg_margin();
+            if (fg_lead_auto()) {   // PEANUTS: DM_VK_FG_LEAD_AUTO: the reports' margin, never under the measured GPU time
+                int known = 0; uint64_t g = vka_fg_gpu_ns(&known);
+                if (!g_flead_init) { vklead_init(&g_flead, margin); g_flead_init = 1; }
+                if (known && !g_flead_floor) { g_flead_floor = 1; g_flead.lead = 0; }   // the measured margin known: from it, as DM_VK_FG_GRID's, the learnt part on top
+                vklead_floor(&g_flead, known ? g : 0); margin = vklead_margin(&g_flead);
+                static uint64_t was; static unsigned lines;
+                if (margin != was) { was = margin; if (++lines <= 16 || !(lines % 64)) VLOG("frame generation's grid: margin %.2f ms in force (DM_VK_FG_LEAD_AUTO: learnt %.2f, floor %.2f)", margin / 1e6, g_flead.lead / 1e6, g_flead.floor / 1e6); }
+            }
+            uint64_t lead = (VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0) + margin;
             // Coming from the chain below, the grid starts no earlier than its last desired time; leaving the grid, the chain below goes on from the grid's last
             // point (g_last_desired): either way the desired times never go back, which would have the compositor drop the image queued before (it takes the newest due)
             int late = 0; uint64_t tnow = now_ns(), after = g_last_desired + g_panel.period / 2; if (!g_fgrid.last && g_last_desired && after > tnow + lead) tnow = after - lead;
@@ -1194,6 +1230,10 @@ static int present_one(const pq_item *it) {
             g_last_desired = want; want -= g_refresh_ns / 2;
         } else g_last_desired = 0;
         VkPresentTimeGOOGLE pt = {(uint32_t)it->ticket, want};
+        if (!it->ticket && g_flead_init && fg_lead_auto()) {   // PEANUTS: DM_VK_FG_LEAD_AUTO: the generated image's own ID, and whether it teaches the margin
+            pt.presentID = 0x80000000u | (++g_gen_id & 0x7fffffffu); vklead_queued(&g_flead, pt.presentID);
+            g_timed[pt.presentID & 255] = vklead_steady(&g_flead, now_ns(), grid != 0, g_panel.period) && grid ? pt.presentID : ~pt.presentID;
+        }
         VkPresentTimesInfoGOOGLE ptv = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, .swapchainCount = 1, .pTimes = &pt};
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .pNext = V.display_timing ? &ptv : NULL, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_sdone[idx], .swapchainCount = 1, .pSwapchains = &g_swap, .pImageIndices = &idx};
         // PEANUTS: trace the original target as well as the API timestamp; a midpoint request and a missed GPU deadline are different failures.
