@@ -612,6 +612,19 @@ $(B)/t_android_fgfrac: t_android_fgfrac.c $(VKA)/vka_panel.h | $(B)
 android-fgfrac: $(B)/t_android_fgfrac
 	$(B)/t_android_fgfrac
 # PEANUTS end
+# PEANUTS begin: the frame limiter's phase held against frame generation's grid (vka_fgphase.h, vka_fgphase_auto.h, DM_VK_FG_PHASE): a model of the limiter's tick,
+# the chain of grid times and the wait asked of the next tick, with a fixed aim (t_android_fgphase) and with the room chosen at run time (t_android_fgphase_auto).
+# Built with run; android-fgphase builds and runs both
+run: $(B)/t_android_fgphase $(B)/t_android_fgphase_auto
+$(B)/t_android_fgphase: t_android_fgphase.c $(VKA)/vka_fgphase.h $(VKA)/vka_panel.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgphase.c
+$(B)/t_android_fgphase_auto: t_android_fgphase_auto.c $(VKA)/vka_fgphase_auto.h $(VKA)/vka_fgphase.h $(VKA)/vka_panel.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgphase_auto.c -lm
+.PHONY: android-fgphase
+android-fgphase: $(B)/t_android_fgphase $(B)/t_android_fgphase_auto
+	$(B)/t_android_fgphase
+	$(B)/t_android_fgphase_auto
+# PEANUTS end
 # PEANUTS begin: how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf

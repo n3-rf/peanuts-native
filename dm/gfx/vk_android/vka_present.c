@@ -22,6 +22,8 @@
 #include "vka_ovl.h"
 #include "vka_panel.h"   // PEANUTS: the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
 #include "vka_leadauto.h"   // PEANUTS: frame generation's grid margin from the display's reports (DM_VK_FG_LEAD_AUTO)
+#include "vka_fgphase.h"   // PEANUTS: the frame limiter's phase against frame generation's grid (DM_VK_FG_PHASE)
+#include "vka_fgphase_auto.h"   // PEANUTS: (its room)
 #include <android/native_window.h>
 #include <dlfcn.h>
 #include <math.h>
@@ -804,6 +806,32 @@ static uint64_t fg_margin(void) {
 // The present thread's
 static vklead g_flead; static int g_flead_init, g_flead_floor; static uint32_t g_gen_id, g_gen_seen, g_timed[256];
 static int fg_lead_auto(void) { return VKA_ENV("DM_VK_FG_GRID", 0) && VKA_ENV("DM_VK_FG_LEAD_AUTO", 0); }
+static int fg_reports(void) { return VKA_ENV("DM_VK_FG_GRID", 0) && (VKA_ENV("DM_VK_FG_LEAD_AUTO", 0) || VKA_ENV("DM_VK_FG_PHASE", 0)); }   // PEANUTS: DM_VK_FG_PHASE counts drops too
+// PEANUTS begin: DM_VK_FG_PHASE (vka_fgphase.h, vka_fgphase_auto.h; present_one). g_fgph and the burst's counts belong to the present thread; the wait it asks of the
+// frame limiter crosses to the game's thread in two atomics (the wait, and when it was asked), taken by vka_fg_phase_delay: no lock, nothing on any path while the
+// switch is off. g_fgauto: the room's histogram (kept across releases: it describes the game and the phone, not the chain); the burst's cushions so far (least: the
+// least of grid point minus queue time plus the compositor's deadline; would: the same on the old chain for an image that started it over; blate: one did), read at
+// the game's own image; g_fgauto_ev: the grid's dropped and late images already counted (timing_poll)
+static vkfgphase g_fgph; static uint32_t g_fgph_burst, g_fgph_burst_last, g_fgph_logn;
+static _Atomic uint64_t g_fgph_pending, g_fgph_pending_at, g_fgph_taken;
+static vkfgauto g_fgauto; static int g_fgauto_on; static uint32_t g_fgauto_ev; static int64_t g_fgpa_least = INT64_MAX, g_fgpa_would = INT64_MAX; static int g_fgpa_blate;
+static void fgph_release(void) {
+    if (g_fgph.n || g_fgph.key) { vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); }
+    g_fgph_burst = 0; g_fgpa_least = g_fgpa_would = INT64_MAX; g_fgpa_blate = 0;
+}
+// The wait to add to the frame limiter's next tick (hle_fpslock.c fps_limit_wait, the game's thread, once a tick): what the present thread asked for at the last game
+// frame's own image, once, and only if that was within VKFGP_STALE_NS. 0 with the switch off or nothing asked
+uint64_t vka_fg_phase_delay(void) {
+    if (!VKA_ENV("DM_VK_FG_PHASE", 0)) return 0;
+    uint64_t d = atomic_exchange_explicit(&g_fgph_pending, 0, memory_order_acquire);   // (acquire: pending_at is at least the one stored with this wait)
+    if (!d) return 0;
+    int64_t age = (int64_t)(now_ns() - atomic_load_explicit(&g_fgph_pending_at, memory_order_relaxed));
+    if (age > (int64_t)VKFGP_STALE_NS) return 0;
+    if (d > VKFGP_STEP_NS) d = VKFGP_STEP_NS;
+    atomic_fetch_add_explicit(&g_fgph_taken, d, memory_order_relaxed);
+    return d;
+}
+// PEANUTS end
 // PEANUTS end
 static void pres_note(uint64_t n, double t) { if (!n || n >> 31) return;   /* PEANUTS: n >> 31, generated images (DM_VK_FG_LEAD_AUTO) */ g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }
 static void timing_poll(void) {
@@ -813,7 +841,7 @@ static void timing_poll(void) {
     for (uint32_t i = 0; i < n; i++) pres_note(pt[i].presentID, pt[i].actualPresentTime / 1e9);
     // PEANUTS begin: DM_VK_FG_LEAD_AUTO: every report, in the order the images were queued, to the margin (vka_leadauto.h): an image shown a refresh after its desired
     // time, dropped, or missing from the reports (its ID skipped) raises it; a run on time lowers it. Off, nothing here runs
-    if (g_flead_init && fg_lead_auto()) {
+    if (g_flead_init && fg_reports()) {   // PEANUTS: fg_reports (DM_VK_FG_PHASE's drops)
         uint64_t r = g_panel.period ? g_panel.period : g_refresh_ns; vklead_set_refresh(&g_flead, r);
         static VkSwapchainKHR seen; if (seen != g_swap) { seen = g_swap; g_gen_seen = 0; }   // a new swapchain: Android dropped the old one's pending reports, none is missing
         for (uint32_t i = 0; i < n; i++) {
@@ -821,8 +849,13 @@ static void timing_poll(void) {
             if (gen) { uint32_t miss = g_gen_seen && id - g_gen_seen > 1 && id - g_gen_seen < 64 ? id - g_gen_seen - 1 : 0; if (own) vklead_missing(&g_flead, miss, id); g_gen_seen = id; }
             vklead_report(&g_flead, own, id, pt[i].desiredPresentTime, pt[i].actualPresentTime, r);
         }
+        // PEANUTS: DM_VK_FG_PHASE: each image of the grid's steady stream dropped or shown a refresh late adds to the room (vkfgauto_drop), so a GPU that cannot
+        // keep the cushion gets it back; only while the margin is fixed: a learnt margin (DM_VK_FG_LEAD_AUTO) rises for the same image, and the aim is margin + room
+        {   uint32_t ev = g_flead.dropped + g_flead.late;
+            if (g_fgauto_on && VKA_ENV("DM_VK_FG_PHASE", 0) && !fg_lead_auto()) while (g_fgauto_ev != ev) { vkfgauto_drop(&g_fgauto); g_fgauto_ev++; }
+            g_fgauto_ev = ev; }
         static uint32_t nrep; nrep += n;
-        if (nrep >= 1200) {   // (about 10 s at 120 images a second)
+        if (fg_lead_auto() && nrep >= 1200) {   // (about 10 s at 120 images a second)
             nrep = 0;
             VLOG("frame generation's grid margin: %.2f ms (floor %.2f; raised %u, lowered %u; of %u judged, %u shown a refresh late, %u later, %u dropped of which %u missing from the reports, %u half a refresh off; %u not judged, unsteady; DM_VK_FG_LEAD_AUTO)",
                  vklead_margin(&g_flead) / 1e6, g_flead.floor / 1e6, g_flead.ups, g_flead.downs, g_flead.shown + g_flead.dropped, g_flead.late, g_flead.far, g_flead.dropped, g_flead.missing, g_flead.phase, g_flead.unsteady);
@@ -1118,11 +1151,12 @@ static int present_one(const pq_item *it) {
         // chain below instead adds the hold to the last desired time, or takes "now" when that is past, minus half the driver's refresh: no lead for the compositor, so a
         // burst's first image can get a time already past and its second one a time inside the same compositor frame, and the compositor drops the first. A hold that is
         // no whole number of refreshes (x3 at 30 fps on 120 Hz: 11.1 ms) keeps the chain below
+        int fgph_timed = 0;   // PEANUTS: DM_VK_FG_PHASE (below)
         if (!grid && g_fg_on && g_panel.period && VKA_ENV("DM_VK_FG_GRID", 0)) {
             uint64_t margin = fg_margin();
+            if (fg_reports() && !g_flead_init) { vklead_init(&g_flead, margin); g_flead_init = 1; }   // PEANUTS: (DM_VK_FG_PHASE judges the images too)
             if (fg_lead_auto()) {   // PEANUTS: DM_VK_FG_LEAD_AUTO: the reports' margin, never under the measured GPU time
                 int known = 0; uint64_t g = vka_fg_gpu_ns(&known);
-                if (!g_flead_init) { vklead_init(&g_flead, margin); g_flead_init = 1; }
                 if (known && !g_flead_floor) { g_flead_floor = 1; g_flead.lead = 0; }   // the measured margin known: from it, as DM_VK_FG_GRID's, the learnt part on top
                 vklead_floor(&g_flead, known ? g : 0); margin = vklead_margin(&g_flead);
                 static uint64_t was; static unsigned lines;
@@ -1146,17 +1180,76 @@ static int present_one(const pq_item *it) {
             if (lim > 0 && gp < 1.0 / lim) gp = 1.0 / lim;
             // Coming from the chain below, the grid starts no earlier than its last desired time; leaving the grid, the chain below goes on from the grid's last
             // point (g_last_desired): either way the desired times never go back, which would have the compositor drop the image queued before (it takes the newest due)
-            int late = 0; uint64_t tnow = now_ns(), after = g_last_desired + g_panel.period / 2; if (!g_fgrid.last && g_last_desired && after > tnow + lead) tnow = after - lead;
+            int late = 0; uint64_t tq = now_ns(), tnow = tq, after = g_last_desired + g_panel.period / 2, was_last = g_fgrid.last;   // (was_last, tq: DM_VK_FG_PHASE, the chain before this image and the queue time)
+            if (!g_fgrid.last && g_last_desired && after > tnow + lead) tnow = after - lead;
             grid = vkgrid_fg_place(&g_fgrid, &g_fgfrac, g_panel.last, rp, period, gp > 0 ? (uint64_t)(gp * 1e9) : 0, it->nimg, it->rank, tnow, lead, margin,
                                    fmode ? vka_fg_gpu_max_ns() : 0, fmode, 8, &late, &fgp);
-            if (fgp.restart) atomic_fetch_add_explicit(&g_fgrid_restart, 1, memory_order_relaxed);
+            if (fgp.restart) { was_last = 0; atomic_fetch_add_explicit(&g_fgrid_restart, 1, memory_order_relaxed); }   // PEANUTS: (DM_VK_FG_PHASE: a chain started over on purpose has no old one)
             if (fmode && it->rank <= 1 && it->nimg > 1) frac_note(&fgp, it->nimg, rp);
             if (grid && fgp.path == VKFG_UNEVEN) atomic_fetch_add_explicit(&g_fgrid_uneven, 1, memory_order_relaxed);
             else if (grid && fgp.path == VKFG_UNROUNDED) atomic_fetch_add_explicit(&g_fgrid_unrounded, 1, memory_order_relaxed);
             // PEANUTS end
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = grid; atomic_fetch_add_explicit(&g_fgrid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_fgrid_late, 1, memory_order_relaxed); }
+            // PEANUTS begin: DM_VK_FG_PHASE=1 (live, default 0): the frame limiter's phase is held so that a game frame's images keep the room chosen for them (vka_fgphase.h,
+            // vka_fgphase_auto.h) beyond the margin in force, and no more: the chain of grid times only moves later, so after a late frame every image has a refresh more to
+            // spare for good. The reading is the burst's least cushion (grid point minus queue time plus the compositor's deadline) over all its images, taken at the game's
+            // own image; the aim is margin + room, so a margin that moves (DM_VK_FG_LEAD_AUTO) moves the aim without releasing. The room is the one that minimises its own
+            // latency plus one refresh of latency per late start a minute: a weight, a choice in the panel's own units, not a figure measured on a phone. The wait asked
+            // is taken by the limiter at its next tick (vka_fg_phase_delay), at most 0.25 ms; a tick is never brought forward. Only while this grid times the images and
+            // not on the unrounded chain (its points do not repeat a frame's pattern): any other path below releases it, as does another hold, deadline, swapchain, a
+            // panel measured again, and another number of generated images a game frame; and only under a frame limit (none: no tick to hold). The price, in the model
+            // only (t_android_fgphase_auto.c): latency down, late starts 8 to 15 times as many (jitter x4: 3 to 43 in 20 min, x1: 1 to 8), each an image shown a refresh
+            // longer; not measured on a phone. This block itself is not run by any test (they copy its reading); a wait acts a reading late on a deep pipeline, so the
+            // cushion can dip 0.25 ms a frame under the aim (bounded by the 0.5 ms least room)
+            if (grid && !fgp.fhold && lim > 0 && VKA_ENV("DM_VK_FG_PHASE", 0)) {   // (lim: with no frame limit there is no tick to hold, nothing to read)
+                uint64_t r = g_panel.period, dl = lead - margin;
+                uint64_t key = 1 + (uint64_t)(fgp.H ? 100u + fgp.H * 8u + it->nimg : vkpanel_hold(period, r)) * 1000003ull + (uint64_t)g_panel.resets * 101ull + (uint64_t)(uintptr_t)g_swap + dl / 1000 * 7ull;
+                if (key != g_fgph.key) { vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); g_fgph.key = key; }   // (the burst's count goes on: the next reading is still a first image's)
+                if (late) vkfgphase_late(&g_fgph);
+                fgph_timed = 1;
+                if (!g_fgauto_on) { vkfgauto_init(&g_fgauto); g_fgauto_on = 1; g_fgauto_ev = g_flead.dropped + g_flead.late; }
+                vkfgauto_units(&g_fgauto, r);
+                {   int64_t c = (int64_t)(grid - (tq + dl));   // this image's cushion, and for one that started the chain over the cushion it had on the old chain
+                    int64_t cold = late && was_last ? (int64_t)(vkpanel_near(g_panel.last, r, was_last + (uint64_t)(fgp.steps ? fgp.steps : 1) * r) - (tq + dl)) : c;
+                    if (c < g_fgpa_least) g_fgpa_least = c;
+                    if (cold < g_fgpa_would) g_fgpa_would = cold;
+                    g_fgpa_blate |= late; }
+                if (it->src) g_fgph_burst++;
+                else {   // the game's own image ends the burst: another number of generated images is another chain of holds
+                    if (g_fgph_burst != g_fgph_burst_last) { uint64_t k = g_fgph.key; vkfgphase_release(&g_fgph); atomic_store_explicit(&g_fgph_pending, 0, memory_order_relaxed); g_fgph.key = k; g_fgph_burst_last = g_fgph_burst; }
+                    // The burst's reading: its excess over the least of the last readings is what the room must hold for the chain not to start over (the histogram,
+                    // vkfgauto_excess, readings a minute at the game's own rate so that one weight holds at any frame rate)
+                    if (g_fgpa_least != INT64_MAX && g_fgph_burst) {
+                        double gpe = it->game_period > 0 ? it->game_period : period / 1e9 * (it->nimg ? it->nimg : 1), per_min = gpe > 0.001 ? 60.0 / gpe : 1800.0, cost = r / 1e6;
+                        int64_t ref = vkfgphase_least(&g_fgph), x = ref != INT64_MIN ? ref - (g_fgpa_blate ? g_fgpa_would : g_fgpa_least) : 0;
+                        if (ref != INT64_MIN) vkfgauto_excess(&g_fgauto, x, per_min, cost);
+                        uint64_t room = vkfgauto_room(&g_fgauto), d = vkfgphase_sample(&g_fgph, g_fgpa_least, g_fgpa_blate, margin + room);
+                        atomic_store_explicit(&g_fgph_pending_at, tq, memory_order_relaxed); atomic_store_explicit(&g_fgph_pending, d, memory_order_release);   // (release: the time is seen with the wait)
+                        if (VKA_ENV("DM_VK_PRESENT_TRACE", 0)) VLOG("present trace phase at=%llu spare=%lld aim=%llu wait=%llu asked=%llu taken=%llu late=%d held=%u room=%llu excess=%lld least=%lld would=%lld",
+                                                                    (unsigned long long)tq, (long long)(g_fgpa_least - (int64_t)margin), (unsigned long long)g_fgph.goal, (unsigned long long)d,
+                                                                    (unsigned long long)g_fgph.asked_all, (unsigned long long)atomic_load_explicit(&g_fgph_taken, memory_order_relaxed), g_fgpa_blate, g_fgph.n,
+                                                                    (unsigned long long)room, (long long)x, (long long)g_fgpa_least, (long long)g_fgpa_would);
+                        if (++g_fgph_logn >= 300) {   // one line every 300 game frames (10 s at 30 fps), only with the switch on
+                            static uint64_t taken_was; uint64_t taken = atomic_load_explicit(&g_fgph_taken, memory_order_relaxed);
+                            uint32_t nn = g_fgauto.n ? g_fgauto.n : 1, b4 = 4000000 / VKFGA_BIN_NS, b8 = 8000000 / VKFGA_BIN_NS;
+                            VLOG("fg phase: spare time aimed at %.2f ms beyond the compositor's deadline (margin %.2f + room %.2f); the burst had %.2f ms on average, %.2f at least (%u game frames, %u late, "
+                                 "readings dropped %u times); the frame limit was asked to wait %.2f ms more and took %.2f; %.2f ms asked and %.2f taken in all, %u late in all; "
+                                 "room %.2f ms (weight %.2f ms per late start a minute; %.2f from dropped images, %u of them); %u readings, %.2f %% over 4 ms, %.2f %% over 8 ms; %s",
+                                 g_fgph.goal / 1e6, margin / 1e6, room / 1e6, g_fgph.w_n ? g_fgph.w_sum / 1e6 / g_fgph.w_n : 0.0, g_fgph.w_n ? g_fgph.w_min / 1e6 : 0.0, g_fgph.w_n, g_fgph.w_late,
+                                 g_fgph.w_released, g_fgph.w_asked / 1e6, (taken - taken_was) / 1e6, g_fgph.asked_all / 1e6, taken / 1e6, g_fgph.late_all,
+                                 room / 1e6, cost, g_fgauto.g / 1e6, g_fgauto.drops, g_fgauto.n, 100.0 * g_fgauto.above[b4] / nn, 100.0 * g_fgauto.above[b8] / nn,
+                                 g_fgauto.n < VKFGA_MIN ? "learning (until 600 readings)" : vkfgauto_off(&g_fgauto) ? "at its bound: the game's frames come too unevenly for any room to pay for its late starts" : g_fgph.w_asked ? "choosing" : "holding");
+                            taken_was = taken; g_fgph_logn = 0; g_fgph.w_asked = 0; g_fgph.w_sum = g_fgph.w_min = 0; g_fgph.w_n = g_fgph.w_late = g_fgph.w_released = 0;
+                        }
+                    }
+                    g_fgpa_least = g_fgpa_would = INT64_MAX; g_fgpa_blate = 0;
+                    g_fgph_burst = 0;
+                }
+            }
+            // PEANUTS end
         } else if (!g_fg_on || !VKA_ENV("DM_VK_FG_GRID", 0)) { g_fgrid.last = g_fgrid.c = 0; g_fgfrac = (vkfgfrac){0}; }   // PEANUTS: DM_VK_FG_GRID_FRAC: no slow count kept across frame generation off
         else { g_fgrid.last = g_fgrid.c = 0; g_fgfrac.armed = 0; }   // PEANUTS: (the panel not measured yet: a frame's later images do not take a path its first one did not decide)
+        if (!fgph_timed) fgph_release();   // PEANUTS: DM_VK_FG_PHASE: not timed by frame generation's grid (or the switch off): nothing held, nothing asked
         if (g_fg_on && VKA_ENV("DM_VK_FG_GRID", 0)) atomic_fetch_add_explicit(&g_fg_images, 1, memory_order_relaxed);
         // PEANUTS end
         if (grid) { }   // PEANUTS: timed above
@@ -1167,7 +1260,7 @@ static int present_one(const pq_item *it) {
             g_last_desired = want; want -= g_refresh_ns / 2;
         } else g_last_desired = 0;
         VkPresentTimeGOOGLE pt = {(uint32_t)it->ticket, want};
-        if (!it->ticket && g_flead_init && fg_lead_auto()) {   // PEANUTS: DM_VK_FG_LEAD_AUTO: the generated image's own ID, and whether it teaches the margin
+        if (!it->ticket && g_flead_init && fg_reports()) {   // PEANUTS: DM_VK_FG_LEAD_AUTO, DM_VK_FG_PHASE: the generated image's own ID, and whether it is judged
             pt.presentID = 0x80000000u | (++g_gen_id & 0x7fffffffu); vklead_queued(&g_flead, pt.presentID);
             g_timed[pt.presentID & 255] = vklead_steady(&g_flead, now_ns(), grid != 0, g_panel.period) && grid ? pt.presentID : ~pt.presentID;
         }
