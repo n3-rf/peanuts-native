@@ -653,6 +653,16 @@ $(B)/t_android_leadauto: t_android_leadauto.c $(VKA)/vka_leadauto.h $(VKA)/vka_p
 android-leadauto: $(B)/t_android_leadauto
 	$(B)/t_android_leadauto
 # PEANUTS end
+# PEANUTS begin: frame generation's images on the grid when a game frame's refreshes are no whole number for each image (vka_panel.h vkgrid_fg_path and the chains it
+# picks, DM_VK_FG_GRID_FRAC): the holds, the paths, the slow count, the restart, a model of the present thread and its swapchain, and the switch off image for image as
+# before. Built with run; android-fgfrac builds and runs it
+run: $(B)/t_android_fgfrac
+$(B)/t_android_fgfrac: t_android_fgfrac.c $(VKA)/vka_panel.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgfrac.c
+.PHONY: android-fgfrac
+android-fgfrac: $(B)/t_android_fgfrac
+	$(B)/t_android_fgfrac
+# PEANUTS end
 # PEANUTS begin: how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf
