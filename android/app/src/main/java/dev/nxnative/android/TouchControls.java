@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Build;   // PEANUTS(upstream-candidate): DM_TOUCH_DELAY_LOG's sample times
 import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -439,9 +440,47 @@ final class TouchControls extends View {
 
     private boolean onToggle(float x, float y) { float dx = x - tx, dy = y - ty, g = tr * 2.4f; return button && visible() && dx * dx + dy * dy <= g * g; }   // 24 units: a 48 dp target
 
+    // PEANUTS(upstream-candidate) begin: DM_TOUCH_UNBUFFERED, DM_TOUCH_DELAY_LOG
+    /**
+     * DM_TOUCH_UNBUFFERED (env.txt, read at start; off by default): a gesture that goes to the game is handed over unbuffered. Android batches touch moves by default and
+     * hands them over at the window's next frame (Choreographer), up to one display refresh late; asked on the gesture's first touch, each move then comes as it arrives,
+     * until the gesture ends (View.requestUnbufferedDispatch(MotionEvent), API 21: the window as a whole, for that gesture only). Not asked for the show / hide button nor
+     * while the layout is being edited; a gesture whose first finger is on that button stays batched (Android takes the request at a gesture's first touch or a move).
+     * Android's own javadoc warns that the API "is not intended for most applications" and that its side effects include "increased latency, jittery scrolls and
+     * inability to take advantage of system resampling": hence off, and DM_TOUCH_DELAY_LOG to measure it. It also wakes the main thread at the panel's touch rate
+     * rather than the display's (each move a Native.touch and a state read). Static: a screen created again for the running game keeps it
+     */
+    static boolean unbufferedGestures;
+    /**
+     * DM_TOUCH_DELAY_LOG (env.txt, read at start; off by default): a log line every 600 moves with how late a move reached the view, median and 95th percentile. Counted by
+     * event, from its oldest sample (batched, the worst of the batch; unbuffered, the only one). On Android 13 the event time is in whole milliseconds, so the figure
+     * is 0-1 ms over
+     */
+    static boolean delayLog;
+    private final long[] delays = new long[600];
+    private int nDelays, nSamples;
+
+    /** How long ago the event's oldest sample was taken, in ns: what batching added, plus the input pipeline */
+    private void noteDelay(MotionEvent e) {
+        int h = e.getHistorySize();
+        long t;
+        if (Build.VERSION.SDK_INT >= 34) t = h > 0 ? e.getHistoricalEventTimeNanos(0) : e.getEventTimeNanos();
+        else t = (h > 0 ? e.getHistoricalEventTime(0) : e.getEventTime()) * 1000000L;
+        delays[nDelays++] = System.nanoTime() - t;
+        nSamples += h + 1;
+        if (nDelays < delays.length) return;
+        long[] d = delays.clone();
+        Arrays.sort(d);
+        Native.note(String.format(java.util.Locale.ROOT, "touch delay: median %.1f ms, p95 %.1f ms, %.1f samples a move (%d moves, %s)", d[d.length / 2] / 1e6,
+                d[d.length * 95 / 100] / 1e6, nSamples / (double) d.length, d.length, unbufferedGestures ? "unbuffered" : "batched"));
+        nDelays = 0; nSamples = 0;
+    }
+    // PEANUTS(upstream-candidate) end
+
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (editing) return editTouch(e);
         int act = e.getActionMasked();
+        if (delayLog && act == MotionEvent.ACTION_MOVE) noteDelay(e);   // PEANUTS(upstream-candidate)
         switch (act) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
@@ -452,6 +491,7 @@ final class TouchControls extends View {
                     if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     return true;
                 }
+                if (unbufferedGestures && input && act == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e);   // PEANUTS(upstream-candidate): after the show / hide button's test
                 send(act, id, e.getX(i), e.getY(i));
                 break;
             }
