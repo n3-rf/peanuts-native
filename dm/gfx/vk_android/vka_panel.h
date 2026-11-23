@@ -87,21 +87,151 @@ static inline uint32_t vkpanel_hold(uint64_t period_ns, uint64_t r) {
 // than half a refresh away, so the time handed to the system would be in the past) takes the first grid point it can have, and the chain goes on from there: the
 // lateness is paid once, not carried. The time to hand to vkQueuePresentKHR is the target minus half a refresh (the system shows a frame at the first refresh not
 // before its desired time). Returns the target, 0 when the period is not a whole number of refreshes (the chain ends)
-typedef struct { uint64_t last; } vkgrid;
+typedef struct { uint64_t last, c; } vkgrid;   // PEANUTS: c: DM_VK_FG_GRID_FRAC's unrounded chain (vkgrid_next_frac); on the other paths the point last taken
 // PEANUTS(upstream-candidate): Android reports the queue lead required by its compositor; a future API timestamp alone is not a reachable display target.
-static inline uint64_t vkgrid_next_deadline(vkgrid *g, uint64_t anchor, uint64_t r, uint64_t period_ns, uint64_t now, uint64_t deadline_ns, int *late) {
-    uint32_t hold = vkpanel_hold(period_ns, r);
+// PEANUTS: DM_VK_FG_GRID_FRAC: the chain with the image's hold given in refreshes (vkgrid_next_deadline below gives it the period's whole number, as before)
+static inline uint64_t vkgrid_next_steps(vkgrid *g, uint64_t anchor, uint64_t r, uint32_t hold, uint64_t now, uint64_t deadline_ns, int *late) {
     if (late) *late = 0;
-    if (!hold || !anchor) { g->last = 0; return 0; }
+    if (!hold || !anchor || !r) { g->last = g->c = 0; return 0; }
     uint64_t lead = deadline_ns > r / 2 ? deadline_ns : r / 2;   // PEANUTS: preserve the old fallback when display timing is unavailable
     uint64_t first = now + lead, t = g->last ? vkpanel_near(anchor, r, g->last + (uint64_t)hold * r) : 0;
     // (a target more than eight holds ahead cannot come from frames in the swapchain's queue: the clock or the grid moved, start again)
     if (t < first || t > first + 8ull * hold * r) { if (late) *late = g->last != 0; t = vkpanel_up(anchor, r, first); }
-    g->last = t;
+    g->last = g->c = t;
     return t;
+}
+static inline uint64_t vkgrid_next_deadline(vkgrid *g, uint64_t anchor, uint64_t r, uint64_t period_ns, uint64_t now, uint64_t deadline_ns, int *late) {
+    return vkgrid_next_steps(g, anchor, r, vkpanel_hold(period_ns, r), now, deadline_ns, late);
 }
 // PEANUTS: callers without Android display metadata retain the previous fallback.
 static inline uint64_t vkgrid_next(vkgrid *g, uint64_t anchor, uint64_t r, uint64_t period_ns, uint64_t now, int *late) {
     return vkgrid_next_deadline(g, anchor, r, period_ns, now, 0, late);
+}
+// PEANUTS: DM_VK_FG_GRID_FRAC (vka_present.c present_one): a game frame of H refreshes shared among n images, its generated ones then its own, when n does not
+// divide H (x3 at 30 fps on 120 Hz: 4 refreshes, 3 images; x2 at 30 fps on 90 Hz: 3 and 2). Image j (1..n) is ceil(j*H/n) refreshes after the game's image of
+// the frame before, so each one is held floor(H/n) or one refresh more (the even spread, as close to the cadence as whole refreshes allow), the longer holds
+// first: on the game's own image, which has no interpolation in it, and the generated ones as late as they can be, so the game's image is shown a refresh
+// sooner after its queueing than with the long hold anywhere else (the generated images are queued first and bound the chain). 0: n over H (two images in one
+// refresh) or j out of range
+static inline uint32_t vkgrid_frac_step(uint32_t H, uint32_t n, uint32_t j) {
+    if (!H || !n || n > H || !j || j > n) return 0;
+    return (j * H + n - 1) / n - ((j - 1) * H + n - 1) / n;
+}
+// PEANUTS: DM_VK_FG_GRID_FRAC: game frames in a row (slow, counted once a game frame) whose period, the hold's (hold_ns: a hold for n images, at least the declared
+// period and unrounded when no whole number), at 98 %, is beyond the tolerance (0.15 refresh) of the declared period's whole number of refreshes: the game does not keep
+// it. 0 when the hold is a whole number (the grid as before) or the declared period is none. (98 % here; the unrounded chain's speed is the pct of vkgrid_fg_path)
+// vkgrid_fg_slow_tol takes the tolerance in hundredths of a refresh (tol, 0-15; vkgrid_fg_slow: 15). With the unrounded chain (vkgrid_fg_path) it is 0: at 15, x3
+// under a 30 fps limit at 120 Hz is not slow until 28.3 fps, and from 28.3 to 30 fps the even sharing (2-1-1, four refreshes) runs faster than the game, every image
+// waits for it and long images follow (simulated with a model of the present thread: about 120-360 a minute at 28.6-29.3 fps). At 0 the game is slow under 29.4 fps
+static inline uint32_t vkgrid_fg_slow_tol(uint32_t slow, uint64_t hold_ns, uint32_t n, uint64_t game_ns, uint64_t r, uint32_t tol) {
+    uint32_t Hd = vkpanel_hold(game_ns, r);
+    if (!r || !n || !Hd || vkpanel_hold(hold_ns, r)) return 0;
+    if (tol > 15) tol = 15;
+    return hold_ns * n * 98u / 100u > (uint64_t)Hd * r + r * (uint64_t)tol / 100u ? slow + 1 : 0;
+}
+static inline uint32_t vkgrid_fg_slow(uint32_t slow, uint64_t hold_ns, uint32_t n, uint64_t game_ns, uint64_t r) {
+    return vkgrid_fg_slow_tol(slow, hold_ns, n, game_ns, r, 15);
+}
+// PEANUTS: DM_VK_FG_GRID_FRAC, for a game frame whose period is no whole number of refreshes, or that the game does not keep (25 fps under a 30 fps limit; any rate on
+// a panel the limit does not divide: 30 fps at 144 Hz, 25 or 45 fps at 120 Hz). The chain keeps its time unrounded (c) and adds the hold as it is, a fraction of a
+// refresh; each image takes the grid point nearest that time, at least a refresh after the image before (never two in one refresh), at least the lead from now. A late
+// image takes the first point it can have and the chain goes on from there, as in vkgrid_next_steps, whose last point this shares (a frame on either path follows a
+// frame on the other without two images on one point). The caller gives a hold a little under the game's (98 %): a chain at the game's own rate
+// or slower fills the swapchain, which slows the game and lengthens the interval the hold comes from (the loop x3 had on the chain of desired times). 0: a hold under
+// a refresh (more images than refreshes), no grid
+// again_ns (vkgrid_next_frac_lead): the lead a start-over takes, at least deadline_ns (vkgrid_next_frac: the same)
+static inline uint64_t vkgrid_next_frac_lead(vkgrid *g, uint64_t anchor, uint64_t r, uint64_t hold_ns, uint64_t now, uint64_t deadline_ns, uint64_t again_ns, int *late) {
+    if (late) *late = 0;
+    if (!anchor || !r || hold_ns < r) { g->last = g->c = 0; return 0; }
+    uint64_t lead = deadline_ns > r / 2 ? deadline_ns : r / 2, first = now + lead, t = 0, c = 0;
+    if (g->last) { c = g->c + hold_ns; t = vkpanel_near(anchor, r, c); if (t < g->last + r) t = g->last + r; }
+    if (t < first || t > first + 8ull * hold_ns + r) { if (late) *late = g->last != 0; t = vkpanel_up(anchor, r, again_ns > lead ? now + again_ns : first); c = t; }
+    g->last = t; g->c = c;
+    return t;
+}
+static inline uint64_t vkgrid_next_frac(vkgrid *g, uint64_t anchor, uint64_t r, uint64_t hold_ns, uint64_t now, uint64_t deadline_ns, int *late) {
+    return vkgrid_next_frac_lead(g, anchor, r, hold_ns, now, deadline_ns, deadline_ns, late);
+}
+// PEANUTS: DM_VK_FG_GRID_FRAC: the grid's path for frame generation's image j of n (the game's own image last, n = generated + 1), decided once a game frame at its
+// first image and kept for all its images (vka_present.c present_one, the present thread's state in s). mode: bits, 1 the even sharing of a whole period, 2 the
+// unrounded chain (DM_VK_FG_GRID_FRAC=1 asks both, 3; each alone is for t_android_fgfrac). A hold that is a whole number of refreshes keeps it (VKFG_WHOLE, steps: the grid as before). Otherwise:
+//  - the game keeps its declared period (fewer than need frames in a row slower, vkgrid_fg_slow) and that is a whole number H of refreshes, n <= H:
+//    n not dividing H (x3 at 30 fps on 120 Hz: 2-1-1), VKFG_UNEVEN, steps vkgrid_frac_step; n dividing H (x2, x4 whose measured interval left the hold's tolerance
+//    for a frame or two after a hitch), VKFG_CHAIN: the chain of desired times as before, which ends the grid's chain, so the grid starts again from the first point it
+//    can have when the hold is whole again. Held on the grid instead, those frames kept the lateness of the hitch for good (+12-25 ms simulated, t_android_fgfrac.c hitches());
+//  - else (a declared period of no whole number: 30 fps at 144 Hz, a 25 or 45 fps limit at 120 Hz; a game slower than its period), VKFG_UNROUNDED: vkgrid_next_frac
+//    with fhold, pct % (90-99) of the hold: a chain a little faster than the game (at 100 % the queue filled and never emptied: 179 ms simulated at 144 Hz x4);
+//  - VKFG_CHAIN when none applies (a hold under a refresh, mode off, n of 1, the frame's first image not seen).
+// restart (the frame's first image): the frame before was on the unrounded chain and this one is not. The caller starts the grid's chain again (last 0): the chain
+// below at 98 % of a slow game's interval lags the game for the frames its average takes to come down, and the whole holds after it go at the game's rate and never
+// empty that queue (simulated: x2 36 -> 61 ms after 3 s at 22 fps, 1-9 images dropped at the restart instead, t_android_fgfrac.c restart_rules())
+// leave (vka_present.c: need; 0 = at the first frame, the tests' comparison): the unrounded chain is left at the leave-th game frame in a row not slow (fast),
+// the ones before kept on it, at pct % of its hold, never under a refresh (x4 back at 30 fps on 120 Hz: the pacer's hold of one refresh, 98 % of it under one).
+// Left at the first such frame, a game whose rate sits near the tolerance's edge (x4 at 25 fps under 30: holds of 1.15-1.2 refreshes; x2 at 27 fps: 2.2) left it
+// whenever its average came into the tolerance for one frame; the slow count then started from 0, and the frames until it reached need again took the chain of
+// desired times, which drops a generated image a frame (simulated: x4 at 25 fps, 4 restarts a minute, 9-11 images dropped at each; x2 at 27 fps, 29 a minute, 2.5-3.7)
+typedef struct { uint32_t slow, post, pwin, fast; uint8_t armed, was_unr, n, again; uint64_t fhold, pslack; } vkfgfrac;
+enum { VKFG_WHOLE, VKFG_UNEVEN, VKFG_UNROUNDED, VKFG_CHAIN };
+typedef struct { uint32_t steps, H; uint64_t fhold; int path, restart; } vkfgpath;
+static inline vkfgpath vkgrid_fg_path(vkfgfrac *s, uint64_t hold_ns, uint64_t game_ns, uint64_t r, uint32_t n, uint32_t j, int mode, int pct, int need, int leave) {
+    vkfgpath p = {0, 0, 0, VKFG_CHAIN, 0};
+    uint32_t whole = vkpanel_hold(hold_ns, r);
+    pct = pct < 90 ? 90 : pct > 99 ? 99 : pct; need = need < 1 ? 1 : need; leave = leave < 0 ? 0 : leave;
+    // (the slow count's tolerance 0 with the unrounded chain, 15 without: without it a slow game takes the chain of desired times, which is worse)
+    uint32_t tol = (mode & 2) ? 0u : 15u;
+    if (j <= 1) { s->slow = vkgrid_fg_slow_tol(s->slow, hold_ns, n, game_ns, r, tol); s->fhold = hold_ns * (uint64_t)pct / 100u;
+                  s->fast = s->n != n ? (uint32_t)leave : s->was_unr && !s->slow ? s->fast + 1 : 0;   // (leave: another number of images is not kept)
+                  s->n = (uint8_t)n; s->armed = 1; }
+    uint64_t kh = s->fhold >= r || hold_ns < r ? s->fhold : r;   // (leave: the hold kept on the unrounded chain)
+    if (leave && s->was_unr && s->fast < (uint32_t)leave && (mode & 2) && n > 1 && r && s->armed && s->n == n && kh >= r) { p.fhold = kh; p.path = VKFG_UNROUNDED; }
+    else if (whole) { p.steps = whole; p.path = VKFG_WHOLE; }
+    else if ((mode & 3) && n > 1 && r && s->armed && s->n == n) {
+        uint32_t Hd = vkpanel_hold(game_ns, r);
+        if (s->slow < (uint32_t)need && Hd && n <= Hd) {
+            if (Hd % n && (mode & 1)) {
+                p.H = Hd; p.steps = vkgrid_frac_step(Hd, n, j); p.path = VKFG_UNEVEN;
+            }
+        } else if ((mode & 2) && s->fhold >= r) { p.fhold = s->fhold; p.path = VKFG_UNROUNDED; }
+    }
+    if (j <= 1) {
+        p.restart = (s->was_unr && p.path != VKFG_UNROUNDED) || (s->again && (p.path == VKFG_WHOLE || p.path == VKFG_UNEVEN));
+        if (s->was_unr && p.path != VKFG_UNROUNDED) { s->post = 60; s->pwin = 0; }   // (vkgrid_fg_slack watches the 60 frames after it)
+        s->again = 0; s->was_unr = p.path == VKFG_UNROUNDED;
+    }
+    if (j >= n) s->armed = 0;
+    return p;
+}
+// PEANUTS: DM_VK_FG_GRID_FRAC: after leaving the unrounded chain (vkgrid_fg_path's restart) the restart comes while the swapchain still holds the slow chain's
+// images, which a game back at its rate then queues behind for good (simulated, x4 3 s at 22 fps: 45 -> 61 ms). For the 60 game frames after it, 15 frames in a row
+// more than a refresh and 1 ms beyond the first point they could have start the chain again once more (again; a few images dropped, as the restart). Only after the
+// unrounded chain (a game slower than its period for 8 frames), so x2 and x4 at their rate stay as before. Called with each image and the point it got
+static inline void vkgrid_fg_slack(vkfgfrac *s, const vkfgpath *p, uint32_t j, uint64_t grid, uint64_t now, uint64_t lead, uint64_t r) {
+    if (j > 1 || !s->post) return;
+    uint64_t first = now + (lead > r / 2 ? lead : r / 2), sl = grid > first ? grid - first : 0;
+    s->post--;
+    if (!grid || !r || (p->path != VKFG_WHOLE && p->path != VKFG_UNEVEN)) s->post = s->pwin = 0;
+    else { if (!s->pwin || sl < s->pslack) s->pslack = sl; if (++s->pwin >= 15) { if (s->pslack >= r + 1000000u) { s->again = 1; s->post = 0; } s->pwin = 0; } }
+}
+// PEANUTS: DM_VK_FG_GRID_FRAC: one image of frame generation's grid, as present_one places it and t_android_fgfrac checks it: the path (vkgrid_fg_path: pct 98,
+// slow 8 frames, leave after rsw frames), the restart, the point, the slack reading. mode 0 keeps nothing of the path's state (a switch turned off live leaves no
+// restart behind). A restart, or the unrounded chain, takes at least the deadline plus the slowest of the last 64 generations on the GPU (gmax, 0: not known;
+// rounded up to 0.25 ms, at most 24/25 of a refresh) when the margin in force (margin, within lead) is lower: a restart has no reports to go by. Returns the point,
+// 0 for the chain of desired times; out: the path taken
+static inline uint64_t vkgrid_fg_place(vkgrid *g, vkfgfrac *s, uint64_t anchor, uint64_t r, uint64_t hold, uint64_t decl, uint32_t n, uint32_t j, uint64_t now,
+                                       uint64_t lead, uint64_t margin, uint64_t gmax, int mode, uint32_t rsw, int *late, vkfgpath *out) {
+    if (!mode) *s = (vkfgfrac){0};
+    vkfgpath p = vkgrid_fg_path(s, hold, decl, r, n, j, mode, 98, 8, rsw);
+    if (p.restart) g->last = g->c = 0;
+    uint64_t again = 0;
+    if (mode && (p.restart || p.fhold) && gmax) {
+        uint64_t cush = (gmax + 249999) / 250000 * 250000, hi = r >= 2000000 && r <= 50000000 ? (r * 24 + 12) / 25 : 8000000ull;
+        if (cush > hi) cush = hi;
+        if (margin < cush && lead >= margin) again = lead - margin + cush;
+    }
+    uint64_t t = p.fhold ? vkgrid_next_frac_lead(g, anchor, r, p.fhold, now, lead, again, late)
+                         : vkgrid_next_steps(g, anchor, r, p.steps, now, p.restart && again > lead ? again : lead, late);
+    vkgrid_fg_slack(s, &p, j, t, now, lead, r);
+    if (out) *out = p;
+    return t;
 }
 #endif
