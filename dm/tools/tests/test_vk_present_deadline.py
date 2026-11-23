@@ -28,8 +28,11 @@ class PresentDeadline(unittest.TestCase):
 #include <stddef.h>
 #include <stdatomic.h>
 #include <string.h>   // PEANUTS: strcmp, for VKA_ENV below
+#include <stdio.h>   // PEANUTS: printf, for VLOG below (never run)
 #include "dm/gfx/vk_android/vka_panel.h"
 #include "dm/gfx/vk_android/vka_leadauto.h"   // PEANUTS: DM_VK_FG_LEAD_AUTO
+#include "dm/gfx/vk_android/vka_fgphase.h"   // PEANUTS: DM_VK_FG_PHASE
+#include "dm/gfx/vk_android/vka_fgphase_auto.h"
 typedef int VkResult;
 enum { VK_ERROR_DEVICE_LOST = -4, VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE = 1,
        VK_STRUCTURE_TYPE_PRESENT_INFO_KHR = 2 };
@@ -61,7 +64,11 @@ static uint64_t vka_fg_gpu_ns(int *known) { *known = 0; return 0; }
 static vkfgfrac g_fgfrac; static _Atomic uint32_t g_fgrid_uneven, g_fgrid_unrounded, g_fgrid_restart;   // PEANUTS: DM_VK_FG_GRID_FRAC, off here
 static uint64_t vka_fg_gpu_max_ns(void) { return 0; }
 static void frac_note(const vkfgpath *p, uint32_t n, uint64_t r) { (void)p; (void)n; (void)r; }
-#define VLOG(...) ((void)0) /* PEANUTS: diagnostic sink absent from this clock fixture. */
+static int fg_reports(void) { return 0; }   // PEANUTS: DM_VK_FG_PHASE, off here
+static vkfgphase g_fgph; static uint32_t g_fgph_burst, g_fgph_burst_last, g_fgph_logn; static _Atomic uint64_t g_fgph_pending, g_fgph_pending_at, g_fgph_taken;
+static vkfgauto g_fgauto; static int g_fgauto_on; static uint32_t g_fgauto_ev; static int64_t g_fgpa_least, g_fgpa_would; static int g_fgpa_blate;
+static void fgph_release(void) {}
+#define VLOG(...) ((void)sizeof(printf(__VA_ARGS__))) /* PEANUTS: diagnostic sink absent from this clock fixture (its arguments still count as used: DM_VK_FG_PHASE). */
 static void pthread_mutex_unlock(int *mu) { assert(mu == &V.qmu); unlocked++; }
 void vka_qhold_add(int k, uint64_t ns) { (void)k; (void)ns; }
 static VkResult submit(int q, int n, const void *si, int fence) {
@@ -76,9 +83,9 @@ static VkResult present(int q, const VkPresentInfoKHR *pi) {
 }
 static struct { VkResult (*vkQueueSubmit)(int, int, const void *, int);
     VkResult (*vkQueuePresentKHR)(int, const VkPresentInfoKHR *); } vk = {submit, present};
-typedef struct { double period, hold; uint64_t ticket; double game_period; uint8_t nimg, rank; } item;   // PEANUTS: game_period, nimg, rank (DM_VK_FG_GRID_FRAC)
+typedef struct { double period, hold; uint64_t ticket; double game_period; uint8_t nimg, rank; int src; } item;   // PEANUTS: game_period, nimg, rank (DM_VK_FG_GRID_FRAC); src (DM_VK_FG_PHASE)
 static void exercise(void) {
-    item value = {1. / 120, 0, 7, 1. / 120, 1, 1}; const item *it = &value;   // PEANUTS: (game_period, nimg, rank: a game frame alone)
+    item value = {1. / 120, 0, 7, 1. / 120, 1, 1, 0}; const item *it = &value;   // PEANUTS: (game_period, nimg, rank: a game frame alone)
     uint32_t idx = 0; unsigned k = 0; int si = 0; VkResult r;
 '''
         body = early + '\n    test_now += wait_delay;\n' + tail + '\n    (void)pr;\n}\n'
