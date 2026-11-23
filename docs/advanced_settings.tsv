@@ -550,6 +550,7 @@ DM_VK_FG_LEAD_US	developer	Graphics			text			both
 DM_VK_FG_OWNFMT	developer	Diagnostics			text			both						
 DM_VK_FG_PHASE	developer	Graphics			text			both						
 DM_VK_FG_REFRESH_CAP	developer	Graphics			text			both						
+DM_VK_FG_REPHASE	developer	Graphics			text			both						
 DM_VK_FOUT_COMPS	developer	Graphics			text			both						
 DM_VK_FOUT_RETYPE	developer	Graphics			text			both						
 DM_VK_FRAME_RATE	developer	Memory			text			both						
