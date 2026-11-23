@@ -725,8 +725,20 @@ static void fps_limit_wait(void) {
     uint64_t now = plat_abs_time(), period = 1000000000ull / (uint64_t)lim;   // the platform's monotonic clock and sleep (plat.h): clock_nanosleep is Linux only
     // PEANUTS: DM_VK_PACE_PANEL: a limit that is the panel's rate or a whole division of it ticks in the panel's measured refreshes (60 on a 59.83 Hz panel: 16.71 ms)
     { uint64_t vka_panel_tick(uint64_t) __attribute__((weak)); if (!fixed && &vka_panel_tick) period = vka_panel_tick(period); }
-    uint64_t wake = fps_pace_next(&next, now, period);   // PEANUTS: fps_pace.h
-    if (wake) plat_wait_until(wake);   // PEANUTS: fps_pace.h (#887)
+    // PEANUTS: DM_VK_FG_PHASE (Android, live, default 0; vka_fgphase.h): with frame generation's images on the panel's grid, the present thread asks for this tick
+    // to come a little later (0.25 ms at most a tick) until a game frame's images have just the room to spare they are aimed at. The tick only ever moves later,
+    // so the game never runs faster than the limit. ph is 0 with the switch off, without frame generation or its grid, and on the other platforms: the two lines
+    // below are then the ones they were
+    uint64_t ph = 0;
+    { uint64_t vka_fg_phase_delay(void) __attribute__((weak)); if (!fixed && next && &vka_fg_phase_delay) ph = vka_fg_phase_delay(); }
+    next += ph;
+    if (!ph) { uint64_t wake = fps_pace_next(&next, now, period);   // PEANUTS: fps_pace.h
+               if (wake) plat_wait_until(wake); }   // PEANUTS: fps_pace.h (#887)
+    else {   // PEANUTS: DM_VK_FG_PHASE: fps_pace_next's rule, with the cut at one period plus the phase's delay
+        if (next > now + period + ph) next = now + period + ph;
+        if (next > now) { plat_wait_until(next); now = next; }
+        next = (next > now || (next && now - next < period / 2) ? next : now) + period;   // keep the phase through small lateness, restart after a long frame
+    }
 }
 
 // A step count row (STEPS_I32, a profile's fps_steps): the cap, and the frame limit's whole-vsync rate if lower (dm_fps_limit_step), as the framework's steps a frame. n steps of
