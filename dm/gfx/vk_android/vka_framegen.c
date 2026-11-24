@@ -16,6 +16,7 @@
 #include <math.h>
 #ifdef NX_LSFG
 #include "lsfg/lsfg.h"
+#include "vka_fghold.h"   // PEANUTS: DM_VK_FG_HOLD_PROBE
 #endif
 
 static _Atomic int g_on = -1, g_mult = 2, g_target, g_flow = 75, g_state;   // g_state: 0 off, 1 generating, 2 on and not generating, -1 unavailable
@@ -69,6 +70,7 @@ static struct {
     VkCommandPool pool; struct { VkCommandBuffer cb; VkFence fence; vka_img *held; } fr[NFG]; unsigned fi;
     lsfg_pacer pacer; uint64_t count; uint32_t warm_streak;
     double out_period, longer_since;   // the output period the window's frame rate is set for, and since when a longer one is wanted
+    vkfghold hp; uint64_t hp_idle;     // PEANUTS: DM_VK_FG_HOLD_PROBE: the hold's probe; the present thread's wait for the game in all at the last game frame
 } F;
 
 static double mono_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
@@ -115,6 +117,7 @@ static void teardown(void) {
         F.out[i] = NULL;
     }
     lsfg_pacer_reset(&F.pacer); F.count = 0; F.warm_streak = 0; F.out_period = 0; F.longer_since = 0;
+    F.hp = (vkfghold){0};   // PEANUTS: DM_VK_FG_HOLD_PROBE
 }
 
 // An output as a vka_img, so the present shows it as it shows the window texture (blit or the rotated copy) and keeps it alive while it reads it
@@ -346,6 +349,26 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
       if (left > 0 && ng) { left--; fg_dump(k, count, ng); } }
     for (size_t g = 0; g < ng; g++) gen[g] = F.out[g];
     double interval = F.pacer.smoothed_interval > 0 ? F.pacer.smoothed_interval : period;
+    // PEANUTS begin: DM_VK_FG_HOLD_PROBE=1 (live, default 1; 0 = the measured interval alone, as before): the measured interval is the present thread's, and a long hold
+    // holds the present thread, and the game behind it, to that same interval (vka_fghold.h). Under a frame limit, a game measured slower than its period whose frames
+    // were all waiting for the present thread for 1 s gets its hold from the period for 1 s: a game the hold was holding is back at its limit, one slow by itself
+    // is not, and the next try waits 5, 15, 30 then 60 s
+    {   uint64_t vka_present_idle_ns(void); uint64_t idle = vka_present_idle_ns(); double waited = (idle - F.hp_idle) / 1e9; F.hp_idle = idle;
+        int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
+        if (ng && VKA_ENV("DM_VK_FG_HOLD_PROBE", 1)) {
+            double m = vkfghold_interval(&F.hp, tnow, F.pacer.smoothed_interval, lim > 0 ? period : 0, waited);
+            if (m > 0) interval = m;
+            static unsigned lines;
+            if ((F.hp.ended || (vkfghold_probing(&F.hp) && F.hp.until - tnow > VKFGH_PROBE_S - 1e-6)) && (++lines <= 16 || !(lines & (lines - 1)))) {
+                if (!F.hp.ended) VLOG("frame generation: the game ran at %.1f fps under a period of %.1f ms, each frame waiting for the present thread: its images are held from the period for %.0f s (%u tries, %u kept)",
+                                      1.0 / F.pacer.smoothed_interval, period * 1e3, VKFGH_PROBE_S, F.hp.probes, F.hp.kept);
+                else if (F.hp.ended > 0) VLOG("frame generation: the game is back at %.1f fps from %.1f: the hold had been holding it (%u tries, %u kept)", 1.0 / F.pacer.smoothed_interval, 1.0 / F.hp.before, F.hp.probes, F.hp.kept);
+                else VLOG("frame generation: the game stayed at %.1f fps with its images held from the period: slow by itself, next try in %.0f s (%u tries, %u kept)",
+                          1.0 / F.pacer.smoothed_interval, vkfghold_backoff(F.hp.fails), F.hp.probes, F.hp.kept);
+            }
+        } else if (!VKA_ENV("DM_VK_FG_HOLD_PROBE", 1)) F.hp = (vkfghold){0};
+    }
+    // PEANUTS end
     if (interval < period) interval = period;
     if (ng) *hold = interval / (double)(ng + 1);
     // A hold within 0.15 refresh of a whole number of refreshes is that number: the measured interval runs a little long (34 ms at a 30 fps frame step), and a hold of 17 ms on a
