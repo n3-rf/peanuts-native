@@ -934,6 +934,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             skipStart();
             // DM_TEST_CRASH (a test crash, ExitWatch): the test app only
             if (!testApp() && user.removeIf(kv -> kv.startsWith("DM_TEST_CRASH="))) unknownNotes.add("[nxlaunch] DM_TEST_CRASH not taken: the test app only");
+            dev.peanuts.FoldBuild.defaults(env, user, id);   // PEANUTS(personal build): FoldBuild
             env.addAll(user);
             dev.peanuts.build.ShaderCapture.environment(this, env);   // PEANUTS: isolated silent capture, after user overrides
             for (String k : Readiness.unknownSwitches(user, KNOWN_SWITCHES)) unknownNotes.add(Readiness.unknownLine(k, switchFrom(k, files, id), KNOWN_SWITCHES));

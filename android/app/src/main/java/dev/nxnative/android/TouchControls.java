@@ -185,7 +185,7 @@ final class TouchControls extends View {
     }
 
     /** Where the picture sits in the free space by default: the middle; in a portrait window (Settings › Screen rotation: Automatic) the top, so the controls have the free area below it */
-    private float defY() { return getHeight() > getWidth() ? 0f : 0.5f; }
+    private float defY() { return getHeight() > getWidth() || dev.peanuts.PeanutsPrefs.freeSpace(getContext()) ? 0f : 0.5f; }   // PEANUTS(personal build): FoldBuild, the picture at the top so the free space is one band
 
     private void layout(int w, int h) {
         if (w <= 0 || h <= 0) return;
