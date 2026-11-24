@@ -1606,7 +1606,8 @@ public final class Library {
 
     /** As the game's process decides (Companion.firstPage): a package beside the pack names this title, its second screen is not Off */
     private boolean startsCompanion(Row r) {
-        if (dev.peanuts.settings.CompanionSection.secondScreen(a, r.id()).equals(dev.peanuts.settings.CompanionSection.OFF)) return false;
+        String ss = dev.peanuts.settings.CompanionSection.secondScreen(a, r.id());
+        if (ss.equals(dev.peanuts.settings.CompanionSection.OFF) || ss.equals(dev.peanuts.settings.CompanionSection.FREE)) return false;   // Free space: nothing on the other screen
         File pack = r.title == null && !r.entry.packDir.isEmpty() ? new File(r.entry.packDir) : null;
         File root = r.title != null ? r.title.companionRoot() : pack == null || pack.getParentFile() == null ? null : new File(pack.getParentFile(), "peanuts");
         return root != null && dev.peanuts.settings.CompanionSection.packageFor(root, r.id()) != null;

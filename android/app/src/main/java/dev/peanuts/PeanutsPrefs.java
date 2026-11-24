@@ -166,6 +166,26 @@ public final class PeanutsPrefs {
     public static boolean tvPlay(Context c) { return of(c).getBoolean("tv_play", false); }
     public static void tvPlay(Context c, boolean on) { of(c).edit().putBoolean("tv_play", on).apply(); }
 
+    /**
+     * Settings › Screens › Companion screen: where every game's companion shows when the game's own Companion screen is not set (CompanionSection.secondScreen):
+     * CompanionSection.PHYSICAL (the default: the second display, when there is one at the game's start, else nowhere), FREE (this screen, in the room around the
+     * game's picture, on a large screen: dev.peanuts.FreeSpace) or OFF (the companion does not load). Read by the game's process at its start, so through
+     * MODE_MULTI_PROCESS as CompanionSection's choice
+     */
+    @SuppressWarnings("deprecation")
+    public static String companionScreen(Context c) {
+        String v = c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getString("companion_screen", null);
+        return "free".equals(v) || "off".equals(v) ? v : "physical";
+    }
+    public static void companionScreen(Context c, String v) { of(c).edit().putString("companion_screen", v).apply(); }
+    /** Companion screen is This screen (FREE) */
+    public static boolean freeSpace(Context c) { return companionScreen(c).equals("free"); }
+    /** Settings › Screens › Companion's place (with Companion screen on This screen): where the companion goes in that room for a game that has no place of its own (the in-game panel's
+     *  Free space rows set one): auto (the default), centre, left, right or hidden (dev.peanuts.FreeSpace.PLACES) */
+    @SuppressWarnings("deprecation")
+    public static String freeSpacePlace(Context c) { return c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getString("free_space_place", "auto"); }
+    public static void freeSpacePlace(Context c, String place) { of(c).edit().putString("free_space_place", place).apply(); }
+
     /** The roots the library scans: the game folder first, then the update and DLC folders when set and different, then the build folder (walked the same
      *  two levels deep, so its {@code <title ID>/<name>.nup} entries are found) */
     public static List<File> roots(Context c) {
@@ -212,7 +232,8 @@ public final class PeanutsPrefs {
     /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one and the device has a second display to show it on) */
     public static boolean installCompanion(Context c, String titleId) {
         String k = key(titleId, "install_companion");
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : Companion.hasSecondDisplay(c);
+        String screen = companionScreen(c);
+        return of(c).contains(k) ? of(c).getBoolean(k, true) : screen.equals("free") || screen.equals("physical") && Companion.hasSecondDisplay(c);   // This screen: the companion has the game's screen to show on
     }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 

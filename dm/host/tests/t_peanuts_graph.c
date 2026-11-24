@@ -1,7 +1,11 @@
 // PEANUTS: the host's drawing of the overlay's frame-time bars (dm/peanuts/peanuts_graph.c), run on a PC: the background sampled left of the box, the 48 columns and
 // their places, the colours, premultiplied bytes, a short window, a box that does not fit, and the block / frame path with a stand-in for the host's overlay.
+// The free space of a foldable: the bands (pn_graph_bands, peanuts_ovl_bands, not drawn during a turn), only the bars sent at each frame while there are bands (nxhost_overlay_patch), the
+// companion's page rectangle (pn_graph_page, peanuts_page_rect) and their placement in a turned swapchain image (vka_freespace.h vko_place_rect).
 #include "../../peanuts/peanuts_frametime.c"
 #include "../../peanuts/peanuts_graph.c"
+#include "../../gfx/vk_android/vka_freespace.h"
+#include <math.h>
 #include <stdio.h>
 
 static int g_fail;
@@ -12,6 +16,16 @@ int nxhost_overlay_set(int slot, const void *px, int w, int h, int stride) {
     (void)stride;
     if (slot == 1 && px && w * h * 4 <= (int)sizeof g_set_px) { memcpy(g_set_px, px, (size_t)w * h * 4); g_set_w = w; g_set_h = h; }
     g_sets++;
+    return 1;
+}
+// The host's patch: the part given again, as vka_present.c takes it (0 when the block it holds is not that size)
+static int g_patches, g_patch_ok = 1, g_patch[4]; static uint8_t g_patch_px[64 * 24 * 4];
+int nxhost_overlay_patch(int slot, int bw, int bh, int x, int y, int w, int h, const void *px, int stride) {
+    (void)bw; (void)bh;
+    g_patches++;
+    if (!g_patch_ok || slot != 1) return 0;
+    g_patch[0] = x; g_patch[1] = y; g_patch[2] = w; g_patch[3] = h;
+    for (int r = 0; r < h && (r + 1) * w * 4 <= (int)sizeof g_patch_px; r++) memcpy(g_patch_px + (size_t)r * w * 4, (const uint8_t *)px + (size_t)r * stride, (size_t)w * 4);
     return 1;
 }
 
@@ -109,6 +123,85 @@ int main(void) {
     check(g_sets == 1 && g_set_px[((8 - 3 + 13) * W + 8) * 4 + 3] == 217 && g_set_px[((H - 1) * W) * 4 + 3] == 0, "pn_graph_frame uses the shifted box and the rotated copy");
     pn_graph_corner(1);
     peanuts_ovl_block(1, NULL, 0, 0, 0);
+
+    // the free space of a foldable: bands in the window's pixels, taken to the display's
+    int out[PN_BANDS_MAX * 8];
+    check(peanuts_ovl_bands(1, 2504, 2256, out, PN_BANDS_MAX) == 0, "no bands: the corner");
+    const int two[16] = {0, 0, 2504, 848, 0, H, 8, 8,   100, 40, 300, 30, 2, 5, 300, 30};
+    pn_graph_bands(two, 2, 2504, 2256);
+    check(peanuts_ovl_bands(0, 2504, 2256, out, PN_BANDS_MAX) == 0, "bands are slot 1's only");
+    check(peanuts_ovl_bands(1, 2504, 2256, out, PN_BANDS_MAX) == 2 && out[8] == 100 && out[9] == 40 && out[10] == 300 && out[11] == 30 && out[12] == 2 && out[13] == 5 && out[14] == 300,
+          "the window's size: the rectangles as given");
+    check(peanuts_ovl_bands(1, 1252, 1128, out, PN_BANDS_MAX) == 2 && out[8] == 50 && out[9] == 20 && out[10] == 150 && out[11] == 15 && out[14] == 300 && out[15] == 30,
+          "a half-size swapchain: the rectangles halved, the block's part unchanged");
+    check(peanuts_ovl_bands(1, 2504, 2256, out, 1) == 1, "at most max");
+    check(peanuts_ovl_bands(1, 2256, 2504, out, PN_BANDS_MAX) == -1, "a turn in progress (the display turned, the layout not yet): the block not drawn");
+    // while bands are set, a bottom corner does not move the block's rows
+    pn_graph_corner(3);
+    memset(blk, 0, sizeof blk);
+    for (int r = 3; r < H; r++) for (int c = 0; c < W; c++) memcpy(blk + (r * W + c) * 4, BG, 4);
+    pn_graph_rect(0, 0, 0, 0);
+    peanuts_ovl_block(1, blk, W, H, W * 4);
+    check(blk[3] == 0 && blk[(3 * W) * 4 + 3] != 0, "bands: the margin rows stay on top");
+    // while bands are set, a frame sends the bars' box only; the host refusing it, the whole block
+    pn_graph_rect(8, 6, 48, 10);
+    peanuts_ovl_block(1, blk, W, H, W * 4);
+    for (int i = 0; i < 12; i++) pn_ft_note();   // frames for the bars
+    g_sets = 0; g_patches = 0; pn_graph_frame();
+    check(g_patches == 1 && g_sets == 0 && g_patch[0] == 8 && g_patch[1] == 6 && g_patch[2] == 48 && g_patch[3] == 10, "bands: a frame sends the bars' box, not the block");
+    check(g_patch_px[((10 - 1) * 48 + 47) * 4 + 3] == 217 || g_patch_px[((10 - 1) * 48 + 47) * 4 + 3] == 200, "bands: the box's own pixels");
+    g_patch_ok = 0; g_sets = 0; g_patches = 0; pn_graph_frame();
+    check(g_patches == 1 && g_sets == 1 && g_set_w == W && g_set_h == H, "bands: the host refusing the part, the whole block");
+    g_patch_ok = 1;
+    pn_graph_corner(1);
+    peanuts_ovl_block(1, NULL, 0, 0, 0);
+    pn_graph_bands(NULL, 0, 0, 0);
+    check(peanuts_ovl_bands(1, 2504, 2256, out, PN_BANDS_MAX) == 0, "bands cleared: the corner again");
+    peanuts_ovl_block(1, blk, W, H, W * 4);
+    g_sets = 0; g_patches = 0; pn_graph_frame();
+    check(g_patches == 0 && g_sets == 1, "no bands: the whole block at each frame, as before");
+    pn_graph_rect(0, 0, 0, 0);
+    peanuts_ovl_block(1, NULL, 0, 0, 0);
+
+    // the companion's page in the free space: its rectangle in the window's pixels, taken to the display's
+    int pr[4];
+    check(!peanuts_page_rect(2504, 2256, pr), "no page rectangle: not drawn");
+    pn_graph_page(766, 0, 972, 848, 2504, 2256);
+    check(peanuts_page_rect(2504, 2256, pr) && pr[0] == 766 && pr[1] == 0 && pr[2] == 972 && pr[3] == 848, "the page's rectangle as given");
+    check(peanuts_page_rect(1252, 1128, pr) && pr[0] == 383 && pr[2] == 486 && pr[3] == 424, "a half-size swapchain: halved");
+    check(!peanuts_page_rect(2256, 2504, pr), "a turn in progress: the page not drawn with the old layout");
+    pn_graph_page(0, 0, 0, 0, 0, 0);
+    check(!peanuts_page_rect(2504, 2256, pr), "the page taken away: not drawn");
+
+    // vko_place_rect: every turn, a scaled part of the image into a rectangle of the display; each display pixel's texture coordinate is the part's own pixel
+    {
+        const int pres[4] = {1, VKO_ROT90, VKO_ROT180, VKO_ROT270};
+        const int ew = 2504, eh = 2256, dx = 300, dy = 1500, dw = 600, dh = 90, sx = 4, sy = 70, sw = 200, sh = 30, tw = 256, th = 320;
+        for (int pi = 0; pi < 4; pi++) {
+            int pre = pres[pi], quarter = pre == VKO_ROT90 || pre == VKO_ROT270, IW = quarter ? eh : ew, IH = quarter ? ew : eh;
+            vko_draw o;
+            check(vko_place_rect(pre, IW, IH, ew, eh, dx, dy, dw, dh, sx, sy, sw, sh, tw, th, &o) && o.w * o.h == dw * dh, "vko_place_rect: a rectangle, turned");
+            const int pts[3][2] = {{0, 0}, {dw - 1, dh - 1}, {dw / 3, dh / 2}};
+            for (int k = 0; k < 3; k++) {
+                double X = dx + pts[k][0] + 0.5, Y = dy + pts[k][1] + 0.5, ix, iy;
+                switch (pre) {
+                case VKO_ROT90:  ix = eh - Y; iy = X; break;
+                case VKO_ROT180: ix = ew - X; iy = eh - Y; break;
+                case VKO_ROT270: ix = Y; iy = ew - X; break;
+                default:         ix = X; iy = Y; break;
+                }
+                double qx = (ix - o.x) / o.w, qy = (iy - o.y) / o.h;
+                double u = o.pc[0] * qx + o.pc[1] * qy + o.pc[4], v = o.pc[2] * qx + o.pc[3] * qy + o.pc[5];
+                double eu = (sx + (pts[k][0] + 0.5) * sw / dw) / tw, ev = (sy + (pts[k][1] + 0.5) * sh / dh) / th;
+                check(qx > 0 && qx < 1 && qy > 0 && qy < 1 && fabs(u - eu) < 1e-5 && fabs(v - ev) < 1e-5, "vko_place_rect: the pixel's texture coordinate");
+            }
+        }
+        vko_draw o;
+        check(vko_place_rect(1, 100, 50, 100, 50, 60, 10, 80, 20, 0, 0, 40, 10, 64, 64, &o) && o.x == 60 && o.w == 40 && fabs(o.pc[0] - 20.0 / 64) < 1e-6,
+              "vko_place_rect: cut at the display's edge with its texture's part");
+        check(!vko_place_rect(1, 100, 50, 100, 50, 120, 0, 10, 10, 0, 0, 10, 10, 64, 64, &o), "vko_place_rect: off the display, nothing");
+        check(!vko_place_rect(1, 100, 50, 100, 50, 0, 0, 0, 10, 0, 0, 10, 10, 64, 64, &o), "vko_place_rect: empty, nothing");
+    }
 
     printf(g_fail ? "FAILED\n" : "all ok\n");
     return g_fail ? 1 : 0;

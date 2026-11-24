@@ -152,6 +152,7 @@ final class TouchControls extends View {
 
     private void apply() {
         if (input) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
+        dev.peanuts.FreeSpace.controls(active() || editing, n, kind, cx, cy, r, button && visible() ? new float[] {tx, ty, tr * 2.4f} : null);   // PEANUTS: where the controls are, kept free of the companion and the stats (dev.peanuts.FreeSpace)
         Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
         invalidate();
     }
@@ -194,6 +195,7 @@ final class TouchControls extends View {
         float[] p = PictureFit.rect(w, h, placeX, placeY, stretch, pictureSize, aspect);
         picX = p[0]; picY = p[1]; picW = p[2]; picH = p[3];
         if (input) { Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH); }
+        dev.peanuts.FreeSpace.picture(w, h, picX, picY, picW, picH);   // PEANUTS: the free space around the picture (dev.peanuts.FreeSpace)
         // On a short screen (under 340 units high) everything shrinks with it
         float fit = Math.min(1f, h / u / 340f), d = u * scale * fit, m = 14 * u;
         // The controls take a band along the bottom no taller than a phone held in landscape (380 units, 2.8 inches): on a taller screen (a foldable's inner screen,

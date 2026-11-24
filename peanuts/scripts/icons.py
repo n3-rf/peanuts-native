@@ -114,6 +114,8 @@ ICONS = {
     "swap_off": [("s", TOP_SCREEN), ("s", BOTTOM_SCREEN), ("k", "M10.25 4.9 14.5 7.25 10.25 9.6Z")],
     "swap_on": [("s", TOP_SCREEN), ("s", BOTTOM_SCREEN), ("k", "M10.5 15.1 14.25 17.25 10.5 19.4Z")],
     "screen_landscape": [("s", rrect(2.5, 6.5, 19, 11, 2.5)), ("k", rrect(5.5, 9.25, 11, 5.5, 1.2)), ("s", "M19 10.5v3")],
+    # A screen with the game's picture in its lower part and the companion in the room above it (Settings › Screens › Use the free space; a game's Second screen: Free space)
+    "screen_free": [("s", rrect(3, 3, 18, 18, 2.5)), ("s", "M3 11.5h18"), ("k", rrect(9, 5.25, 6, 4, 1))],
     "screen_rotate": [("s", rrect(8.5, 4, 7, 16, 2)), ("k", rrect(10.5, 7, 3, 7.5, 0.8)), ("s", "M11 17.25h2"),
                       ("s", "M3.77 16.75A9.5 9.5 0 0 1 5.28 5.28M2.68 5.28H5.28V7.88"),
                       ("s", "M20.23 7.25A9.5 9.5 0 0 1 18.72 18.72M21.32 18.72H18.72V16.12")],
