@@ -2,8 +2,9 @@ package dev.peanuts;
 
 import java.util.List;
 
-/** PERSONAL BUILD ONLY (PeanutsDev-fold2, not for upstream): the PRs keep their own defaults (bug fixes on, the rest off, no probes);
- *  this only adds BOTW's graphics fix and starts the companion on this screen. Drop this file and its call sites to get the PRs alone. */
+/** PERSONAL BUILD ONLY (PeanutsDev-fold3, not for upstream): every improvement of the 0.1.8 series on by default (diagnostic probes stay off),
+ *  BOTW's graphics fix, the companion on this screen. A default only: a line the launcher, Advanced, the game's env file or env.txt sets wins.
+ *  Drop this file and its call sites to get the PRs' own defaults back. */
 public final class FoldBuild {
     private FoldBuild() {}
 
@@ -13,8 +14,19 @@ public final class FoldBuild {
     /** BOTW's graphics fix on Adreno with Turnip (red/blue shadows, white water); the system driver ignores it */
     private static final String BOTW = "01007EF00011E000";
 
+    /** On every game. DM_VK_FG_LEAD_US unset: the grid's margin is the measured GPU time, the floor DM_VK_FG_LEAD_AUTO learns above.
+     *  None exclude another (FG_PHASE stays off on FG_GRID_FRAC's unrounded chain by itself; with FG_LEAD_AUTO a drop is not counted twice). */
+    private static final String[] ENV = {
+            "DM_VK_FG_GRID=1", "DM_VK_FG_LEAD_AUTO=1", "DM_VK_FG_GRID_FRAC=1", "DM_VK_FG_PHASE=1", "DM_VK_FG_REPHASE=1",
+            "DM_TOUCH_UNBUFFERED=1",
+            // already the defaults, listed so the build says what it runs with
+            "DM_VK_FG_HOLD_PROBE=1", "DM_VK_PRESENT_GRID=1", "DM_VK_REFRESH_FOLD=1", "DM_VK_FRAME_RATE=1", "DM_VK_ADPF=1", "DM_VK_ADPF_PIPELINE=1",
+            "DM_VK_ADPF_BUSY=1", "DM_PAD_UNBUFFERED_KEEP=1",
+    };
+
     /** Before the user's lines (GameActivity: the last line wins), only when no line sets the key */
     public static void defaults(List<String> env, List<String> user, String titleId) {
+        for (String kv : ENV) add(env, user, kv);
         if (BOTW.equalsIgnoreCase(titleId)) add(env, user, "IR3_SHADER_DEBUG=nouboopt");
     }
 
