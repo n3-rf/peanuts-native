@@ -586,6 +586,14 @@ $(B)/t_android_fgphase_auto: t_android_fgphase_auto.c $(VKA)/vka_fgphase_auto.h 
 android-fgphase: $(B)/t_android_fgphase $(B)/t_android_fgphase_auto
 	$(B)/t_android_fgphase
 	$(B)/t_android_fgphase_auto
+# PEANUTS begin: frame generation's hold kept from trapping the game at a fraction of its limit (vka_fghold.h, DM_VK_FG_HOLD_PROBE): the probe's parts and a model of
+# the present thread held by a full swapchain. Built with run; android-fghold builds and runs it
+run: $(B)/t_android_fghold
+$(B)/t_android_fghold: t_android_fghold.c $(VKA)/vka_fghold.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fghold.c -lm
+.PHONY: android-fghold
+android-fghold: $(B)/t_android_fghold
+	$(B)/t_android_fghold
 # PEANUTS end
 # PEANUTS begin: how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it

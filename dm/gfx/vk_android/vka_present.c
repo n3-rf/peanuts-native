@@ -1288,11 +1288,14 @@ static int present_one(const pq_item *it) {
 }
 
 void vka_perf_thread(int nice); void vka_perf_frame(double period_s);   // vka_perf.c
+static uint64_t g_present_idle_ns;   // PEANUTS: DM_VK_FG_HOLD_PROBE (vka_present_idle_ns)
 static void *present_main(void *arg) {
     (void)arg; pthread_setname_np(pthread_self(), "vk-present"); vka_fp_host("vk-present"); vka_perf_thread(-8);
     pthread_mutex_lock(&g_pmu);
     for (;;) {
+        uint64_t idle_t0 = now_ns();   // PEANUTS: DM_VK_FG_HOLD_PROBE (vka_present_idle_ns)
         while (g_pq_read == g_pq_fill && g_win_ack == g_win_gen) pthread_cond_wait(&g_pcv, &g_pmu);
+        g_present_idle_ns += now_ns() - idle_t0;   // PEANUTS
         if (g_win_ack != g_win_gen) { window_take(); continue; }
         pq_item it = g_pq[g_pq_read % PQ]; g_pq_read++;
         pthread_mutex_unlock(&g_pmu);
@@ -1368,6 +1371,9 @@ int mtl_display_hz(void) { return !g_surf ? 0 : g_refresh_ns ? (int)(1e9 / g_ref
 uint64_t vka_refresh_ns(void) { return g_refresh_ns; }   // the panel's refresh period (display timing; 0 = not known). Present thread
 int mtl_fps_target(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_FPS"); v = e && (atoi(e) == 30 || atoi(e) == 60) ? atoi(e) : 60; } return v; }
 uint64_t mtl_drawable_ns_take(void) { uint64_t v = g_drawable_ns; g_drawable_ns = 0; return v; }
+// PEANUTS: DM_VK_FG_HOLD_PROBE (vka_fghold.h): what the present thread has waited for the game's frames, in all (ns). Read and written on the present thread only
+// (vka_fg_frame runs on it)
+uint64_t vka_present_idle_ns(void) { return g_present_idle_ns; }
 void mtl_xv_window_tex(uint64_t serial) { (void)serial; }
 // No display link on Android: hle_nvn.c paces acquires by its own clock, and FIFO plus display timing hold each image on screen
 int mtl_link_active(void) { return 0; }
