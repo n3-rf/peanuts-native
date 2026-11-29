@@ -283,7 +283,7 @@ size_t vka_shader_drop_modules(void) {
     pthread_mutex_lock(&g_mu);
     for (size_t i = 0; i < g_shcap; i++) {
         vka_shader *s = g_sh[i].sh;
-        if (!s || s->vin || s->fout || s->lim || s->img || s->tex || s->gslink || s->gs_claim || s->frz[0] || s->frz[1]) continue;
+        if (!s || s->vin || s->fout || s->img || s->tex || s->gslink || s->gs_claim || s->frz[0] || s->frz[1]) continue;
         for (size_t v = 0; v < sizeof s->mods / sizeof *s->mods; v++) if (s->mods[v]) { vk.vkDestroyShaderModule(V.dev, s->mods[v], NULL); s->mods[v] = VK_NULL_HANDLE; n++; }
     }
     pthread_mutex_unlock(&g_mu);
@@ -564,7 +564,7 @@ vka_shader *vka_shader_remap(vka_shader *s, uint64_t map) {
     free(o);
     if (mod && (v = calloc(1, sizeof *v))) {
         *v = *s; memset(v->mods, 0, sizeof v->mods); v->mods[DMSH_VK_MOD_BASE] = mod;
-        v->vin = v->fout = v->lim = NULL; v->img = NULL; v->tex = NULL; v->gslink = NULL; v->gs_claim = VK_NULL_HANDLE; v->inst_bind = 0;
+        v->vin = v->fout = NULL; v->img = NULL; v->tex = NULL; v->gslink = NULL; v->gs_claim = VK_NULL_HANDLE; v->inst_bind = 0;
         v->key = s->key ^ 0x52454d41505f5053ull ^ map * 0x9E3779B97F4A7C15ull;   // ("REMAP_PS"): no library key
         VLOG("pixel shader %016llx for another mesh module: inputs at locations %#x moved, at %#x made (0, 0, 0, 1) (map %016llx)", (unsigned long long)s->key, mv, cs, (unsigned long long)map);
     } else {
@@ -812,41 +812,6 @@ VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *key) {
     pthread_mutex_unlock(&g_mu);
     return mod;
 }
-// PEANUTS begin: DM_VK_F16_LIMIT (vka_pso.c lim16_mask): the base pixel module with its float outputs at the locations of mask held to the float16 range
-// (vka_spv_fout_limit16), made once per mask and mode from the library's words. VK_NULL_HANDLE (kept as the answer) when no store qualifies or it cannot be made
-VkShaderModule vka_shader_lim_module(vka_shader *s, uint32_t mask, int cb_only) {
-    pthread_mutex_lock(&g_mu);
-    for (struct vka_vinmod *v = s->lim; v; v = v->next) if (v->u == mask && v->s == (uint32_t)cb_only) { VkShaderModule m = v->mod; pthread_mutex_unlock(&g_mu); return m; }
-    pthread_mutex_unlock(&g_mu);
-    VkShaderModule mod = VK_NULL_HANDLE; char err[256] = ""; int sites = 0;
-    const dmsh_vk_module *m = vka_shlib_module(s->lib, s->e, DMSH_VK_MOD_BASE);
-    size_t nb = 0; uint32_t *w = m ? lib_words(s->lib, s->e, m, &nb, err, sizeof err) : NULL;
-    if (w) prep_words(s->e, s->key, &w, &nb);
-    size_t on = 0; uint32_t *o = w ? vka_spv_fout_limit16(w, nb / 4, mask, cb_only, &on, &sites, err, sizeof err) : NULL;
-    if (o) { VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = on * 4, .pCode = o};
-             VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod); if (r) { snprintf(err, sizeof err, "vkCreateShaderModule %d", r); mod = VK_NULL_HANDLE; } }
-    free(w); free(o);
-    static _Atomic uint64_t n_held, n_stores, n_refused;
-    if (mod) {
-        uint64_t n = atomic_fetch_add(&n_held, 1) + 1, st = atomic_fetch_add(&n_stores, (uint64_t)sites) + (uint64_t)sites;
-        if (n <= 32 || n % 100 == 0)
-            VLOG("float16 targets: pixel shader %016llx: %d stores into outputs %#x held to +-65504 (DM_VK_F16_LIMIT=%d; %llu shaders, %llu stores so far)",
-                 (unsigned long long)s->key, sites, mask, cb_only ? 1 : 2, (unsigned long long)n, (unsigned long long)st);
-    } else if (err[0]) {
-        uint64_t n = atomic_fetch_add(&n_refused, 1);
-        if (n < 8) VRED("float16 targets: pixel shader %016llx: outputs %#x not held to the float16 range: %s; its module as it was", (unsigned long long)s->key, mask, err);
-    }
-    pthread_mutex_lock(&g_mu);
-    for (struct vka_vinmod *x = s->lim; x; x = x->next) if (x->u == mask && x->s == (uint32_t)cb_only) {
-        VkShaderModule had = x->mod; pthread_mutex_unlock(&g_mu);
-        if (mod && mod != had) vk.vkDestroyShaderModule(V.dev, mod, NULL);
-        return had; }
-    struct vka_vinmod *v = malloc(sizeof *v);
-    if (v) { *v = (struct vka_vinmod){s->lim, mask, (uint32_t)cb_only, mod}; s->lim = v; }
-    pthread_mutex_unlock(&g_mu);
-    return mod;
-}
-// PEANUTS end
 int vka_shader_fout_retyped(vka_shader *s, uint32_t umask, uint32_t smask) {
     VkShaderModule m = vka_shader_fout_module(s, umask, smask);
     return m && m != vka_shader_module(s, DMSH_VK_MOD_BASE);

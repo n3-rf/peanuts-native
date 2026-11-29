@@ -67,9 +67,3 @@ uint32_t *vka_spv_precise_depth(const uint32_t *words, size_t count, size_t *out
 // the calls replaced); NULL with err empty when there is none, NULL with the reason in err when it cannot be rewritten
 uint32_t *vka_spv_quad_shfl(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
 // PEANUTS end
-
-// PEANUTS begin: a pixel shader's float colour outputs at the locations of mask held to the float16 range [-65504, 65504] before each store, for float16 attachments a value
-// out of range would otherwise reach as infinity on some devices (vka_spvpatch.c vka_spv_fout_limit16; DM_VK_F16_LIMIT). cb_only: only the values straight from a constant
-// buffer. A malloc'd copy (*out_nw words; *sites the stores held); NULL with err empty when no store qualifies, NULL with the reason in err when it cannot be rewritten
-uint32_t *vka_spv_fout_limit16(const uint32_t *w, size_t nw, uint32_t mask, int cb_only, size_t *out_nw, int *sites, char *err, size_t errn);
-// PEANUTS end
