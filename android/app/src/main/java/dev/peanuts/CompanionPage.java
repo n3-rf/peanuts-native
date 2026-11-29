@@ -31,6 +31,10 @@ import java.util.Map;
  * The companion page: CompanionPresentation shows it on the second display, CompanionScreen on the built-in one when Swap screens moved the game to the other
  * (dev.peanuts.Screens), CompanionDialog over the game, and CompanionBeside beside it on one screen (there in a SurfaceView of its own: see PageSurface). With a companion package loaded, the host's DSMod runtime rasterises the page and this shows it as a bitmap, scaled to
  * fit the display, and sends touches back in page pixels. Without one, the host's snapshot (frames, build, chains, scan) is shown as text: the development view.
+ *
+ * <p>In the game's own window (window null and not beside: FreeSpace, the room around the picture) the host's present draws the page into the game's picture itself
+ * (Bridge.pageRect): a view over the game's SurfaceView that changes 30 times a second is what issue #34 took away. This view then shows nothing: it is clear, never
+ * drawn again, and only takes the touches, the haptics and the battery; no frame is copied and the game's window keeps its own flags and brightness.
  */
 final class CompanionPage {
     private static final int POLL_MS = 33;        // frames: the page follows the game's rate
@@ -50,6 +54,10 @@ final class CompanionPage {
     private final Context context;
     private final Window window;
     private final boolean beside;
+    /** Called when the page gets a new size (FreeSpace: the companion keeps the page's shape) */
+    Runnable onPageSize;
+    /** PEANUTS(pliable): in the game's own window for FreeSpace (no window, not beside): the host's present draws the page */
+    private boolean free() { return window == null && !beside; }
 
     CompanionPage(Context context, Window window, String gameName) { this(context, window, gameName, false); }
 
@@ -82,7 +90,7 @@ final class CompanionPage {
             } catch (RuntimeException e) { android.util.Log.w("peanuts", "companion: cannot watch brightness: " + e); }
         }
         FrameLayout root = new FrameLayout(getContext());
-        root.setBackgroundColor(Color.BLACK);
+        if (!free()) root.setBackgroundColor(Color.BLACK);   // FreeSpace: clear over the page the present draws
         if (beside) { surface = new PageSurface(getContext()); page = surface; }
         else { image = new ImageView(getContext()); image.setScaleType(ImageView.ScaleType.FIT_CENTER); page = image; }
         page.setVisibility(View.GONE);
@@ -91,6 +99,7 @@ final class CompanionPage {
         page.setHapticFeedbackEnabled(true);
         root.addView(page, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         textRoot = new LinearLayout(getContext());
+        if (free()) return root;   // the game's window: the page only (FreeSpace shows it only with a companion loaded)
         textRoot.setOrientation(LinearLayout.VERTICAL);
         textRoot.setGravity(Gravity.CENTER_HORIZONTAL);
         textRoot.setPadding(32, 48, 32, 32);
@@ -142,6 +151,7 @@ final class CompanionPage {
     }
 
     private void applyBrightness(float value) {
+        if (getWindow() == null) return;   // the game's window: its own brightness
         WindowManager.LayoutParams p = getWindow().getAttributes();
         if (p.screenBrightness != value) { p.screenBrightness = value; getWindow().setAttributes(p); }
     }
@@ -149,6 +159,7 @@ final class CompanionPage {
     private void poll() {
         tellPanel(); tellBattery();
         int w = Bridge.pageWidth(), h = Bridge.pageHeight();
+        if (free()) { pollInGame(w, h); return; }   // FreeSpace
         if (w > 0 && h > 0) {
             if (w != pw || h != ph) {
                 pw = w; ph = h;
@@ -158,6 +169,7 @@ final class CompanionPage {
                 // This window's bitmap is empty: ask for the frame there is. Without it a window made again (the game back from the background, the display
                 // attached again) stayed black until the companion drew something new, since a frame is handed out once (seen on the AYN Thor, 2026-11-15)
                 try { Bridge.frameAgain(); } catch (UnsatisfiedLinkError ignored) { }
+                if (onPageSize != null) onPageSize.run();
             }
             boolean fresh;
             try { fresh = Bridge.frame(pixels, w, h); } catch (UnsatisfiedLinkError e) { fresh = false; }
@@ -173,6 +185,16 @@ final class CompanionPage {
             if (v.isEmpty()) sb.append("waiting for the host…");
             for (Map.Entry<String, String> e : v.entrySet()) sb.append(String.format("%-12s %s\n", e.getKey(), e.getValue()));
             values.setText(sb.toString());
+        }
+        ui.postDelayed(this::poll, POLL_MS);
+    }
+
+    /** In the game's window (FreeSpace): the present draws the page, so no frame is copied and the view is never drawn again; its size, the haptics and the next poll */
+    private void pollInGame(int w, int h) {
+        if (w > 0 && h > 0) {
+            if (w != pw || h != ph) { pw = w; ph = h; if (onPageSize != null) onPageSize.run(); }
+            if (page.getVisibility() != View.VISIBLE) page.setVisibility(View.VISIBLE);
+            pollHaptic();
         }
         ui.postDelayed(this::poll, POLL_MS);
     }

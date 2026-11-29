@@ -51,7 +51,7 @@ public final class GameHelp {
         // Companion
         m.put("Dual-screen companion", "The second screen's page made for this game: install it, update it or remove it.");
         m.put("Install from file", "Installs a companion for this game from a .dsmod.zip on this device.");
-        m.put("Second screen", "Whether the companion shows on the second screen while the game runs.");
+        m.put("Companion screen", "Where this game's companion shows: On (a second screen, a TV or the in-game menu), on this screen around the game's picture, or nowhere. Not set, Settings decides.");
         // Saves
         m.put("Back up saves", "Copies the save into a backup you can bring back. The game and its save stay as they are.");
         m.put("Restore saves", "Brings back a backup. The save you have now is backed up first.");
