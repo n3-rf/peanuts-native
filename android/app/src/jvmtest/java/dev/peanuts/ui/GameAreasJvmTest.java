@@ -61,7 +61,7 @@ public final class GameAreasJvmTest {
         eq("help/Help/share", GameAreas.place("Share log…", "More", "📨"));
         eq("advanced/Advanced/search", GameAreas.place("Advanced switches", "Advanced", "🛠️"));
         eq("advanced/Advanced/memory", GameAreas.place("RAM saver", "Advanced", "💾"));
-        eq("companion/Companion/screens-cover", GameAreas.place("Second screen", null, "📱"));
+        eq("companion/Companion/screens-cover", GameAreas.place("Companion screen", null, "📱"));
 
         // a profile's own switch: Game options, its icon by its emoji (GameSettings.optionIcon)
         eq("options/Game options/resolution", GameAreas.place("A game's own switch", "Game options", "🔭"));
@@ -86,9 +86,10 @@ public final class GameAreasJvmTest {
         eq("docked", GameAreas.icon(cm, "Console mode", "Docked (default)", null));
         eq("console", GameAreas.icon(cm, "Console mode", "Handheld", null));
         eq("docked", GameAreas.icon(cm, "Console mode", "Something new", null));   // other words: the table's
-        GameAreas.Place ss = GameAreas.place("Second screen", null, null);
-        eq("screens-android", GameAreas.icon(ss, "Second screen", "Off: no second display found, the companion does not load", null));
-        eq("screens-cover", GameAreas.icon(ss, "Second screen", "On: the companion shows on the second screen", null));
+        GameAreas.Place ss = GameAreas.place("Companion screen", null, null);
+        eq("screens-android", GameAreas.icon(ss, "Companion screen", "Off: no second display found, the companion does not load", null));
+        eq("screens-cover", GameAreas.icon(ss, "Companion screen", "Second screen: the companion shows on the second display", null));
+        eq("screen-free", GameAreas.icon(ss, "Companion screen", "This screen: the companion and the overlay in the room around the game's picture", null));
         eq(null, GameAreas.icon(null, "x", null, null));
 
         // the tiles' lines

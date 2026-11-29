@@ -4335,3 +4335,40 @@ the twins, the uncompressed images and the device extension, is behind `DM_VK_UB
 | `docs/env_switches.tsv`, `docs/advanced_settings.tsv` | 1, 1 | the `DM_VK_UBWC_RAWVIEW` row | `[PEANUTS]` / Peanuts' row |
 
 Upstream candidate: no (Peanuts' Vulkan replay).
+
+## The companion and the stats in the free space
+
+Where the companion shows is one question, asked in one place: the game page's Companion area row, renamed Companion screen (Second screen / This screen, around
+the game / Off), and Settings › Screens › Companion, whose Companion screen row (same list; Second screen by default, which is the behaviour before) decides for
+every game without its own; This screen applies to a game started on a large screen (smallest width 600 dp, `CompanionSection.largeScreen`). Companion's place (a list)
+is the companion's place there for a game without its own. Settings' Second screen group (Bottom screen, Games without a companion, Swap screens) shows only where
+there is a second display, as Swap screens did (`LibrarySettings`, `SettingsSections`, `SettingsHelp`, `GameAreas`, `GameHelp`, `PeanutsPrefs.companionScreen` /
+`freeSpacePlace`, the icon `screen-free` in `peanuts/scripts/icons.py`); with This screen, a new build installs the game's companion as with a second display
+(`PeanutsPrefs.installCompanion`). With it, the window outside the game's picture (as Display › Picture places
+and sizes it), less the cutout and the on-screen controls while they show, takes the companion and the overlay's stats: the companion in a band of at least 250 dp
+at its page's shape, at Auto / Centre / Left / Right / Hidden (the in-game panel, Display › Companion, live, kept per game as `free_space_place@<title ID>` in the
+launcher's file), the stats in the rest, larger, in 1 to 3 columns (up to 6 alone), without knowing their fields (the line bounds of the block's TextView only).
+Under 250 dp the stats alone take the band when the picture sits at the top or the bottom. Nothing depends on a device. The choice is taken once, at the game's
+start (`FreeSpace.on`). Both are drawn into the game's own images by the present: the stats in bands of the overlay image, with only the frame-time bars sent up at
+each game frame (`nxhost_overlay_patch`); the companion's page in an image of its own, only the rows the runtime changed sent up, drawn with the linear sampler
+(`pg_draw`); the page's Android view is clear and only takes the touches. `dev.peanuts.FreeSpace` (new), `CompanionPage` (in the game's window: no window flags,
+brightness, frame copy or drawing), `Companion` (`show`, `away`, `stop`, `firstPage`), `CompanionSection` (`FREE`, `largeScreen`), `Library.startsCompanion` (no
+starting card on the other screen), `Bridge.overlayBands` / `pageRect`, `dm/peanuts/peanuts_graph.c` (`pn_graph_bands`, `peanuts_ovl_bands`, `pn_graph_page`,
+`peanuts_page_rect`, the patch in `pn_graph_frame`, the JNI entries), `dm/peanuts/peanuts.c` (`peanuts_page_take`, the changed part of the page, never waited for
+by the present). The host's side is in two Peanuts-owned files: `dm/gfx/vk_android/vka_freespace.h` (`vko_place_rect`, pure) and `vka_freespace.inc` (the bands,
+`nxhost_overlay_patch`, the page's layer), included once by `vka_present.c`. The free band leaves out each on-screen control's touch room (a stick's 1.4 times its
+radius, the cross's 1.3, as `input_map.c` takes touches) plus 4 dp. Tests: `dm/host/tests/t_peanuts_graph.c` (bands, the bars-only patch, the page's rectangle, and
+`vko_place_rect` for every turn), `t_peanuts_host.c` (the page's take).
+
+| File | Hunk | Marker |
+|---|---|---|
+| `android/app/src/main/java/dev/nxnative/android/GameActivity.java` | `onCreate`: `FreeSpace.attach` after the controls are added; the window insets listener: `FreeSpace.insets` | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/TouchControls.java` | `layout`: `FreeSpace.picture` with the picture's rectangle; `apply`: `FreeSpace.controls`, where the controls are and their kinds while they show | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/SidePanel.java` | `display`: the Companion heading and rows after `picture()`, only when this run's Companion screen is This screen | `// PEANUTS:` |
+| `android/app/src/main/java/dev/nxnative/android/Overlay.java` | `Block.host`: `FreeSpace.perfs` (a new layout draws the block again; after a turn or a fold it calls `host` again at once, not at the next tick); `Block.draw`: `FreeSpace.text`, `fillRows` (the bitmap's height), `drawn` | `// PEANUTS:` |
+| `dm/gfx/vk_android/vka_freespace.h`, `vka_freespace.inc` (new) | whole files | `// PEANUTS:` at the top of each |
+| `dm/gfx/vk_android/vka_present.c` | 8 lines: the declaration of `fs_whole`; `nxhost_overlay_set` calls it (a block set whole); the include of `vka_freespace.inc` after `ovl_image`; `ovl_draw`: the patched parts only (`ovl_patch_up`), `FS_BANDS` more draws, `fs_bands`, slot 1 not in its corner while it has bands; `present_one`: `pg_draw` before `ovl_draw` | `// PEANUTS` |
+| `dm/host/tests/Makefile` | `t_peanuts_graph` also depends on `vka_freespace.h` and `vka_ovl.h` | comment |
+
+Upstream candidate: `vko_place_rect`, a list of rectangles for a block in `ovl_draw` and `nxhost_overlay_patch` are general (a block anywhere, at any size, a part of
+it sent again); the rest is Peanuts'.
