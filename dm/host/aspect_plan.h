@@ -6,7 +6,9 @@
 // width_u32 (the same for a 32-bit width in data), area_width_u32 and area_height_u32 (a 16:9 width and height that change together,
 // the pixel count about kept), nop (a BL the shape makes needless), ratio_fmov (an FDIV or LDR that leaves the ratio in a float
 // register becomes FMOV #imm8: the nearest value that instruction holds, within 3.2 % of the shape), ratio_movz and ratio_movk (the two
-// halves of the float 16/9 built in a register become the shape's). All rows are checked before any is written.
+// halves of the float 16/9 built in a register become the shape's), layout_height_bl (PEANUTS personal build: a BL that returns the 2D
+// layer's 720 height becomes MOVZ W0,#h, h the height that keeps a 1280 wide layer at a shape taller than 16:9; a wider shape keeps the
+// call). All rows are checked before any is written.
 #ifndef DM_ASPECT_PLAN_H
 #define DM_ASPECT_PLAN_H
 #include "fpslocker_plan.h"
@@ -16,7 +18,7 @@
 #define ASP_TEXT 8192
 #define ASP_K169 (16.0 / 9.0)
 struct asp_row {
-  char kind;   // 'r' ratio_f32, 'w' width_movz, 'u' width_u32, 'a' area_width_u32, 'h' area_height_u32, 'n' nop, 'f' ratio_fmov, 'l' ratio_movz, 'k' ratio_movk
+  char kind;   // 'r' ratio_f32, 'w' width_movz, 'u' width_u32, 'a' area_width_u32, 'h' area_height_u32, 'n' nop, 'f' ratio_fmov, 'l' ratio_movz, 'k' ratio_movk, 'H' layout_height_bl
   uint64_t off;
   uint32_t expected;
 };
@@ -36,6 +38,10 @@ static inline double asp_shape(const char *e) {
 // A 16:9 width for the shape: even, as render sizes are
 static inline uint32_t asp_width(uint32_t w169, double shape) {
   return (uint32_t)(lround(w169 * shape / ASP_K169 / 2.0) * 2);
+}
+// The 2D layer's height for a 1280x720 layer at a shape taller than 16:9 (the width kept), even; 720 for 16:9 or wider (PEANUTS: layout_height_bl)
+static inline uint32_t asp_layout_height(double shape) {
+  return shape < ASP_K169 - 0.02 ? (uint32_t)(lround(720.0 * ASP_K169 / shape / 2.0) * 2) : 720;
 }
 // FMOV's 8-bit immediate nearest a shape, and its value: (16 + m) / 16 * 2^e, m 0..15, e -3..4. Between 0.4 and 4 a shape is within 3.2 % of one.
 static inline double asp_fmov_value(unsigned imm8) {
@@ -102,6 +108,13 @@ static inline int asp_word(const struct asp_row *r, double shape, uint32_t *out)
     *out = (r->expected & ~(0xffffu << 5)) | ((r->kind == 'l' ? bits & 0xffff : bits >> 16) << 5);
     return 1;
   }
+  if (r->kind == 'H') {   // PEANUTS: a BL returning the layer's height: MOVZ W0,#h for a taller shape, the call kept for a wider one
+    if ((r->expected >> 26) != 0x25)
+      return 0;
+    uint32_t h = asp_layout_height(shape);
+    *out = h == 720 ? r->expected : 0x52800000u | (h << 5);
+    return 1;
+  }
   if (r->kind == 'n') {   // a call the shape makes needless (a BL), made a NOP
     if ((r->expected >> 26) != 0x25)
       return 0;
@@ -143,10 +156,10 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
     struct asp_row r = {0};
     r.kind = !strcmp(f[1], "ratio_f32") ? 'r' : !strcmp(f[1], "width_movz") ? 'w' : !strcmp(f[1], "width_u32") ? 'u'
              : !strcmp(f[1], "area_width_u32") ? 'a' : !strcmp(f[1], "area_height_u32") ? 'h' : !strcmp(f[1], "nop") ? 'n' : !strcmp(f[1], "ratio_fmov") ? 'f'
-             : !strcmp(f[1], "ratio_movz") ? 'l' : !strcmp(f[1], "ratio_movk") ? 'k' : 0;
+             : !strcmp(f[1], "ratio_movz") ? 'l' : !strcmp(f[1], "ratio_movk") ? 'k' : !strcmp(f[1], "layout_height_bl") ? 'H' : 0;
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || !fpw_plan_word(f[3], &r.expected))
       return -1;
-    if (strchr("wnflk", r.kind) && (r.off & 3))
+    if (strchr("wnflkH", r.kind) && (r.off & 3))
       return -1;
     uint32_t probe;
     if (!asp_word(&r, 21.0 / 9.0, &probe))   // the expected word must be one the kind takes, whatever the build

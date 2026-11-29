@@ -1,0 +1,65 @@
+package dev.nxnative.android;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * PEANUTS(personal build fold11): HudFill on the JVM: the layer height of a shape (aspect_plan.h asp_layout_height), the plan check, the overlay picked within
+ * NEAR and the DM_ROMFS_OVERLAY line with it last. Run by dm/tools/tests/test_android_hud_fill.py with {@code <work folder>}. Prints "ok <n>" and exits 0, or the
+ * first failure and exits 1.
+ */
+public final class HudFillJvmTest {
+    private static int n;
+
+    static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+        n++;
+    }
+
+    public static void main(String[] a) throws Exception {
+        try {
+            run(new File(a[0]));
+        } catch (AssertionError e) {
+            System.out.println("FAIL: " + e.getMessage());
+            System.exit(1);
+        }
+        System.out.println("ok " + n);
+    }
+
+    static void run(File work) throws Exception {
+        check(HudFill.layerHeight("10:9") == 1152, "10:9 is a 1152 layer");
+        check(HudFill.layerHeight("2176:1968") == 1158, "the Fold's inner screen: " + HudFill.layerHeight("2176:1968"));
+        check(HudFill.layerHeight("21:9") == 720 && HudFill.layerHeight("16:9") == 0 && HudFill.layerHeight(null) == 0 && HudFill.layerHeight("x") == 0, "wide, 16:9, none");
+        String smo = "b424be150a8e7d78701cbe7a439d9ebf", other = "cccccccccccccccccccccccccccccccc";
+        String plan = smo + ",ratio_fmov,m0x74d2ec,0018211e;" + smo + ",layout_height_bl,m0x6330e4,33700494";
+        String ratioOnly = smo + ",ratio_fmov,m0x74d2ec,0018211e";
+        check(HudFill.movesLayers(plan, smo) && !HudFill.movesLayers(ratioOnly, smo) && !HudFill.movesLayers(plan, other), "the plan's layer rows");
+        File pack = new File(work, "pack");
+        Files.createDirectories(new File(pack, "hud_fill/1152").toPath());
+        Map<Integer, String> huds = new LinkedHashMap<>();
+        huds.put(1152, "hud_fill/1152");
+        check(new File(pack, "hud_fill/1152").equals(HudFill.overlay(huds, pack, 1158)), "1158 takes the 1152 overlay");
+        check(HudFill.overlay(huds, pack, 1300) == null && HudFill.overlay(huds, pack, 720) == null, "too far, or no taller layer");
+        huds.put(1300, "../x");
+        check(HudFill.overlay(huds, pack, 1300) == null, "a path out of the pack");
+        huds.remove(1300);
+        String ov = new File(pack, "hud_fill/1152").getPath();
+        List<String> env = new ArrayList<>(List.of("DM_ROMFS=x", "DM_ROMFS_OVERLAY=/mods/a"));
+        String[] note = {null};
+        String line = HudFill.envLine(env, huds, pack, "2176:1968", plan, smo, note);
+        check(("DM_ROMFS_OVERLAY=/mods/a:" + ov).equals(line), "the overlay last: " + line);
+        check(note[0] != null && note[0].contains("1152"), "the log note");
+        note[0] = null;
+        check(("DM_ROMFS_OVERLAY=" + ov).equals(HudFill.envLine(new ArrayList<>(), huds, pack, "2176:1968", plan, smo, note)), "alone");
+        note[0] = null;
+        check(HudFill.envLine(env, huds, pack, "2176:1968", ratioOnly, smo, note) == null && note[0] != null, "a plan without layer rows: nothing, and why");
+        note[0] = null;
+        check(HudFill.envLine(env, huds, pack, null, plan, smo, note) == null && note[0] == null, "no Fill: nothing");
+        check(HudFill.envLine(env, huds, pack, "21:9", plan, smo, note) == null && note[0] == null, "a wide screen: nothing");
+        check("3".equals(HudFill.last(List.of("A=1", "B=2", "A=3"), "A")) && HudFill.last(List.of(), "A") == null, "the last line wins");
+    }
+}

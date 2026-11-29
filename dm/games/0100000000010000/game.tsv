@@ -37,5 +37,23 @@ shader_note	Super Mario Odyssey shaders
 # the 3D view may follow the screen, the 2D layer may not, or the game may draw wrongly or not start with Fill. Fit is unchanged. Take out the
 # rows that prove wrong, and aspect_plan_untested once a device has shown the rest right (the note says what was seen).
 aspect_plan_untested	1
-aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	ratio_f32	m0xe9ad94	398ee33f
+# PEANUTS(personal build fold11): the rows Théo's Z Fold showed right on 2026-11-29 in place of the ratio_f32 candidate: the 3D view's ratio (an FDIV made FMOV)
+# and the 2D layers' 720 height (0x6330b0, the layers' default projection: two calls of 0x74f1b0) made the screen's, so the HUD keeps its proportions; hud_fill below
+# moves its edge elements to the taller layer's edges
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	ratio_fmov	m0x74d2ec	0018211e
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	layout_height_bl	m0x6330e4	33700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	layout_height_bl	m0x633108	2a700494
+# PEANUTS end
+
+# PEANUTS(personal build fold11) begin: HUD fill (dm/tools/hud_fill.py): with Fill on a screen taller than 16:9 the layers are 1280 x the screen's height (the
+# layout_height_bl rows above), and these layouts' edge elements (all anchored to the centre) are moved to that height's edges by a RomFS overlay made at Prepare.
+# Seen right on Théo's Z Fold (2026-11-29, as a mod of the same files): coins, moons, life, compass, the hat hint's band down to the bottom
+hud_fill	1152
+hud_fill_layout	LayoutData/CounterCoin.szs LayoutData/CounterCollectCoin.szs LayoutData/CounterLife.szs LayoutData/CounterLifeKids.szs LayoutData/CounterLifeUp.szs
+hud_fill_layout	LayoutData/CounterShine.szs LayoutData/CounterPiece.szs LayoutData/MapMini.szs LayoutData/PlayGuide.szs LayoutData/PlayGuideBgm.szs
+hud_fill_layout	LayoutData/PlayGuideCamera.szs LayoutData/PlayGuideMenu.szs LayoutData/PlayGuideSkip.szs LayoutData/PlayGuideMap.szs LayoutData/TalkMessage.szs
+hud_fill_layout	LayoutData/TalkMessageOver.szs LayoutData/CinemaCaption.szs LayoutData/SaveMessage.szs LayoutData/KidsMode.szs LayoutData/MiniGame.szs
+hud_fill_layout	LayoutData/ImportantMessage.szs LayoutData/FadeBlack.szs LayoutData/FadeWhite.szs LayoutData/MenuGuide.szs LayoutData/MapFooter.szs LayoutData/MenuRight.szs
+# the camera hint sits under the compass (MapMini, moved up): kept with it
+hud_fill_force	LayoutData/PlayGuideCamera.szs	All	up
 # PEANUTS end
