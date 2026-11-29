@@ -7,7 +7,9 @@
 //   4. the page's presence: hidden until its window asks, shown while it asks, hidden when the launcher says so, and a hide that comes while the game is suspended is
 //      the runtime's state after the resume, with the next show taken up again (it stuck at hidden);
 //   5. the runtime reads the pad through the host each time it asks (no sample before the tick);
-//   6. a read of a range the read cache still holds but the game has unmapped fails instead of faulting, and the same address reads again once it is mapped again.
+//   6. a read of a range the read cache still holds but the game has unmapped fails instead of faulting, and the same address reads again once it is mapped again;
+//   7. the page for the free space of a foldable (peanuts_page_take): whole at first, then only the part changed, nothing for another size, and never a wait for the
+//      runtime's writer (skipped, then taken at the next present).
 #define _GNU_SOURCE
 #include <signal.h>
 #include <sys/prctl.h>
@@ -158,6 +160,27 @@ int main(int argc, char **argv) {
         check(rt_mem_read(NULL, (uint64_t)(uintptr_t)g + 0x100, &v, 4) == 0 && atomic_load(&g_rd_faults) == 2, "made inaccessible under the cache: the same");
         v = 1; int after = rt_mem_read(NULL, (uint64_t)(uintptr_t)image + 8, &v, 4);
         check(after == 1 && v == 0, "the tick thread's reads go on afterwards (a second fault would not be blocked)");
+    }
+    {   // 7. the page for the free space (peanuts_page_take)
+        enum { PW = 8, PH = 4 };
+        uint32_t page[PW * PH], out[PW * PH]; int r[4];
+        for (int i = 0; i < PW * PH; i++) page[i] = 0x80000000u | (uint32_t)i;
+        rt_ui_publish(NULL, PW, PH, page);
+        check(peanuts_page_take(out, PW, PH, 1, r) == 1 && r[0] == 0 && r[1] == 0 && r[2] == PW && r[3] == PH && out[5] == swz(page[5]) && out[PW * PH - 1] == swz(page[PW * PH - 1]),
+              "page: the whole page first, its bytes as the page holds them");
+        check(peanuts_page_take(out, PW, PH, 0, r) == 0, "page: nothing changed, nothing taken");
+        int32_t pr[4] = {2, 1, 3, 2};
+        page[1 * PW + 3] = 0xff00ff00u;
+        rt_ui_publish_partial(NULL, PW, PH, page, pr);
+        check(peanuts_page_take(out, PW, PH, 0, r) == 1 && r[0] == 2 && r[1] == 1 && r[2] == 3 && r[3] == 2 && out[1] == swz(0xff00ff00u) && out[3] == swz(page[2 * PW + 2]),
+              "page: only the changed rectangle, its rows packed");
+        check(peanuts_page_take(out, PW + 1, PH, 1, r) == 0, "page: asked for another size, nothing (the present makes its image again)");
+        rt_ui_publish_partial(NULL, PW, PH, page, pr);
+        pthread_mutex_lock(&g_frame_mu);   // the runtime's redraw thread writing the page
+        int busy = peanuts_page_take(out, PW, PH, 0, r);
+        pthread_mutex_unlock(&g_frame_mu);
+        check(busy == -1, "page: being written, the take does not wait");
+        check(peanuts_page_take(out, PW, PH, 0, r) == 1 && r[0] == 2 && r[2] == 3, "page: and the next take has the part");
     }
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", root); if (system(cmd)) {}
     if (g_fail) printf("FAILED: %d\n", g_fail); else printf("all passed\n");

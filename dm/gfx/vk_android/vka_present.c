@@ -497,6 +497,7 @@ enum { OVL_SLOTS = 2 };   // 0 the top-left block (the build tag), 1 the top-rig
 static pthread_mutex_t g_omu = PTHREAD_MUTEX_INITIALIZER;
 static struct { uint8_t *px; int w, h, cap; } g_oin[OVL_SLOTS];   // the blocks as set (under g_omu): tightly packed RGBA8, premultiplied
 static uint64_t g_ogen;                                           // bumped by every set (under g_omu)
+static void fs_whole(int slot);   // PEANUTS: a block set whole: no part of it is sent alone then (vka_freespace.inc, under g_omu)
 static _Atomic int g_ostate;                                      // 1 = drawn into an image, 0 = not yet, -1 = cannot (a resource or the pipeline failed)
 static const int g_ocorner[OVL_SLOTS] = {VKO_TOP_LEFT, VKO_TOP_RIGHT};
 static struct {
@@ -518,6 +519,7 @@ int nxhost_overlay_set(int slot, const void *px, int w, int h, int stride) {
     }
     for (int y = 0; y < h; y++) memcpy(g_oin[slot].px + (size_t)y * w * 4, (const uint8_t *)px + (size_t)y * stride, (size_t)w * 4);
     g_oin[slot].w = w; g_oin[slot].h = h; g_ogen++;
+    fs_whole(slot);   // PEANUTS: the whole block goes up (vka_freespace.inc)
     pthread_mutex_unlock(&g_omu);
     return ok && nxhost_overlay_state() >= 0;
 }
@@ -579,6 +581,7 @@ static int ovl_image(uint32_t w, uint32_t h) {
     g_ovl.w = w; g_ovl.h = h; g_ovl.bcap = bsz; g_ovl.fresh = 1; g_ovl.gen = 0;
     return 1;
 }
+#include "vka_freespace.inc"   // PEANUTS: the free space of a foldable: the stats block in bands, a part of a block sent alone, the companion's page (dev.peanuts.FreeSpace)
 // Frame k: the blocks set since the last upload into the overlay image (frame k's upload buffer is free: its fence was waited for), then each block drawn over swapchain
 // image idx (in PRESENT_SRC, the picture in it) in its corner of the display. Nothing at all while no block is set
 static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
@@ -596,6 +599,7 @@ static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
         if (r) { g_ovl.pipe = VK_NULL_HANDLE; ovl_fail("pipeline", r); return; }
         g_ovl.fmt = g_swap_fmt;
     }
+    if (gen != g_ovl.gen && ovl_patch_up(cb, k)) gen = g_ovl.gen;   // PEANUTS: only the patched parts (nxhost_overlay_patch)
     if (gen != g_ovl.gen) {   // the new blocks: packed one below the other into frame k's buffer, copied into the image
         if (!ovl_image((uint32_t)need_w, (uint32_t)need_h)) return;
         pthread_mutex_lock(&g_omu);
@@ -622,9 +626,10 @@ static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
     }
     if (!g_ovl.img) return;
     int ew = (int)(rot_quarter(g_pre) ? g_ext.height : g_ext.width), eh = (int)(rot_quarter(g_pre) ? g_ext.width : g_ext.height);   // the display, as the user sees it
-    vko_draw d[OVL_SLOTS]; int nd = 0, x0 = INT32_MAX, y0 = INT32_MAX, x1 = 0, y1 = 0;
+    vko_draw d[OVL_SLOTS + FS_BANDS]; int nd = 0, x0 = INT32_MAX, y0 = INT32_MAX, x1 = 0, y1 = 0;   // PEANUTS: + FS_BANDS
+    int nb = fs_bands(ew, eh, d, &nd, &x0, &y0, &x1, &y1);   // PEANUTS: the stats block in bands in the free space (vka_freespace.inc); 0 = in its corner
     for (int s = 0; s < OVL_SLOTS; s++)
-        if (vko_place((int)g_pre, (int)g_ext.width, (int)g_ext.height, ew, eh, (peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s]) /* PEANUTS: the launcher's corner for the stats block */, g_ovl.w_[s], g_ovl.h_[s], (int)g_ovl.w, (int)g_ovl.h, g_ovl.y[s], &d[nd])) {
+        if ((s != 1 || nb == 0) /* PEANUTS: drawn in bands, or not at all during a turn */ && vko_place((int)g_pre, (int)g_ext.width, (int)g_ext.height, ew, eh, (peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s]) /* PEANUTS: the launcher's corner for the stats block */, g_ovl.w_[s], g_ovl.h_[s], (int)g_ovl.w, (int)g_ovl.h, g_ovl.y[s], &d[nd])) {
             if (d[nd].x < x0) x0 = d[nd].x;
             if (d[nd].y < y0) y0 = d[nd].y;
             if (d[nd].x + d[nd].w > x1) x1 = d[nd].x + d[nd].w;
@@ -927,6 +932,7 @@ static int present_one(const pq_item *it) {
                           (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) && !VKA_ENV("DM_VK_PRESENT_NEAREST", 0) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     } else if (im && !blit) VRED_ONCE("window texture serial %llu (format %#x) cannot be blitted to the swapchain: presented black", (unsigned long long)im->serial, im->d.format);
     if (blit >= 0) vka_img_barrier(cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    pg_draw(cb, k, idx);   // PEANUTS: the companion's page in the free space of a foldable (vka_freespace.inc), under the overlay
     ovl_draw(cb, k, idx);   // the launcher's overlay over the picture (generated frames too)
     if (!it->src) vka_ctl_shot_record(cb, im, g_pfmt, cx, cy, cw, ch);   // the game's own frames only
     if (rb) vka_rb_record(cb);   // PEANUTS: texture readback: a companion's queued copies ride in this command buffer (above)
