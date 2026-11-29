@@ -65,6 +65,7 @@ public final class Companion {
     private static int firstPage(Activity game) {
         if (!PeanutsPrefs.bottomScreen(game)) return -1;
         String id = titleId(game);
+        if (FreeSpace.on(game)) return -1;   // Free space: the companion goes into the game's own screen, no page on another display
         boolean off = CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF);
         if (!off && companionInstalled(game, id)) return GameScreen.LOADING;
         return PeanutsPrefs.bottomScreenInGames(game) ? GameScreen.PLAYING : -1;
@@ -120,6 +121,7 @@ public final class Companion {
     /** The game left the foreground (GameActivity.onStop): the companion's window is taken off the second display until {@link #back}. */
     public static void away() {
         away = true;
+        FreeSpace.away();
         tell(decidingGame, "away");
         if (screenUp) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game left the foreground: the companion's screen is closed until it is back"); }
         GameScreen.away();
@@ -482,6 +484,7 @@ public final class Companion {
         ui.removeCallbacksAndMessages(null);
         if (held != null) { GameHold.stop(held); held = null; }
         if (shown != null) { try { shown.dismiss(); } catch (RuntimeException ignored) {} shown = null; }
+        FreeSpace.stop();
         screenUp = false; screenPage = false; tvRun = false; CompanionScreen.close();
         if (listenerDm != null && listener != null) { try { listenerDm.unregisterDisplayListener(listener); } catch (RuntimeException ignored) {} }
         listener = null; listenerDm = null;   // unregistered: the listener holds the game activity, and DisplayManager's listeners outlive it
@@ -516,6 +519,13 @@ public final class Companion {
 
     private static void show(Activity game, String gameName, DisplayManager dm) {
         if (shown != null || screenUp && screenPage || away || hidden || game.isFinishing() || game.isDestroyed()) return;   // away: shown again by back(); hidden: by toggleScreen
+        if (FreeSpace.on(game)) {   // Free space: on the game's own screen, in the room around the picture (as chosen at the game's start)
+            FreeSpace.showCompanion(game, gameName);
+            wanted = -1;
+            GameScreen.close();
+            tell(game, "none");
+            return;
+        }
         Display d = secondDisplay(game, dm);
         if (d == null) { Log.i(TAG, "no second display: companion not shown"); tell(game, "none"); return; }
         if (d.getDisplayId() == Display.DEFAULT_DISPLAY) {   // Swap screens or the TV: Android takes no Presentation there, the page gets an activity (CompanionScreen)
