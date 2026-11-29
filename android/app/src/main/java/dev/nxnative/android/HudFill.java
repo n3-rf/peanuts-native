@@ -67,14 +67,25 @@ final class HudFill {
 
     /** The DM_ROMFS_OVERLAY line with the overlay added last, the log note in note[0]; null (and a note when it says why) when nothing is added */
     static String envLine(List<String> env, Map<Integer, String> huds, File packDir, String fillShape, String plan, String mainBuild, String[] note) {
-        if (fillShape == null || huds == null || huds.isEmpty()) return null;
+        if (fillShape == null) return null;
         int layer = layerHeight(fillShape);
         if (layer <= 720) return null;
+        if (huds == null || huds.isEmpty()) {
+            if (movesLayers(plan, mainBuild)) note[0] = "[nxlaunch] HUD fill: the pack has no hud_fill overlay (made before HUD fill): Prepare again, or the HUD stays at the centre";
+            return null;
+        }
         if (!movesLayers(plan, mainBuild)) { note[0] = "[nxlaunch] HUD fill: the aspect plan in force has no layout_height_bl row for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"; return null; }
         File d = overlay(huds, packDir, layer);
         if (d == null) { note[0] = String.format(Locale.ROOT, "[nxlaunch] HUD fill: no overlay within %d of the %d layer (Prepare again?)", NEAR, layer); return null; }
         String chain = last(env, ENV);
         note[0] = "[nxlaunch] HUD fill: " + d.getName() + " overlay for the " + layer + " layer";
         return ENV + "=" + (chain != null && !chain.isEmpty() ? chain + ":" : "") + d.getPath();
+    }
+
+    /** PEANUTS(personal build fold11): whether game.tsv has a row of that key */
+    static boolean hasRow(byte[] gameTsv, String key) {
+        if (gameTsv == null) return false;
+        for (String row : new String(gameTsv, java.nio.charset.StandardCharsets.UTF_8).split("\n")) if (row.split("\t", 2)[0].trim().equals(key)) return true;
+        return false;
     }
 }
