@@ -239,7 +239,7 @@ public final class PeanutsPrefs {
     @SuppressWarnings("deprecation")
     public static String companionScreen(Context c) {
         String v = c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getString("companion_screen", null);
-        return "free".equals(v) || "off".equals(v) ? v : "physical";
+        return "free".equals(v) || "off".equals(v) ? v : v == null ? FoldBuild.COMPANION_SCREEN : "physical";   // PEANUTS(personal build): FoldBuild
     }
     public static void companionScreen(Context c, String v) { of(c).edit().putString("companion_screen", v).apply(); }
     /** Companion screen is This screen (FREE) */
