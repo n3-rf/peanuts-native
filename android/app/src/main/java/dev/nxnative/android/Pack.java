@@ -25,6 +25,7 @@ final class Pack {
     final List<String> builds;   // "main=<build ID>" rows: the NSO builds the code was rewritten from (PackCheck.build)
     final String packer;   // the commit of the tools that made it ("" when not recorded)
     final String madeBy;   // its made_by row: "app <version>" when this app's pack step made it, "" for a pack from other tools (or from before the row)
+    final Map<Integer, String> huds = new LinkedHashMap<>();   // PEANUTS(personal build fold11): its hud_fill rows: layer height → its RomFS overlay folder in the pack (HudFill)
     final Map<String, String> scenes = new LinkedHashMap<>();   // its scene_res rows: Scene resolution preset → its RomFS overlay folder in the pack (SceneRes; none from older packs)
     // PEANUTS begin: its variant rows (pack_android.py variant_overlays): a variant whose code had its cuts for this main build and whose RomFS rows, if any, applied to the
     // player's own files → its RomFS overlay folder in the pack ("-" for none). A variant without a row (another game version, an older pack) is not started (GameActivity)
@@ -79,6 +80,10 @@ final class Pack {
         for (String v : rows.getOrDefault("scene_res", List.of())) {
             String[] c = v.split("\t", 2);
             if (c.length == 2) scenes.put(c[0], c[1]);
+        }
+        for (String v : rows.getOrDefault("hud_fill", List.of())) {   // PEANUTS(personal build fold11): HudFill
+            String[] c = v.split("	", 2);
+            if (c.length == 2 && c[0].trim().matches("[0-9]{3,4}")) huds.put(Integer.parseInt(c[0].trim()), c[1]);
         }
         for (String v : rows.getOrDefault("variant", List.of())) {   // PEANUTS: variants the pack step found complete (pack_android.py variant_overlays)
             String[] c = v.split("\t", 2);
