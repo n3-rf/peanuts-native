@@ -3,7 +3,7 @@ package dev.peanuts;
 import java.util.List;
 
 /** PERSONAL BUILD ONLY (PeanutsDev-fold10, not for upstream): the frame generation improvements of this build on by default (diagnostic probes stay off),
- *  BOTW's graphics fix, Super Mario Odyssey's float16 limit, the companion on this screen. A default only: a line the launcher, Advanced, the game's env file
+ *  BOTW's graphics fix, the companion on this screen (Super Mario Odyssey's float16 limit is no longer set: that lead was ruled out). A default only: a line the launcher, Advanced, the game's env file
  *  or env.txt sets wins. Drop this file and its call sites to get the commits' own defaults back. */
 public final class FoldBuild {
     private FoldBuild() {}
@@ -13,8 +13,6 @@ public final class FoldBuild {
 
     /** BOTW's graphics fix on Adreno with Turnip (red/blue shadows, white water); the system driver ignores it */
     private static final String BOTW = "01007EF00011E000";
-    /** Super Mario Odyssey: colour outputs held to the float16 range on float16 targets (DM_VK_F16_LIMIT, off by default in the commit) */
-    private static final String MARIO_ODYSSEY = "0100000000010000";
 
     /** On every game. DM_VK_FG_LEAD_US unset: the grid's margin is the measured GPU time, the floor DM_VK_FG_LEAD_AUTO learns above.
      *  None exclude another (FG_PHASE stays off on FG_GRID_FRAC's unrounded chain by itself; with FG_LEAD_AUTO a drop is not counted twice). */
@@ -28,7 +26,6 @@ public final class FoldBuild {
     public static void defaults(List<String> env, List<String> user, String titleId) {
         for (String kv : ENV) add(env, user, kv);
         if (BOTW.equalsIgnoreCase(titleId)) add(env, user, "IR3_SHADER_DEBUG=nouboopt");
-        if (MARIO_ODYSSEY.equalsIgnoreCase(titleId)) add(env, user, "DM_VK_F16_LIMIT=1");
     }
 
     private static void add(List<String> env, List<String> user, String kv) {
