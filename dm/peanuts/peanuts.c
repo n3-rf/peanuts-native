@@ -325,6 +325,7 @@ static int g_rt_tried;
 static pn_nup *g_nup;   // the .nup RomFS layers behind the runtime's "romfs:" (for the process's life, as the runtime is)
 static uint32_t *g_frame; static uint32_t g_frame_w, g_frame_h; static int g_frame_new;
 static pthread_mutex_t g_frame_mu = PTHREAD_MUTEX_INITIALIZER;
+static int g_pg_part[4], g_pg_parted;   // under g_frame_mu: x0, y0, x1, y1 of g_frame changed since the present last took it (peanuts_page_take: the free space of a foldable)
 
 // Guest memory for the runtime. Guest VA == host VA, so a read inside a mapped readable range is a memcpy; the ranges (the guest block's readable regions and the modules,
 // from /proc/self/maps) are cached and refreshed every 2 s (by the tick thread, before a tick) and after a miss. Outside them process_vm_readv (plat_mem_read) decides, as
@@ -857,6 +858,11 @@ static void rt_ui_rect(uint32_t w, uint32_t h, const uint32_t *px, int x0, int y
         if (x0 + rw > (int)w) rw = (int)w - x0; if (y0 + rh > (int)h) rh = (int)h - y0;
         for (int y = y0; y < y0 + rh; y++) for (int x = x0; x < x0 + rw; x++) g_frame[(size_t)y * w + x] = swz(px[(size_t)y * w + x]);
         g_frame_new = 1;
+        if (rw > 0 && rh > 0) {   // the part the present sends up next (peanuts_page_take)
+            int *q = g_pg_part;
+            if (!g_pg_parted) { q[0] = x0; q[1] = y0; q[2] = x0 + rw; q[3] = y0 + rh; g_pg_parted = 1; }
+            else { if (x0 < q[0]) q[0] = x0; if (y0 < q[1]) q[1] = y0; if (x0 + rw > q[2]) q[2] = x0 + rw; if (y0 + rh > q[3]) q[3] = y0 + rh; }
+        }
     }
     pthread_mutex_unlock(&g_frame_mu);
 }
@@ -969,6 +975,30 @@ int nxhost_peanuts_frame(void *out_rgba, int w, int h) {
     if (g_frame && g_frame_new && (uint32_t)w == g_frame_w && (uint32_t)h == g_frame_h) {
         memcpy(out_rgba, g_frame, (size_t)w * h * 4);   // already R, G, B, A bytes (swizzled on publish)
         g_frame_new = 0; got = 1;
+    }
+    pthread_mutex_unlock(&g_frame_mu);
+    return got;
+}
+
+// The page for the host's present, in the free space of a foldable (vka_freespace.inc pg_draw): the part changed since the last take (all of it when `all`) as packed
+// rows into dst (w x h pixels of room, the page's size the present asked for), x, y, w, h into r. The rows as the page holds them, Android's ARGB_8888 bytes (R, G, B,
+// A, premultiplied): the present's view of the page reads its alpha as 1, the same picture over black as the second screen's view. The present's thread never waits
+// here: while the runtime's redraw thread is writing the page (rt_ui_rect), the take is skipped and the next present takes it, the part still marked. 1 = written,
+// 0 = nothing changed, no page, or a page of another size (the present makes its image again), -1 = the page is being written
+int peanuts_page_take(void *dst, int w, int h, int all, int r[4]) {
+    if (!dst || !r || w <= 0 || h <= 0) return 0;
+    if (pthread_mutex_trylock(&g_frame_mu)) return -1;
+    int got = 0;
+    if (g_frame && (int)g_frame_w == w && (int)g_frame_h == h && (all || g_pg_parted)) {
+        int x0 = 0, y0 = 0, x1 = w, y1 = h;
+        if (!all) { x0 = g_pg_part[0]; y0 = g_pg_part[1]; x1 = g_pg_part[2]; y1 = g_pg_part[3]; }
+        int pw = x1 - x0, ph = y1 - y0;
+        if (pw > 0 && ph > 0) {
+            uint8_t *o = dst;
+            if (pw == w) memcpy(o, g_frame + (size_t)y0 * w, (size_t)w * ph * 4);   // whole rows: one copy
+            else for (int y = 0; y < ph; y++) memcpy(o + (size_t)y * pw * 4, g_frame + (size_t)(y0 + y) * w + x0, (size_t)pw * 4);
+            r[0] = x0; r[1] = y0; r[2] = pw; r[3] = ph; got = 1; g_pg_parted = 0;
+        }
     }
     pthread_mutex_unlock(&g_frame_mu);
     return got;

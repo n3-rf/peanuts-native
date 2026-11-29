@@ -24,6 +24,10 @@ __attribute__((visibility("default"))) void nxhost_peanuts_panel(int w, int h);
 // The page's window is shown (1) or went away (0): the runtime's "second screen present". Without this call the host goes by the window's polls (a page that has not
 // asked for its size or a frame for 1.5 s is not shown); with it, hiding is at once, and a finger still down on the page is released then, not left held.
 __attribute__((visibility("default"))) void nxhost_peanuts_present(int shown);
+// PEANUTS: the page for the host's own present, in the free space of a foldable (vka_freespace.inc pg_draw, dev.peanuts.FreeSpace): the part of the page changed since
+// the last call (all of it when `all`) as packed RGBA8 rows into dst (room for w x h, the page's size), and its x, y, w, h into r; 1 = written, 0 = nothing changed, no
+// page or another size, -1 = the runtime is writing the page (never waited for: the next call takes it)
+int peanuts_page_take(void *dst, int w, int h, int all, int r[4]);
 
 // Whether a companion is on second-screen duty for this run: 0 still deciding (no module loaded yet, or the runtime has not tried pn_rt_create), 1 a package
 // loaded (nxhost_peanuts_frame_size/frame now matter), 2 no companion package beside this title's pack, 3 a package was found but pn_rt_create refused it (see
