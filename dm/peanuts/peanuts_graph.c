@@ -12,6 +12,7 @@
 
 // A host without the overlay (Mac, tests) links without it
 __attribute__((weak)) int nxhost_overlay_set(int slot, const void *px, int w, int h, int stride);
+__attribute__((weak)) int nxhost_overlay_patch(int slot, int bw, int bh, int x, int y, int w, int h, const void *px, int stride);   // a part of a block given again (vka_present.c)
 __attribute__((weak)) int nxhost_overlay_state(void);   // below 0: the present does not draw the overlay (DM_VK_OVERLAY=0, or its pipeline failed) and the launcher's views do
 
 static pthread_mutex_t gr_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -22,6 +23,12 @@ static int gr_shift;                 // the leading transparent rows moved to th
 static _Atomic int gr_plain;   // pn_graph_plain: on-pace bars light grey (the pill) instead of green (the table, the default)
 static _Atomic int gr_bars = PN_GRAPH_BARS;   // the columns the box is split into (pn_graph_bars: the table 48, the pill fewer)
 static _Atomic int gr_corner = 1;    // the stats block's place, vka_ovl.h: 0 top left, 1 top right, 2 bottom left, 3 bottom right, 4 top centre, 6 bottom centre
+// The free space of a foldable (dev.peanuts.FreeSpace, Bridge.overlayBands): the stats block cut in bands, each {dx, dy, dw, dh, sx, sy, sw, sh}: a rectangle of the
+// launcher's window (bw_w x bw_h pixels) and the part of the block drawn there. bw_n 0 = none, the block goes in its corner
+static pthread_mutex_t bw_mu = PTHREAD_MUTEX_INITIALIZER;
+static int bw_band[PN_BANDS_MAX * 8], bw_n, bw_w, bw_h;
+static _Atomic int bw_on;
+static int pg_rect[4], pg_w, pg_h;   // the companion's page there (pn_graph_page), under bw_mu; pg_rect[2] 0 = none
 
 static int cmpf(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
 
@@ -111,8 +118,8 @@ VIS void peanuts_ovl_block(int slot, void *px, int w, int h, int stride) {
     }
     if (gr_copy) {
         int corner = atomic_load(&gr_corner);
-        // a bottom place (bit 2): the margin's rows go below the text, in the caller's pixels (what the host draws) and in the copy
-        gr_shift = corner & 2 ? lead_rows((const uint8_t *)px, stride, w, h) : 0;
+        // a bottom place (bit 2): the margin's rows go below the text, in the caller's pixels (what the host draws) and in the copy; in bands, the launcher's rows are where it measured them
+        gr_shift = corner & 2 && !atomic_load(&bw_on) ? lead_rows((const uint8_t *)px, stride, w, h) : 0;
         pn_graph_rotate_rows((uint8_t *)px, stride, w, h, gr_shift);
         for (int r = 0; r < h; r++) memcpy(gr_copy + (size_t)r * w * 4, (const uint8_t *)px + (size_t)r * stride, (size_t)w * 4);
         if (rect_ok()) { draw_current(gr_copy, w * 4); draw_current((uint8_t *)px, stride); }   // the caller's pixels too: no frame of stale bars
@@ -134,6 +141,65 @@ VIS int peanuts_ovl_corner(int slot, int dflt) {
     return dflt;
 }
 
+void pn_graph_bands(const int *b, int n, int vw, int vh) {
+    if (!b || n <= 0 || vw <= 0 || vh <= 0) n = 0;
+    if (n > PN_BANDS_MAX) n = PN_BANDS_MAX;
+    pthread_mutex_lock(&bw_mu);
+    if (n) memcpy(bw_band, b, (size_t)n * 8 * sizeof(int));
+    bw_n = n; bw_w = vw; bw_h = vh;
+    atomic_store(&bw_on, n > 0);
+    pthread_mutex_unlock(&bw_mu);
+}
+
+// The window the layout was made for (vw x vh) has the display's shape (ew x eh, as the user sees it), within 3 %: a swapchain of the window's size, or scaled to it.
+// Not during a turn or a fold: the display has its new shape a few presents before the launcher's new layout (or the other way round), and the old layout stretched
+// to the new shape put the companion and the stats in the wrong place, at the wrong size, until the next layout
+static int pn_same_shape(int vw, int vh, int ew, int eh) {
+    int64_t a = (int64_t)vw * eh, b = (int64_t)vh * ew;
+    return vw > 0 && vh > 0 && (a > b ? a - b : b - a) * 100 <= (a > b ? a : b) * 3;
+}
+
+// The bands of slot 1 for the host's present (vka_freespace.inc fs_bands), their rectangles taken from the window's pixels to the display's (ew x eh): the same where
+// the swapchain is the window's size, scaled where it is not (a fixed surface size). The block's own part is unchanged. How many were written, 0 = the block's corner,
+// -1 = the block not drawn at this present (the layout was made for a window of another shape: a turn or a fold in progress)
+VIS int peanuts_ovl_bands(int slot, int ew, int eh, int *out, int max) {
+    if (slot != 1 || !out || max <= 0 || ew <= 0 || eh <= 0 || !atomic_load(&bw_on)) return 0;
+    pthread_mutex_lock(&bw_mu);
+    if (!pn_same_shape(bw_w, bw_h, ew, eh)) { pthread_mutex_unlock(&bw_mu); return -1; }
+    int n = bw_n < max ? bw_n : max;
+    for (int i = 0; i < n; i++) {
+        const int *q = bw_band + i * 8;
+        int *o = out + i * 8;
+        int x0 = (int)((int64_t)q[0] * ew / bw_w), y0 = (int)((int64_t)q[1] * eh / bw_h);
+        int x1 = (int)((int64_t)(q[0] + q[2]) * ew / bw_w), y1 = (int)((int64_t)(q[1] + q[3]) * eh / bw_h);
+        o[0] = x0; o[1] = y0; o[2] = x1 - x0; o[3] = y1 - y0;
+        o[4] = q[4]; o[5] = q[5]; o[6] = q[6]; o[7] = q[7];
+    }
+    pthread_mutex_unlock(&bw_mu);
+    return n;
+}
+
+void pn_graph_page(int x, int y, int w, int h, int vw, int vh) {
+    if (w <= 0 || h <= 0 || vw <= 0 || vh <= 0) w = h = vw = vh = 0;
+    pthread_mutex_lock(&bw_mu);
+    pg_rect[0] = x; pg_rect[1] = y; pg_rect[2] = w; pg_rect[3] = h; pg_w = vw; pg_h = vh;
+    pthread_mutex_unlock(&bw_mu);
+}
+
+VIS int peanuts_page_rect(int ew, int eh, int out[4]) {
+    if (!out || ew <= 0 || eh <= 0) return 0;
+    pthread_mutex_lock(&bw_mu);
+    int ok = pg_rect[2] > 0 && pg_rect[3] > 0 && pn_same_shape(pg_w, pg_h, ew, eh);   // a turn or a fold in progress: not drawn until the new layout
+    if (ok) {
+        int x0 = (int)((int64_t)pg_rect[0] * ew / pg_w), y0 = (int)((int64_t)pg_rect[1] * eh / pg_h);
+        int x1 = (int)((int64_t)(pg_rect[0] + pg_rect[2]) * ew / pg_w), y1 = (int)((int64_t)(pg_rect[1] + pg_rect[3]) * eh / pg_h);
+        out[0] = x0; out[1] = y0; out[2] = x1 - x0; out[3] = y1 - y0;
+        ok = out[2] > 0 && out[3] > 0;
+    }
+    pthread_mutex_unlock(&bw_mu);
+    return ok;
+}
+
 void pn_graph_rect(int x, int y, int w, int h) {
     pthread_mutex_lock(&gr_mu);
     g_rx = x; g_ry = y; g_rw = w; g_rh = h;
@@ -146,7 +212,11 @@ void pn_graph_frame(void) {
     pthread_mutex_lock(&gr_mu);
     if (gr_copy && rect_ok()) {
         draw_current(gr_copy, gr_w * 4);
-        nxhost_overlay_set(1, gr_copy, gr_w, gr_h, gr_w * 4);   // copies the pixels itself; under the lock so the launcher cannot replace the copy meanwhile
+        // In bands (the free space of a foldable) the block is several times its corner size: only the bars' box goes again, not the whole block, at every frame.
+        // The host falls back to the whole block when it holds no block of this size
+        int y = g_ry - gr_shift;
+        if (!(atomic_load(&bw_on) && nxhost_overlay_patch && nxhost_overlay_patch(1, gr_w, gr_h, g_rx, y, g_rw, g_rh, gr_copy + ((size_t)y * gr_w + g_rx) * 4, gr_w * 4)))
+            nxhost_overlay_set(1, gr_copy, gr_w, gr_h, gr_w * 4);   // copies the pixels itself; under the lock so the launcher cannot replace the copy meanwhile
     }
     pthread_mutex_unlock(&gr_mu);
 }
@@ -168,5 +238,19 @@ JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_graphBars(JNIEnv *env, jclass cls
 JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_overlayCorner(JNIEnv *env, jclass cls, jint corner) {
     (void)env; (void)cls;
     pn_graph_corner(corner);
+}
+JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_pageRect(JNIEnv *env, jclass cls, jint x, jint y, jint w, jint h, jint vw, jint vh) {
+    (void)env; (void)cls;
+    pn_graph_page(x, y, w, h, vw, vh);
+}
+JNIEXPORT void JNICALL Java_dev_peanuts_Bridge_overlayBands(JNIEnv *env, jclass cls, jintArray bands, jint n, jint vw, jint vh) {
+    (void)cls;
+    if (!bands || n <= 0) { pn_graph_bands(NULL, 0, 0, 0); return; }
+    jsize len = (*env)->GetArrayLength(env, bands);
+    if (n > len / 8) n = len / 8;
+    if (n > PN_BANDS_MAX) n = PN_BANDS_MAX;
+    int tmp[PN_BANDS_MAX * 8];
+    (*env)->GetIntArrayRegion(env, bands, 0, n * 8, tmp);
+    pn_graph_bands(tmp, n, vw, vh);
 }
 #endif
