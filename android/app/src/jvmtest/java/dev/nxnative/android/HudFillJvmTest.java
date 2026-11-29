@@ -60,6 +60,10 @@ public final class HudFillJvmTest {
         note[0] = null;
         check(HudFill.envLine(env, huds, pack, null, plan, smo, note) == null && note[0] == null, "no Fill: nothing");
         check(HudFill.envLine(env, huds, pack, "21:9", plan, smo, note) == null && note[0] == null, "a wide screen: nothing");
+        check(HudFill.envLine(env, new LinkedHashMap<>(), pack, "2176:1968", plan, smo, note) == null && note[0] != null && note[0].contains("Prepare again"), "a pack from before HUD fill: nothing, and Prepare again");
+        note[0] = null;
+        check(HudFill.hasRow("a\t1\nhud_fill\t1152\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), "hud_fill")
+                && !HudFill.hasRow("hud_fillx\t1\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), "hud_fill") && !HudFill.hasRow(null, "hud_fill"), "game.tsv rows");
         check("3".equals(HudFill.last(List.of("A=1", "B=2", "A=3"), "A")) && HudFill.last(List.of(), "A") == null, "the last line wins");
     }
 }
