@@ -300,6 +300,30 @@ static int float_images(const uint32_t *w, size_t n) {   // OpTypeImage of a 32-
     return k;
 }
 // PEANUTS end
+// PEANUTS: a pixel shader as the translator writes them (assembled with spirv-as, valid for Vulkan 1.1): a constant buffer of vec4s, two vec4 outputs (locations 0 and 1),
+// two local variables. r0 = cb[2].x; r1 = r0, then r0 * 2; out0.x = r0, out0.y = 1.0, out0.z = r0 * 2, out0.w = r1; out1 = vec4(r0, 0, 0, 1). From the constant buffer:
+// out0.x and out1 (r1 is spoiled by its second store)
+static const uint32_t SPV_LIM16[231] = {
+    0x07230203, 0x00010300, 0x00070000, 0x00000027, 0x00000000, 0x00020011, 0x00000001, 0x0003000e, 0x00000000, 0x00000001, 0x0007000f, 0x00000004,
+    0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00030010, 0x00000001, 0x00000007, 0x00040047, 0x00000004, 0x00000006, 0x00000010,
+    0x00050048, 0x00000005, 0x00000000, 0x00000023, 0x00000000, 0x00030047, 0x00000005, 0x00000002, 0x00040047, 0x00000006, 0x00000022, 0x00000000,
+    0x00040047, 0x00000006, 0x00000021, 0x00000000, 0x00040047, 0x00000002, 0x0000001e, 0x00000000, 0x00040047, 0x00000003, 0x0000001e, 0x00000001,
+    0x00020013, 0x00000007, 0x00030021, 0x00000008, 0x00000007, 0x00030016, 0x00000009, 0x00000020, 0x00040017, 0x0000000a, 0x00000009, 0x00000004,
+    0x00040015, 0x0000000b, 0x00000020, 0x00000001, 0x00040015, 0x0000000c, 0x00000020, 0x00000000, 0x0004002b, 0x0000000c, 0x0000000d, 0x00000010,
+    0x0004001c, 0x00000004, 0x0000000a, 0x0000000d, 0x0003001e, 0x00000005, 0x00000004, 0x00040020, 0x0000000e, 0x00000002, 0x00000005, 0x00040020,
+    0x0000000f, 0x00000002, 0x00000009, 0x0004003b, 0x0000000e, 0x00000006, 0x00000002, 0x00040020, 0x00000010, 0x00000003, 0x0000000a, 0x00040020,
+    0x00000011, 0x00000003, 0x00000009, 0x0004003b, 0x00000010, 0x00000002, 0x00000003, 0x0004003b, 0x00000010, 0x00000003, 0x00000003, 0x00040020,
+    0x00000012, 0x00000007, 0x00000009, 0x0004002b, 0x0000000b, 0x00000013, 0x00000000, 0x0004002b, 0x0000000b, 0x00000014, 0x00000001, 0x0004002b,
+    0x0000000b, 0x00000015, 0x00000002, 0x0004002b, 0x0000000b, 0x00000016, 0x00000003, 0x0004002b, 0x00000009, 0x00000017, 0x00000000, 0x0004002b,
+    0x00000009, 0x00000018, 0x3f800000, 0x0004002b, 0x00000009, 0x00000019, 0x40000000, 0x00050036, 0x00000007, 0x00000001, 0x00000000, 0x00000008,
+    0x000200f8, 0x0000001a, 0x0004003b, 0x00000012, 0x0000001b, 0x00000007, 0x0004003b, 0x00000012, 0x0000001c, 0x00000007, 0x00070041, 0x0000000f,
+    0x0000001d, 0x00000006, 0x00000013, 0x00000015, 0x00000013, 0x0004003d, 0x00000009, 0x0000001e, 0x0000001d, 0x0003003e, 0x0000001b, 0x0000001e,
+    0x0003003e, 0x0000001c, 0x0000001e, 0x0004003d, 0x00000009, 0x0000001f, 0x0000001b, 0x00050085, 0x00000009, 0x00000020, 0x0000001f, 0x00000019,
+    0x0003003e, 0x0000001c, 0x00000020, 0x00050041, 0x00000011, 0x00000021, 0x00000002, 0x00000013, 0x0003003e, 0x00000021, 0x0000001f, 0x00050041,
+    0x00000011, 0x00000022, 0x00000002, 0x00000014, 0x0003003e, 0x00000022, 0x00000018, 0x00050041, 0x00000011, 0x00000023, 0x00000002, 0x00000015,
+    0x0003003e, 0x00000023, 0x00000020, 0x0004003d, 0x00000009, 0x00000024, 0x0000001c, 0x00050041, 0x00000011, 0x00000025, 0x00000002, 0x00000016,
+    0x0003003e, 0x00000025, 0x00000024, 0x00070050, 0x0000000a, 0x00000026, 0x0000001f, 0x00000017, 0x00000017, 0x00000018, 0x0003003e, 0x00000003,
+    0x00000026, 0x000100fd, 0x00010038};
 static int loc_of(const uint32_t *w, size_t n, uint32_t loc, uint32_t *var) {
     for (size_t i = 5; i < n && (w[i] >> 16); i += w[i] >> 16) if ((w[i] & 0xffff) == 71 && (w[i] >> 16) >= 4 && w[i + 2] == 30 && w[i + 3] == loc) { if (var) *var = w[i + 1]; return 1; }
     return 0;
@@ -373,6 +397,25 @@ int main(void) {
         }
         CHECK(!vka_spv_fout_retype(SPV_TRI_FRAG, fn, 2, 0, &on, err, sizeof err), "a location the module does not write is refused");
         CHECK(!vka_spv_fout_retype(SPV_TRI_FRAG, fn, 1, 1, &on, err, sizeof err), "a location both uint and int is refused");
+    }
+    {   // PEANUTS: colour outputs held to the float16 range (vka_spv_fout_limit16, DM_VK_F16_LIMIT)
+        size_t ln = sizeof SPV_LIM16 / 4; int sites = 0;
+        uint32_t *f = vka_spv_fout_limit16(SPV_LIM16, ln, 3, 1, &on, &sites, err, sizeof err);
+        CHECK(f && sites == 2, "values straight from the constant buffer: out0.x and out1 held (%d stores): %s", sites, err);
+        if (f) { CHECK(count_op(f, on, 169) == 4 && count_op(f, on, 186) == 2 && count_op(f, on, 184) == 2, "two compares and two selects for each");
+                 if (val) CHECK(validate(f, on, "float16 limit, constant buffer values"), "valid SPIR-V"); free(f); }
+        f = vka_spv_fout_limit16(SPV_LIM16, ln, 3, 0, &on, &sites, err, sizeof err);
+        CHECK(f && sites == 5, "every float store into locations 0 and 1 held (%d stores): %s", sites, err);
+        if (f) { if (val) CHECK(validate(f, on, "float16 limit, every value"), "valid SPIR-V"); free(f); }
+        f = vka_spv_fout_limit16(SPV_LIM16, ln, 2, 1, &on, &sites, err, sizeof err);
+        CHECK(f && sites == 1, "location 1 alone (%d stores): %s", sites, err);
+        if (f) { if (val) CHECK(validate(f, on, "float16 limit, location 1"), "valid SPIR-V"); free(f); }
+        CHECK(!vka_spv_fout_limit16(SPV_LIM16, ln, 4, 0, &on, &sites, err, sizeof err) && !err[0], "a location the module does not write: nothing to do");
+        size_t fn = sizeof SPV_TRI_FRAG / 4;
+        CHECK(!vka_spv_fout_limit16(SPV_TRI_FRAG, fn, 1, 1, &on, &sites, err, sizeof err) && !err[0], "the selftest fragment shader writes no constant buffer value");
+        f = vka_spv_fout_limit16(SPV_TRI_FRAG, fn, 1, 0, &on, &sites, err, sizeof err);
+        CHECK(f && sites >= 1, "the selftest fragment shader's output held (%d stores): %s", sites, err);
+        if (f) { if (val) CHECK(validate(f, on, "float16 limit, selftest fragment"), "valid SPIR-V"); free(f); }
     }
     {   // The components a pixel shader's colour outputs write (vka_spv_fout_comps): the selftest's whole vec4 store, and a module that stores only z and w of location 0
         uint8_t m[8]; size_t fn = sizeof SPV_TRI_FRAG / 4;

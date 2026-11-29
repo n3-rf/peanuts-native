@@ -1970,3 +1970,144 @@ done:
 }
 #undef QX_OP
 // PEANUTS end
+
+// PEANUTS begin: vka_spv_fout_limit16, float colour outputs held to the float16 range on their float16 targets (DM_VK_F16_LIMIT; vka_pso.c lim16_mask).
+// A float above 65504 written to an R16F / RG16F / RGBA16F attachment is out of the format's range, and Vulkan leaves the stored value to the device: Apple's A19 Pro
+// stores +infinity where the M1 Pro stores 65504 (nxnative pull request #1128, not merged there; our own code). Super Mario Odyssey's sky (alRenderSky,
+// 9047ce47645d5840) writes a far-distance sentinel straight from a constant buffer into its G-buffer's R16F target; stored as infinity, the deferred pass's inf * 0 is NaN,
+// the min with 2048 (NMin, Maxwell's FMNMX) gives 2048, and the bloom spreads it as white blobs and a glow around bright shapes. Each store into the Output variables at the
+// locations of mask (a whole float or float vector, or a component through a one-index access chain) stores its value held to [-65504, 65504] by two compares and selects:
+// +-infinity become +-65504, a NaN stays a NaN (its compares are false), every value inside the range is unchanged. cb_only: only the stores whose value comes straight
+// from a constant buffer (a load from a Uniform, PushConstant or StorageBuffer variable, through copies, bit-casts, composite picks and the function's local variables whose
+// every store is such a value), as nxnative limits; else every float store into those locations. A malloc'd copy (*out_nw words; *sites the stores held), NULL with err
+// empty when no store qualifies, NULL with the reason in err when the module cannot be rewritten
+uint32_t *vka_spv_fout_limit16(const uint32_t *w, size_t nw, uint32_t mask, int cb_only, size_t *out_nw, int *sites, char *err, size_t errn) {
+#define FAIL(...) do { snprintf(err, errn, __VA_ARGS__); goto fail; } while (0)
+    enum { LM_TypeBool = 20, LM_TypeFloat = 22, LM_TypeVector = 23, LM_TypePointer = 32, LM_Constant = 43, LM_ConstantComposite = 44, LM_ConstantNull = 46, LM_Function = 54,
+           LM_Variable = 59, LM_Load = 61, LM_Store = 62, LM_AccessChain = 65, LM_InBoundsAccessChain = 66, LM_PtrAccessChain = 67, LM_InBoundsPtrAccessChain = 70,
+           LM_Decorate = 71, LM_VectorShuffle = 79, LM_CompositeConstruct = 80, LM_CompositeExtract = 81, LM_CopyObject = 83, LM_Bitcast = 124, LM_Select = 169,
+           LM_FOrdLessThan = 184, LM_FOrdGreaterThan = 186, LM_Phi = 245, LM_DecLocation = 30,
+           LM_SCFunction = 7, LM_SCUniform = 2, LM_SCPushConstant = 9, LM_SCStorageBuffer = 12, LM_SCOutput = 3 };
+    uint8_t *fl = NULL; uint32_t *loc = NULL, *ty = NULL, *ptee = NULL, *root = NULL, *vsc = NULL, *psc = NULL; vec_t o = {0};
+    *sites = 0; if (err && errn) err[0] = 0;
+    if (nw < 5 || w[0] != 0x07230203) { snprintf(err, errn, "not SPIR-V"); return NULL; }
+    if (!mask) return NULL;
+    uint32_t bound = w[3];
+    // fl[id] bits: 1 an Output variable to hold (whole), 2 a component pointer into one, 4 a value from a constant buffer, 8 a constant, 16 a local variable a store spoiled
+    if (!(fl = calloc(bound, 1)) || !(loc = calloc(bound, 4)) || !(ty = calloc(bound, 4)) || !(ptee = calloc(bound, 4)) || !(root = calloc(bound, 4)) || !(vsc = calloc(bound, 4)))
+        FAIL("out of memory");
+    for (uint32_t i = 0; i < bound; i++) { loc[i] = ~0u; vsc[i] = ~0u; }
+    uint32_t t_f32 = 0, t_bool = 0, t_bvec[5] = {0}, t_fvec[5] = {0};
+    if (!(psc = calloc(bound, 4))) FAIL("out of memory");   // pointer type → its storage class
+    size_t first_fn = nw;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || i + len > nw) { free(psc); FAIL("bad instruction at word %zu", i); }
+        if (op == LM_Decorate && len >= 4 && w[i + 2] == LM_DecLocation && w[i + 1] < bound) loc[w[i + 1]] = w[i + 3];
+        else if (op == LM_TypeFloat && len >= 3 && w[i + 2] == 32 && w[i + 1] < bound) { t_f32 = w[i + 1]; ty[t_f32] = 1; t_fvec[1] = t_f32; }
+        else if (op == LM_TypeBool && len >= 2 && w[i + 1] < bound) { t_bool = w[i + 1]; t_bvec[1] = t_bool; }
+        else if (op == LM_TypeVector && len >= 4 && w[i + 3] >= 2 && w[i + 3] <= 4 && w[i + 1] < bound) {
+            if (t_f32 && w[i + 2] == t_f32) { ty[w[i + 1]] = w[i + 3]; if (!t_fvec[w[i + 3]]) t_fvec[w[i + 3]] = w[i + 1]; }
+            if (t_bool && w[i + 2] == t_bool && !t_bvec[w[i + 3]]) t_bvec[w[i + 3]] = w[i + 1];
+        }
+        else if (op == LM_TypePointer && len >= 4 && w[i + 1] < bound) { psc[w[i + 1]] = w[i + 2]; ptee[w[i + 1]] = w[i + 3]; }
+        else if ((op == LM_Constant || op == LM_ConstantComposite || op == LM_ConstantNull) && len >= 3 && w[i + 2] < bound) fl[w[i + 2]] |= 8;
+        else if (op == LM_Variable && len >= 4 && w[i + 2] < bound) vsc[w[i + 2]] = w[i + 3];
+        else if (op == LM_Function && first_fn == nw) first_fn = i;
+        i += len;
+    }
+    // The Output variables to hold: Location in mask, a pointer to a float or float vector
+    uint32_t found = 0;
+    for (size_t i = 5; i < first_fn;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (op == LM_Variable && len >= 4 && w[i + 3] == LM_SCOutput && w[i + 1] < bound && w[i + 2] < bound) {
+            uint32_t id = w[i + 2], l = loc[id], pt = ptee[w[i + 1]];
+            if (l < 32 && (mask >> l & 1) && pt < bound && ty[pt]) { fl[id] |= 1; found |= 1u << l; }
+        }
+        i += len;
+    }
+    free(psc); psc = NULL;
+    if (!found) { free(fl); free(loc); free(ty); free(ptee); free(root); free(vsc); return NULL; }
+    if (!t_f32) FAIL("no 32-bit float type");
+    // The values that come from a constant buffer: recomputed until the local variables a non-constant-buffer store spoils are known (they only grow)
+    for (int pass = 0; cb_only && pass < 16; pass++) {
+        int spoiled = 0;
+        for (uint32_t i = 0; i < bound; i++) { fl[i] &= (uint8_t)~4; root[i] = vsc[i] != ~0u ? i : 0; }
+        for (size_t i = first_fn; i < nw;) {
+            uint32_t op = w[i] & 0xffff, len = w[i] >> 16; const uint32_t *in = w + i;
+            if (op == LM_Variable && len >= 4 && in[2] < bound) root[in[2]] = in[2];
+            else if ((op == LM_AccessChain || op == LM_InBoundsAccessChain || op == LM_PtrAccessChain || op == LM_InBoundsPtrAccessChain) && len >= 4 && in[2] < bound && in[3] < bound) root[in[2]] = root[in[3]];
+            else if (op == LM_Load && len >= 4 && in[2] < bound && in[3] < bound) {
+                uint32_t r = root[in[3]], sc = r ? vsc[r] : ~0u;
+                if (sc == LM_SCUniform || sc == LM_SCPushConstant || sc == LM_SCStorageBuffer || (sc == LM_SCFunction && !(fl[r] & 16))) fl[in[2]] |= 4;
+            }
+            else if (op == LM_Store && len >= 3 && in[1] < bound && in[2] < bound) {
+                uint32_t r = root[in[1]];
+                if (r && vsc[r] == LM_SCFunction && !(fl[in[2]] & 12) && !(fl[r] & 16)) { fl[r] |= 16; spoiled = 1; }
+            }
+            else if ((op == LM_CopyObject || op == LM_Bitcast || op == LM_CompositeExtract) && len >= 4 && in[2] < bound && in[3] < bound) { if (fl[in[3]] & 4) fl[in[2]] |= 4; }
+            else if ((op == LM_CompositeConstruct || op == LM_VectorShuffle || op == LM_Phi) && len >= 4 && in[2] < bound) {
+                int any = 0, all = 1; uint32_t end = op == LM_VectorShuffle ? 5 : len, step = op == LM_Phi ? 2 : 1;
+                for (uint32_t k = 3; k < end && k < len; k += step) { uint32_t a = in[k]; if (a >= bound) { all = 0; break; } if (fl[a] & 4) any = 1; else if (!(fl[a] & 8)) all = 0; }
+                if (any && all) fl[in[2]] |= 4;
+            }
+            i += len;
+        }
+        if (!spoiled) break;
+    }
+    // Component pointers into the held outputs (a one-index chain), and the stores to hold
+    for (size_t i = first_fn; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16; const uint32_t *in = w + i;
+        if ((op == LM_AccessChain || op == LM_InBoundsAccessChain) && len >= 4 && in[2] < bound && in[3] < bound && (fl[in[3]] & 1)) {
+            if (len != 5) FAIL("an access chain of %u indexes into a held output", len - 4);
+            fl[in[2]] |= 2;
+        }
+        i += len;
+    }
+    // The constants and the bool types the module lacks, made right before the first function
+    uint32_t nb = bound, c_hi = nb++, c_lo = nb++, c_vhi[5] = {0}, c_vlo[5] = {0}, mk_bool = 0, mk_bvec[5] = {0};
+    if (!t_bool) t_bool = t_bvec[1] = mk_bool = nb++;
+    for (int n = 2; n <= 4; n++) if (t_fvec[n]) { c_vhi[n] = nb++; c_vlo[n] = nb++; if (!t_bvec[n]) t_bvec[n] = mk_bvec[n] = nb++; }
+    c_vhi[1] = c_hi; c_vlo[1] = c_lo;
+    if (!put_n(&o, w, 5)) FAIL("out of memory");
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16; const uint32_t *in = w + i;
+        if (i == first_fn) {
+            if (mk_bool) { uint32_t x[2] = {2u << 16 | LM_TypeBool, mk_bool}; if (!put_n(&o, x, 2)) FAIL("out of memory"); }
+            for (int n = 2; n <= 4; n++) if (mk_bvec[n]) { uint32_t x[4] = {4u << 16 | LM_TypeVector, mk_bvec[n], t_bool, (uint32_t)n}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            uint32_t x[8] = {4u << 16 | LM_Constant, t_f32, c_hi, 0x477fe000u /* 65504.0f */, 4u << 16 | LM_Constant, t_f32, c_lo, 0xc77fe000u /* -65504.0f */};
+            if (!put_n(&o, x, 8)) FAIL("out of memory");
+            for (int n = 2; n <= 4; n++) if (c_vhi[n]) for (int s = 0; s < 2; s++) {
+                uint32_t y[7] = {(uint32_t)(3 + n) << 16 | LM_ConstantComposite, t_fvec[n], s ? c_vlo[n] : c_vhi[n]};
+                for (int k = 0; k < n; k++) y[3 + k] = s ? c_lo : c_hi;
+                if (!put_n(&o, y, 3 + (size_t)n)) FAIL("out of memory");
+            }
+        }
+        if (op == LM_Store && len >= 3 && in[1] < bound && in[2] < bound && (fl[in[1]] & 3) && (!cb_only || (fl[in[2]] & 4))) {
+            uint32_t p = in[1], n = 1;
+            if (fl[p] & 1) {   // a whole output: its components from the variable's type
+                for (size_t j = 5; j < first_fn;) { uint32_t oj = w[j] & 0xffff, lj = w[j] >> 16; if (oj == LM_Variable && lj >= 4 && w[j + 2] == p) { n = ty[ptee[w[j + 1]]]; break; } j += lj; }
+            }
+            if (n < 1 || n > 4 || !t_fvec[n]) FAIL("a store of %u components", n);
+            uint32_t gt = nb++, s1 = nb++, lt = nb++, s2 = nb++;
+            uint32_t x[22] = {5u << 16 | LM_FOrdGreaterThan, t_bvec[n], gt, in[2], c_vhi[n], 6u << 16 | LM_Select, t_fvec[n], s1, gt, c_vhi[n], in[2],
+                              5u << 16 | LM_FOrdLessThan, t_bvec[n], lt, s1, c_vlo[n], 6u << 16 | LM_Select, t_fvec[n], s2, lt, c_vlo[n], s1};
+            if (!put_n(&o, x, 22) || !put_n(&o, in, len)) FAIL("out of memory");
+            o.w[o.n - len + 2] = s2;
+            (*sites)++;
+            i += len; continue;
+        }
+        if (!put_n(&o, in, len)) FAIL("out of memory");
+        i += len;
+    }
+    o.w[3] = nb;
+    free(fl); free(loc); free(ty); free(ptee); free(root); free(vsc);
+    if (!*sites) { free(o.w); return NULL; }
+    *out_nw = o.n; return o.w;
+fail:
+    free(fl); free(loc); free(ty); free(ptee); free(root); free(vsc); free(psc); free(o.w);
+    *sites = 0;
+    return NULL;
+#undef FAIL
+}
+// PEANUTS end

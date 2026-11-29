@@ -437,6 +437,31 @@ static void fout_masks(const vka_shader *fs, const vka_gkey *k, uint32_t *um, ui
         if (c && (fs->e->fout_mask >> i & 1) && (fs->e->fout_types >> (2 * i) & 3) == DMSH_VK_TYPE_FLOAT) { if (c == 1) *um |= 1u << i; else *sm |= 1u << i; }
     }
 }
+// PEANUTS begin: DM_VK_F16_LIMIT (default 0, off; read once): 1 holds the pixel shader's float colour outputs that come straight from a constant buffer to [-65504, 65504]
+// where they meet a float16 attachment (R16 / R16G16 / R16G16B16 / R16G16B16A16_SFLOAT), 2 every float output there. A value beyond that range stored into such a target
+// is the device's choice: +infinity on Apple's A19 Pro, 65504 on the M1 Pro (nxnative pull request #1128, not merged there; our own code, vka_spvpatch.c
+// vka_spv_fout_limit16 says what it found on Super Mario Odyssey). Only a library pixel shader's base module (no other variant, no retyped textures): the mask below
+// is part of the pipeline's key through its attachment formats, and the fragment shader library is keyed by the module, so each pipeline gets the module its targets need
+static int lim16_mode(void) {
+    static _Atomic int m = -1;
+    int v = atomic_load(&m);
+    if (v >= 0) return v;
+    const char *e = getenv("DM_VK_F16_LIMIT"); v = e ? atoi(e) : 0; if (v < 0 || v > 2) v = 0;
+    int was = -1;
+    if (atomic_compare_exchange_strong(&m, &was, v) && v)
+        VLOG("float16 targets: colour outputs held to +-65504 where they meet a float16 attachment (DM_VK_F16_LIMIT=%d: %s)", v, v == 1 ? "values straight from a constant buffer" : "every float output");
+    return atomic_load(&m);
+}
+static uint32_t lim16_mask(const vka_shader *fs, const vka_gkey *k) {
+    uint32_t m = 0;
+    for (uint32_t i = 0; i < k->ncolor && i < 8; i++) {
+        uint32_t f = k->cfmt[i];
+        if ((f == VK_FORMAT_R16_SFLOAT || f == VK_FORMAT_R16G16_SFLOAT || f == VK_FORMAT_R16G16B16_SFLOAT || f == VK_FORMAT_R16G16B16A16_SFLOAT)
+            && (fs->e->fout_mask >> i & 1) && (fs->e->fout_types >> (2 * i) & 3) == DMSH_VK_TYPE_FLOAT) m |= 1u << i;
+    }
+    return m;
+}
+// PEANUTS end
 // 0 = a stage's module is missing (logged by vka_shader_module)
 static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_layout *lay, const vka_gkey *k) {
     memset(P, 0, sizeof *P);
@@ -467,6 +492,13 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
             if (lm) mod = lm;
         }
         if (!mod) return 0;
+        // PEANUTS begin: DM_VK_F16_LIMIT (lim16_mode): a library pixel shader's base module with its outputs into float16 targets held to that format's range
+        if (fs && k->fs_variant == DMSH_VK_MOD_BASE && lim16_mode() && s->key == s->e->key && !s->memu && !s->inst_bind && mod == vka_shader_module(s, DMSH_VK_MOD_BASE)) {
+            int lrg = vka_shader_tex_range(s); uint32_t lm = lrg >= 0 && lrg < 5 && (k->tex_u[lrg] | k->tex_s[lrg]) ? 0 : lim16_mask(s, k);
+            VkShaderModule l = lm ? vka_shader_lim_module(s, lm, lim16_mode() == 1) : VK_NULL_HANDLE;
+            if (l) mod = l;
+        }
+        // PEANUTS end
         // A task or mesh module that reads its subgroup lanes, with its specialization constants folded in instead of VkSpecializationInfo (vka_shader_spec_module)
         VkShaderModule frz = order[i] >= 6 ? vka_shader_spec_module(s, gl) : VK_NULL_HANDLE;
         if (frz) mod = frz;
