@@ -1500,51 +1500,10 @@ public final class MainActivity extends Activity {
         launchHud(g, gd, dump, pickPack, p);
     }
 
-    /**
-     * PEANUTS(personal build fold13): the HUD at the edges without Prepare. With Display › Fill (not stretched), a profile with hud_fill_layout rows and a pack
-     * without an overlay near this screen's layer (HudFill.overlay), or with one an earlier app or game version made (HudMakeUi.stale), it is made first behind
-     * a short wait (HudMakeUi); then launchShaders, as before. The screen's landscape shape: the launcher may stand upright while the game plays across.
-     * Also the other shapes this device has shown (HudFill.shapes: a foldable's other screen), one after the other, so folding or unfolding needs no
-     * new wait at the next start
-     */
+    /** PEANUTS(personal build fold13): the HUD at the edges is Prepare's only (Théo, 30/11: all by hand, no HUD made at a start): the launch goes on */
     private void launchHud(Game g, File gd, boolean dump, Runnable pickPack, Pack p) {
         if (isFinishing() || isDestroyed()) return;
-        long version;
-        try { version = Long.parseLong(p.gameVersion(gd)); } catch (RuntimeException e) { version = -1; }
-        java.util.List<String> sizes = hudSizesToMake(g, gd, p);
-        if (sizes.isEmpty() || version < 0 || !dump) { launchShaders(g, gd, dump, pickPack); return; }   // a pack without its game files (not a dump) cannot make one: the HUD stays at the centre
-        makeHuds(g, gd, dump, pickPack, version, sizes, 0);
-    }
-
-    /** PEANUTS(personal build fold13): the overlays of sizes from i on, one job at a time (HudMakeUi), then launchShaders */
-    private void makeHuds(Game g, File gd, boolean dump, Runnable pickPack, long version, java.util.List<String> sizes, int i) {
-        if (isFinishing() || isDestroyed()) return;
-        if (i >= sizes.size()) { launchShaders(g, gd, dump, pickPack); return; }
-        Runnable next = () -> makeHuds(g, gd, dump, pickPack, version, sizes, i + 1);
-        if (dev.peanuts.build.HudMakeUi.make(this, g.titleId, new File(g.packDir), gd, version, sizes.get(i), next)) return;
-        next.run();
-    }
-
-    /** PEANUTS(personal build fold13): the layer sizes ("WxH") whose HUD overlays this start makes, this screen's first, then the other shapes the device
-     *  has shown (HudFill.shapes); none already made by this app and game version (launchHud) */
-    private java.util.List<String> hudSizesToMake(Game g, File gd, Pack p) {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        if (!GameSettings.filling(this, g.titleId) || Prefs.stretch(this, g.titleId)) return out;
-        Profile prof = Profile.of(g.titleId);
-        if (prof == null || !prof.hudFill) return out;
-        android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
-        java.util.List<String> shapes = new java.util.ArrayList<>();
-        shapes.add(ScreenShape.ratio(Math.max(b.width(), b.height()), Math.min(b.width(), b.height()), false));
-        shapes.addAll(HudFill.shapes(getExternalFilesDir(null)));
-        java.util.Set<Integer> seen = new java.util.HashSet<>();
-        for (String shape : shapes) {
-            int key = HudFill.layerKey(shape);
-            if (key == 0 || !seen.add(key)) continue;
-            File have = HudFill.overlay(p.huds, new File(g.packDir), key);
-            if (have != null && !dev.peanuts.build.HudMakeUi.stale(have, p.gameVersion(gd))) continue;
-            out.add(key > 0 ? "1280x" + key : -key + "x720");
-        }
-        return out;
+        launchShaders(g, gd, dump, pickPack);
     }
 
     /** PEANUTS: the profile's shader inputs for the in-place shader upgrade (ShaderUpgradeUi: a library of other shader tables gets none), null without a profile */
