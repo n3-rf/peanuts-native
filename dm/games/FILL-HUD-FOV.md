@@ -148,11 +148,11 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967cc4	48010034	1f2003d5
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
 ```
-fold13c: those `shift_add` rows sit in the shared doUpdateMatrix, so every perspective projection moves. SMO's HUD stays (seen right on the Fold):
-it keeps them. Mario Kart 8 Deluxe (a perspective projection per player for the race HUD, 0x3ce73c) and Breath of the Wild (its HUD moved
-15 % at View height 15 % on the Fold) use one `shift_set` row in the game camera's own update instead: MK8 `m0x3cc3d0`, after the race
-view's copy of the camera's offset; BOTW `m0x10edae4`, after 0x10eda5c copied the camera into the main projection.
-(SMO's would be `m0x73deb4 6bca01bd 7fba00bd` in setNearFarFovyAspect.)
+fold13e: those `shift_add` rows sit in the shared doUpdateMatrix, so every perspective projection would move, the HUD's too (MK8 and BOTW
+draw theirs with one). The stub now skips a projection whose near and far are exactly 1.0 and 10000.0: sead's defaults, which the HUD and 2D layer
+projections of all three games keep and their cameras never have. So the same rows serve any sead game, found by
+`dm/tools/find_sead_projection.py`. `shift_set` stays for a game where that test does not hold: one row in the camera's own update (MK8 would be
+`m0x3cc3d0 081d41f9 1fb800bd`, BOTW `m0x10edae4 76620039 7fca00bd`, SMO `m0x73deb4 6bca01bd 7fba00bd`).
 
 `dm/tools/find_sead_projection.py <main>` finds these sites in another sead game (to check by hand, then write as rows).
 

@@ -56,25 +56,29 @@ int main(void) {
    memset(image,0,sizeof image);put(0x304,0x1e220822);
    assert(fov_plan_apply(&p,image,sizeof image,base,page,0,NULL)==-3 && get(0x300)==0);   // no code page: nothing
    assert(fov_plan_apply(&p,image,sizeof image,base,page,base+0x8000000,st)==2);
-   assert(get(0x304)==(0x94000000u|(((0x8000000u+64)-0x304)/4)));
+   assert(get(0x304)==(0x94000000u|(((0x8000000u+4*FOV_STUB_WORDS)-0x304)/4)));
    float mx;memcpy(&mx,&st[FOV_STUB_WORDS+6],4);
    assert(st[FOV_STUB_WORDS]==0x1e220822 && st[FOV_STUB_WORDS+1]==0x3c9f0fff && st[FOV_STUB_WORDS+2]==0x1c00009f && st[FOV_STUB_WORDS+3]==0x1e3f5842
           && st[FOV_STUB_WORDS+4]==0x3cc107ff && st[FOV_STUB_WORDS+5]==0xd65f03c0 && mx>2.9670f && mx<2.9671f && st[0]==0);
    memset(image,0,sizeof image);put(0x304,0x1e220822);
    assert(fov_plan_apply(&p,image,sizeof image,base,page,base+0x10000000,st)==-3);   // a BL reaches 128 MiB
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,clamp_fmul,m0x304,2208221e,1f2003d5",bid,&p)==-1); }   // the new word is an FMUL
- // shift_add: a B to row i's stub, the stub the load ; SUB SP ; STR X16 ; STR D31 ; ADRP X16 ; LDR S31,[X16,#8] ; FADD ; LDR D31 ; LDR X16 ; ADD SP ; B back
+ // shift_add: a B to row i's stub: the load ; SUB SP ; STP X16,X17 ; STR Q31 ; LDR W16/W17 near, far of the projection (x0+0x98) ; not 1.0 / 10000.0
+ // (a HUD's) ? ADRP X16 ; LDR S31,[X16,#8] ; FADD ; LDR Q31 ; LDP X16,X17 ; ADD SP ; B back
  { const char *c="b424be150a8e7d78701cbe7a439d9ebf,word,m0x400,48010034,1f2003d5;b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,a5283f1e";
    assert(fov_plan_parse(c,bid,&p)==2 && fov_plan_needs_code(&p) && fov_plan_has_shift(&p) && !fov_plan_has_fov(&p));uint32_t st[2*FOV_STUB_WORDS]={0};
    memset(image,0,sizeof image);put(0x400,0x34000148);put(0x404,0x2d569404);
    uint64_t code=base+0x8000000;
    assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==2);
-   assert(get(0x400)==0xd503201f && get(0x404)==(0x14000000u|(((0x8000000u+64)-0x404)/4)));
-   const uint32_t *t=st+FOV_STUB_WORDS;uint64_t at=code+64;
-   assert(t[0]==0x2d569404 && t[1]==0xd10083ff && t[2]==0xf90003f0 && t[3]==0x3d8007ff && (t[4]&0x9f00001f)==0x90000010);
-   assert(adrp_imm(t[4])==(uint32_t)(((page>>12)-((at+16)>>12))&0x1fffff) && t[5]==(0xbd40021fu|((FOV_SLOT_SHIFT/4)<<10)));
-   assert(t[6]==0x1e3f28a5 && t[7]==0x3dc007ff && t[8]==0xf94003f0 && t[9]==0x910083ff);
-   int32_t bd=(int32_t)(t[10]<<6)>>6;assert((t[10]&0xfc000000u)==0x14000000u && (int64_t)at+40+4*(int64_t)bd==(int64_t)(base+0x404+4));
+   assert(get(0x400)==0xd503201f && get(0x404)==(0x14000000u|(((0x8000000u+4*FOV_STUB_WORDS)-0x404)/4)));
+   const uint32_t *t=st+FOV_STUB_WORDS;uint64_t at=code+4*FOV_STUB_WORDS;
+   assert(t[0]==0x2d569404 && t[1]==0xd10083ff && t[2]==0xa90047f0 && t[3]==0x3d8007ff && t[4]==0xb9409810 && t[5]==0xb9409c11);
+   assert(t[6]==0x52091a10 && t[7]==0x350000b0 && t[8]==0x52a8c390 && t[9]==0x72880010 && t[10]==0x4a100231 && t[11]==0x34000091);
+   assert((t[12]&0x9f00001f)==0x90000010 && adrp_imm(t[12])==(uint32_t)(((page>>12)-((at+48)>>12))&0x1fffff) && t[13]==(0xbd40021fu|((FOV_SLOT_SHIFT/4)<<10)));
+   assert(t[14]==0x1e3f28a5 && t[15]==0x3dc007ff && t[16]==0xa94047f0 && t[17]==0x910083ff);
+   int32_t bd=(int32_t)(t[18]<<6)>>6;assert((t[18]&0xfc000000u)==0x14000000u && (int64_t)at+72+4*(int64_t)bd==(int64_t)(base+0x404+4));
+   // LDR S3,[X0,#0xb8] (screen-to-world): near at 0x98 too; LDP with the FADD on the first register: near = imm - 0x20
+   assert(fov_shift_near(0xbd40b803,0x1e3f2863)==0x98 && fov_shift_near(0x2d569404,0x1e3f2884)==0x94 && fov_shift_near(0x3dc007ff,0x1e3f2863)==-1);
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,a5282f1e",bid,&p)==-1);   // the FADD adds S15, not S31
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,a5243f1e",bid,&p)==-1);   // not FADD Sd,Sd (n differs)
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,05000094,a5283f1e",bid,&p)==-1);   // a BL cannot move
@@ -86,7 +90,7 @@ int main(void) {
    assert(fov_plan_parse(c,bid,&p)==1 && fov_plan_needs_code(&p) && fov_plan_has_shift(&p) && !fov_plan_has_fov(&p));uint32_t st[FOV_STUB_WORDS]={0};
    memset(image,0,sizeof image);put(0x404,0xbd01ca6b);uint64_t code=base+0x8000000;
    assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==1 && get(0x404)==(0x14000000u|((0x8000000u-0x404)/4)));
-   assert(st[0]==0xbd01ca6b && st[5]==(0xbd40021fu|((FOV_SLOT_SHIFT/4)<<10)) && st[6]==0xbd00ba7f && st[7]==0x3dc007ff);
+   assert(st[0]==0xbd01ca6b && st[4]==0xd503201f && st[11]==0xd503201f && st[13]==(0xbd40021fu|((FOV_SLOT_SHIFT/4)<<10)) && st[14]==0xbd00ba7f && st[15]==0x3dc007ff);   // no HUD test: NOPs
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,7eba00bd",bid,&p)==-1);   // S30: the stub loads S31
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,1fba00bd",bid,&p)==-1);   // X16 is the stub's page register
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,ffbb00bd",bid,&p)==-1);   // SP moves in the stub
@@ -97,7 +101,9 @@ int main(void) {
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,101d41f9,1fb800bd",bid,&p)==-1);   // LDR X16: the stub restores X16
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,1f0040bd,1fb800bd",bid,&p)==-1);   // LDR S31: the stub restores Q31
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,03b840bd,a5283f1e",bid,&p)==-1);   // LDR S3 then FADD S5: another register
-   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,84283f1e",bid,&p)==1); }  // LDP S4,S5: FADD S4 is fine too
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,84283f1e",bid,&p)==1);    // LDP S4,S5: FADD S4 is fine too
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,23ba40bd,63283f1e",bid,&p)==-1);   // LDR S3,[X17]: the stub's X17
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,3fba00bd",bid,&p)==-1); }  // STR S31,[X17]: the stub's X17
  // another build: no row; malformed specs
  assert(fov_plan_parse(s,"dddddddddddddddddddddddddddddddd",&p)==0 && p.n==0);
  assert(fov_plan_parse("",bid,&p)==0);
@@ -134,7 +140,7 @@ int main(void) {
                 if r[2]=='shift_add': self.assertEqual(w&0xfffffc00,0x1e3f2800,r);self.assertEqual(w&31,(w>>5)&31,r)
                 if r[2]=='shift_set': self.assertEqual(w&0xffc0001f,0xbd00001f,r);self.assertNotIn((w>>5)&31,(16,31),r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,33)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 8 (6 + View height 2), Mario Kart 8 Deluxe 4.0.1 9 (5 + View height 4)
+        self.assertEqual(seen,36)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')

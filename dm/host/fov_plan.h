@@ -39,7 +39,7 @@
 #define FOV_SHIFT_MIN -50   // View height: % of the view height the projection's centre moves (positive: the picture goes down)
 #define FOV_SHIFT_MAX 50
 #define FOV_MAX_RAD 2.96705972839036f   // 170 degrees
-#define FOV_STUB_WORDS 16
+#define FOV_STUB_WORDS 20
 struct fov_row {
   char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add, 'S' shift_set
   uint64_t off;
@@ -53,7 +53,7 @@ static inline int fov_is_adrp(uint32_t w) { return (w & 0x9f000000u) == 0x900000
 static inline int fov_is_ldr_s(uint32_t w) { return (w & 0xffc00000u) == 0xbd400000u; }
 static inline int fov_is_fmul_s(uint32_t w) { return (w & 0xffe0fc00u) == 0x1e200800u; }
 // STR S31,[Xn,#imm] (unsigned offset) with n not 16 (the stub's page register) nor 31 (SP moves in the stub): shift_set's new word
-static inline int fov_is_str_shift(uint32_t w) { unsigned n = (w >> 5) & 31; return (w & 0xffc0001fu) == 0xbd00001fu && n != 16 && n != 31; }
+static inline int fov_is_str_shift(uint32_t w) { unsigned n = (w >> 5) & 31; return (w & 0xffc0001fu) == 0xbd00001fu && n != 16 && n != 17 && n != 31; }
 // The moved word's registers (fov_movable words: a load or store). A pair (LDP/STP) has a second register; may_load is also set for LDRS*/LDR Q,
 // to be safe; write-back is the pre/post-indexed forms. The stub must find its X16, Q31 and the store's base as it left them.
 static inline int fov_ls_pair(uint32_t e) { return (e & 0x3a000000u) == 0x28000000u; }
@@ -74,8 +74,11 @@ static inline int fov_moved_ok(uint32_t e) {
   return !(fov_ls_writeback(e) && n == 16);
 }
 // shift_add: the moved word loads the FADD's register (S d, or the second of a pair)
+static inline int fov_shift_near(uint32_t e, uint32_t fadd);
 static inline int fov_shift_add_ok(uint32_t e, uint32_t fadd) {
-  unsigned d = fadd & 31;
+  unsigned d = fadd & 31, n = (e >> 5) & 31;
+  if (n == 16 || n == 17 || n == 31 || fov_ls_writeback(e) || fov_shift_near(e, fadd) < 0)   // the stub reads near and far through Xn (fold13e)
+    return 0;
   return fov_ls_vector(e) && fov_ls_may_load(e) && fov_moved_ok(e) && ((e & 31) == d || (fov_ls_pair(e) && ((e >> 10) & 31) == d));
 }
 // shift_set: the moved word changes neither the store's base Xn (a load into it, a write-back to it) nor the stub's registers
@@ -117,24 +120,57 @@ static inline void fov_stub(uint32_t *out, uint32_t fmul) {
   for (unsigned i = 7; i < FOV_STUB_WORDS; i++)
     out[i] = 0;
 }
-// The View height stub at `at` (its address), for a site at `site` and the page at `page`: 0 when the ADRP or the B back cannot reach
-static inline int fov_shift_stub(uint32_t *out, uint64_t at, uint32_t load, uint32_t fadd, uint64_t site, uint64_t page) {
-  int64_t pd = (int64_t)(page >> 12) - (int64_t)((at + 16) >> 12), bd = ((int64_t)(site + 4) - (int64_t)(at + 40)) / 4;
+// shift_add's projection: near's offset in it, from the moved load of offset y (sead: near, far, fovy, sin, cos, tan, aspect, offset x, offset y):
+// LDR S,[Xn,#near+0x20], or LDP S,S,[Xn,#near+0x1c] with the FADD on the second (on the first: [Xn,#near+0x20]). -1 for another form
+static inline int fov_shift_near(uint32_t e, uint32_t fadd) {
+  int off;
+  if ((e & 0xffc00000u) == 0xbd400000u) off = (int)((e >> 10) & 0xfff) * 4 - 0x20;   // LDR S unsigned offset
+  else if ((e & 0xffc00000u) == 0x2d400000u) {   // LDP S signed offset
+    int imm = (int)((e >> 15) & 0x7f);
+    imm = (imm & 64 ? imm - 128 : imm) * 4;
+    off = imm - (((e >> 10) & 31) == (fadd & 31) ? 0x1c : 0x20);
+  } else return -1;
+  return off >= 0 && off + 4 <= 0x3ffc ? off : -1;
+}
+// The View height stub at `at` (its address), for a site at `site` and the page at `page`: 0 when the ADRP or the B back cannot reach.
+//   the moved word ; SUB SP,#32 ; STP X16,X17,[SP] ; STR Q31,[SP,#16] ;
+//   (shift_add) LDR W16,[Xn,#near] ; LDR W17,[Xn,#near+4] ; EOR W16,#1.0f ; CBNZ W16,apply ; MOVZ/MOVK W16,10000.0f ; EOR W17,W17,W16 ; CBZ W17,skip ;
+//   apply: ADRP X16,page ; LDR S31,[X16,#shift] ; the FADD or STR ; skip: LDR Q31 ; LDP X16,X17 ; ADD SP ; B back
+// fold13e: a projection with near 1.0 and far 10000.0 exactly is a HUD's or a 2D layer's (sead's defaults: BOTW, MK8 and SMO build theirs so, their
+// cameras never are): shift_add leaves it alone, so View height moves the game's picture and not its HUD, in any sead game. shift_set (one projection
+// already) has no test: NOPs there. NZCV is not touched
+static inline int fov_shift_stub(uint32_t *out, uint64_t at, uint32_t load, uint32_t word, uint64_t site, uint64_t page) {
+  int64_t pd = (int64_t)(page >> 12) - (int64_t)((at + 48) >> 12), bd = ((int64_t)(site + 4) - (int64_t)(at + 72)) / 4;
   if (pd < -(1 << 20) || pd >= (1 << 20) || bd < -(1 << 25) || bd >= (1 << 25))
     return 0;
   uint32_t imm = (uint32_t)pd & 0x1fffff;
+  int filter = fov_is_fadd_shift(word), near = filter ? fov_shift_near(load, word) : 0;
+  if (near < 0)
+    return 0;
+  uint32_t n = (load >> 5) & 31;
   out[0] = load;
   out[1] = 0xd10083ffu;   // SUB SP,SP,#32
-  out[2] = 0xf90003f0u;   // STR X16,[SP]
+  out[2] = 0xa90047f0u;   // STP X16,X17,[SP]
   out[3] = 0x3d8007ffu;   // STR Q31,[SP,#16] (all 128 bits: the site is mid-function)
-  out[4] = 0x90000010u | ((imm & 3) << 29) | ((imm >> 2) << 5);   // ADRP X16,page
-  out[5] = 0xbd40021fu | ((uint32_t)(((page & 0xfff) + FOV_SLOT_SHIFT) / 4) << 10);   // LDR S31,[X16,#shift]
-  out[6] = fadd;
-  out[7] = 0x3dc007ffu;   // LDR Q31,[SP,#16]
-  out[8] = 0xf94003f0u;   // LDR X16,[SP]
-  out[9] = 0x910083ffu;   // ADD SP,SP,#32
-  out[10] = 0x14000000u | ((uint32_t)bd & 0x3ffffffu);   // B back
-  for (unsigned i = 11; i < FOV_STUB_WORDS; i++)
+  out[4] = 0xb9400010u | ((uint32_t)(near / 4) << 10) | (n << 5);         // LDR W16,[Xn,#near]
+  out[5] = 0xb9400011u | ((uint32_t)(near / 4 + 1) << 10) | (n << 5);     // LDR W17,[Xn,#far]
+  out[6] = 0x52091a10u;   // EOR W16,W16,#0x3f800000 (1.0f)
+  out[7] = 0x35000000u | (5u << 5) | 16;   // CBNZ W16,apply
+  out[8] = 0x52a8c390u;   // MOVZ W16,#0x461c,LSL #16
+  out[9] = 0x72880010u;   // MOVK W16,#0x4000 (10000.0f)
+  out[10] = 0x4a100231u;  // EOR W17,W17,W16
+  out[11] = 0x34000000u | (4u << 5) | 17;  // CBZ W17,skip
+  if (!filter)
+    for (unsigned i = 4; i <= 11; i++)
+      out[i] = 0xd503201fu;   // NOP
+  out[12] = 0x90000010u | ((imm & 3) << 29) | ((imm >> 2) << 5);   // ADRP X16,page
+  out[13] = 0xbd40021fu | ((uint32_t)(((page & 0xfff) + FOV_SLOT_SHIFT) / 4) << 10);   // LDR S31,[X16,#shift]
+  out[14] = word;
+  out[15] = 0x3dc007ffu;  // LDR Q31,[SP,#16]
+  out[16] = 0xa94047f0u;  // LDP X16,X17,[SP]
+  out[17] = 0x910083ffu;  // ADD SP,SP,#32
+  out[18] = 0x14000000u | ((uint32_t)bd & 0x3ffffffu);   // B back
+  for (unsigned i = 19; i < FOV_STUB_WORDS; i++)
     out[i] = 0;
   return 1;
 }
