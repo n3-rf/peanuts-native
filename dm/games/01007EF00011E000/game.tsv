@@ -130,17 +130,22 @@ aspect_plan	8e9978d50bdd20b4c8395a106c27ffde	ratio_fmov	m0x15c2148	0018211e
 # 0xf72e20, given the half height 360 * tall (tall = (16/9) / shape on a screen taller than 16:9) in place of half the lyt1 height: adrp x9 to the
 # loader's page in place of the needless save of x28. The HUD overlay (hud_fill below) makes the layouts' lyt1 frame that tall too, as the Fold's
 # env lines that were seen right did (576 and a 1280x1152 lyt1). Wider shapes keep 720 high layers (tall 1).
-aspect_plan	cd57b23fa4bbad65803d9788c01821ee	ratio_fmov	m0x124a79c	0018211e
-aspect_plan	cd57b23fa4bbad65803d9788c01821ee	ratio_fmov	m0x10edb0c	0018211e
-aspect_plan	cd57b23fa4bbad65803d9788c01821ee	ratio_fmov	m0xeb4a28	00b040bd
+# PEANUTS(personal build fold13): the ratio rows call a stub that gives the shape from the loader's page (call_ratio, tail_ratio), and the 2D
+# projections take 640 * wide as their half width (page_ldr_w640): with DM_FILL_LIVE=1 they follow Fill and the screen's shape while the game runs
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	call_ratio	m0x124a79c	0018211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	call_ratio	m0x10edb0c	0018211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	tail_ratio	m0xeb4a28	00b040bd
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_adrp	m0xf72d58	fcb300f9	09000090
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d64	210c402d	210040bd
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldp_h360	m0xf72d68	00102c1e	2009402d
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d78	6208201e	1f2003d5
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d7c	6388201e	4340211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_w640	m0xf72d80	2508201e	250140bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d84	2488201e	a440211e
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72e04	fcb340f9	1f2003d5
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_adrp	m0xf72e28	fccb00f9	09000090
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_h360	m0xf72e4c	4a08201e	2a0140bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_w640	m0xf72e50	2908201e	290140bd
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72f04	fccb40f9	1f2003d5
 # PEANUTS end
 # PEANUTS(personal build fold12) begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1

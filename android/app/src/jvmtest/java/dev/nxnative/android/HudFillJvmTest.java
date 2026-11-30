@@ -63,7 +63,13 @@ public final class HudFillJvmTest {
         check(HudFill.envLine(env, huds, pack, "2176:1968", ratioOnly, smo, note) == null && note[0] != null, "a plan without layer rows: nothing, and why");
         note[0] = null;
         check(HudFill.envLine(env, huds, pack, null, plan, smo, note) == null && note[0] == null, "no Fill: nothing");
-        check(HudFill.envLine(env, huds, pack, "21:9", plan, smo, note) == null && note[0] == null, "a wide screen: nothing");
+        check(HudFill.envLine(env, huds, pack, "21:9", plan, smo, note) == null && note[0] != null, "a wide screen without its overlay: nothing, and why");
+        // PEANUTS(personal build fold13): a wider screen's layer (-W) and its overlay
+        check(HudFill.layerKey("20:9") == -1600 && HudFill.layerKey("10:9") == 1152 && HudFill.layerKey("16:9") == 0, "layer keys");
+        Files.createDirectories(new File(pack, "hud_fill/1600x720").toPath());
+        huds.put(-1600, "hud_fill/1600x720");
+        check(new File(pack, "hud_fill/1600x720").equals(HudFill.overlay(huds, pack, -1590)) && HudFill.overlay(huds, pack, 1600) == null, "a wider overlay, never for a taller layer");
+        huds.remove(-1600);
         check(HudFill.envLine(env, new LinkedHashMap<>(), pack, "2176:1968", plan, smo, note) == null && note[0] != null && note[0].contains("Prepare again"), "a pack from before HUD fill: nothing, and Prepare again");
         note[0] = null;
         check(HudFill.hasRow("a\t1\nhud_fill\t1152\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), "hud_fill")

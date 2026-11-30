@@ -83,7 +83,12 @@ final class Pack {
         }
         for (String v : rows.getOrDefault("hud_fill", List.of())) {   // PEANUTS(personal build fold11): HudFill
             String[] c = v.split("	", 2);
-            if (c.length == 2 && c[0].trim().matches("[0-9]{3,4}")) huds.put(Integer.parseInt(c[0].trim()), c[1]);
+            String k = c.length == 2 ? c[0].trim() : "";   // fold13: "<H>" (1280 x H), or "<W>x<H>": the key is H for a taller layer, -W for a wider one (HudFill.layerKey)
+            if (k.matches("[0-9]{3,4}")) huds.put(Integer.parseInt(k), c[1]);
+            else if (k.matches("[0-9]{3,4}x[0-9]{3,4}")) {
+                int w = Integer.parseInt(k.substring(0, k.indexOf('x'))), h = Integer.parseInt(k.substring(k.indexOf('x') + 1));
+                if (w == 1280 && h > 720) huds.put(h, c[1]); else if (h == 720 && w > 1280) huds.put(-w, c[1]);
+            }
         }
         for (String v : rows.getOrDefault("variant", List.of())) {   // PEANUTS: variants the pack step found complete (pack_android.py variant_overlays)
             String[] c = v.split("\t", 2);

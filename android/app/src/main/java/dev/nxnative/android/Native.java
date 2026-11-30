@@ -200,6 +200,8 @@ final class Native {
     static native void fovSet(int pct);
     /** PEANUTS(personal build fold12): whether this run's camera reads the field of view page (loader.c nxhost_fov_active): false without, or with a host that has no such call */
     static native boolean fovActive();
+    /** PEANUTS(personal build fold13): the picture's shape while the game runs, w:h (0, 0: 16:9, Fit), and the host's aspect page with it (loader.c nxhost_aspect_set): true when rows follow it */
+    static native boolean aspectSet(int w, int h);
     /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_draw.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
     static native int ndsrStatus();
     /** The skipped-work warning (vka_exec.c nxhost_skip_status): "<percent> <causes>" once the replay skipped a large share of the game's draws for causes of the GPU driver, "" before or when it is off; SkipNotice reads it */

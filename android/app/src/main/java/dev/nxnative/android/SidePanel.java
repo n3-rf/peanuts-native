@@ -751,10 +751,12 @@ final class SidePanel extends FrameLayout {
         // PEANUTS begin: Fill is kept at once and applies at the next start (the game's own shape number is set before its code is sealed: aspect_plan.h);
         // Fit and Stretch after Fill clear it. One line says when this run and the stored choice differ
         TextView fillNow = new TextView(act);
+        boolean fillLive = ga != null && ga.runFillLive();   // PEANUTS(personal build fold13): Fill follows at once (GameActivity.fillLiveUpdate)
         Runnable fillNote = () -> {
             boolean want = canFill && GameSettings.filling(act, game());
             fillNow.setVisibility(canFill && want != fillRun ? VISIBLE : GONE);
-            fillNow.setText(want ? "Restart the game to apply Fill." : "Restart the game to leave Fill.");
+            fillNow.setText(fillLive ? (want ? "Fill applies now; the HUD at the screen's edges follows at the next start." : "Fit applies now; restart to put the HUD back as the game has it.")
+                    : want ? "Restart the game to apply Fill." : "Restart the game to leave Fill.");
         };
         fit.setOnCheckedChangeListener((g, id) -> {
             if (canFill) {
@@ -763,6 +765,7 @@ final class SidePanel extends FrameLayout {
                 fillNote.run();
             }
             send.run();
+            if (fillLive) ga.fillLiveUpdate();   // PEANUTS(personal build fold13)
         });
         // PEANUTS end
         ss.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -774,7 +777,7 @@ final class SidePanel extends FrameLayout {
         box.addView(sl);
         box.addView(ss);
         if (ga != null && ga.runFov()) fovRows(ga);   // PEANUTS(personal build fold12): Field of view, under Size
-        if (canFill) note("Fill makes the game draw for this screen's shape, so nothing is stretched and there are no bars: from the next start."
+        if (canFill) note("Fill makes the game draw for this screen's shape, so nothing is stretched and there are no bars: " + (fillLive ? "now, and when the screen folds or turns." : "from the next start.")
                 + (Profile.of(game()).aspectUntested ? " Untested on this game: it may look wrong or not start; pick Fit to go back." : ""));   // PEANUTS
         note(dev.peanuts.smooth.DevView.panel(act, live ? "Fit keeps the game's shape, Stretch fills the screen; below 100 % the picture is smaller, with black around it. Applies now, kept for this game."
                 : "Applies at the next start (this run takes no live changes: DM_CTL is off)."));   // PEANUTS: Developer view off: player words (DevView.panel)

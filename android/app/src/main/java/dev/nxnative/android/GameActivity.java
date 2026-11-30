@@ -1166,6 +1166,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             float picAspect = 16f / 9f;
             String ctl = null;
             boolean fovLive = false;   // PEANUTS(personal build fold12): DM_FOV_LIVE, the last line
+            boolean fillLive = false, aspectPlanPassed = false;   // PEANUTS(personal build fold13): DM_FILL_LIVE, and an aspect plan in force
             for (String kv : env) {   // the last line wins, as for the host
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
@@ -1176,10 +1177,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 }
                 if (kv.startsWith("DM_CTL=")) ctl = kv.substring(7).trim();
                 if (kv.startsWith("DM_FOV_LIVE=")) fovLive = kv.substring(12).trim().equals("1");   // PEANUTS(personal build fold12)
+                if (kv.startsWith("DM_FILL_LIVE=")) fillLive = kv.substring(13).trim().equals("1");   // PEANUTS(personal build fold13)
+                if (kv.startsWith("DM_ASPECT_PLAN=")) aspectPlanPassed = !kv.substring(15).trim().isEmpty();
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
             runFov = fovLive && fovPlanOk;   // PEANUTS(personal build fold12)
+            runFillLive = fillLive && aspectPlanPassed && GameSettings.fillable(this, id); runLiveShape = runFill ? runShape : null;   // PEANUTS(personal build fold13)
             controls.setAspect(picAspect);
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
@@ -1261,6 +1265,33 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static boolean fovPlanOk;   // PEANUTS(personal build fold12): settingsEnv passed fov_plan rows for this pack's main build
     private static boolean runFov;   // PEANUTS(personal build fold12): this run passed fov_plan rows with DM_FOV_LIVE=1 (the host says whether they applied: Native.fovActive)
     boolean runFov() { return runFov; }
+    // PEANUTS(personal build fold13): Fill live. The host's aspect page follows Fill and the window's shape (Native.aspectSet, loader.c nxhost_aspect_set) when
+    // DM_FILL_LIVE=1 (FoldBuild) and an aspect plan went in; the HUD overlay (HudFill) is chosen at the start only: a game reads its layouts once
+    private static boolean runFillLive;
+    private static String runLiveShape;   // the shape the host has now, null for 16:9 (Fit)
+    boolean runFillLive() { return runFillLive && hostRunning; }
+    /** The window's shape for Prepare's HUD overlays (HudFill.noteShape) */
+    private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }
+    /** Fill's shape now: the window's, when Fill is chosen and the picture is not stretched; null otherwise */
+    private String fillShapeNow() {
+        String id = titleId();
+        if (!GameSettings.filling(this, id) || Prefs.stretch(this, id)) return null;
+        android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+        return ScreenShape.ratio(b.width(), b.height(), orientationFixed());
+    }
+    /** Tell the host the shape Fill wants now, if it changed (the panel's Fit / Stretch / Fill, a fold, a turn); true when the host follows it live */
+    boolean fillLiveUpdate() {
+        if (!runFillLive()) return false;
+        String shape = fillShapeNow();
+        if (java.util.Objects.equals(shape, runLiveShape)) return true;
+        int w = 0, h = 0;
+        if (shape != null) { String[] c = shape.split(":"); w = Integer.parseInt(c[0]); h = Integer.parseInt(c[1]); }
+        Native.aspectSet(w, h);
+        runLiveShape = shape;
+        if (controls != null) controls.setAspect(shape == null ? 16f / 9f : w / (float) h);
+        Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));
+        return true;
+    }
     int runPictureSize() { return runPictureSize; }
 
     /**
@@ -1916,11 +1947,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         fitOrientation();   // a fold or an unfold changes the display: the other screen may want the other answer
         dev.peanuts.TvPicture.fit(this);   // PEANUTS: the game moved to a TV or back to the device's screen (#358)
         if (started) rotationWatch.now();   // PEANUTS: through RotationWatch, which tells the host only a change (#811)
+        fillLiveUpdate();   // PEANUTS(personal build fold13): a fold, an unfold or a turn changes Fill's shape
+        noteShape();
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); fillLiveUpdate(); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD); fold13: Fill live
     @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
 
     private static boolean gamepad(int source) {

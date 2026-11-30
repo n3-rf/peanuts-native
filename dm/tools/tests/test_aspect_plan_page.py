@@ -89,10 +89,10 @@ int main(void) {
         constants were rounded (the page holds the exact factor; the half heights round to 580 and 488 where the env line had 576 and 488)."""
         botw=[l.split('\t') for l in (ROOT/'dm/games/01007EF00011E000/game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\tcd57b23f')]
         mk8=[l.split('\t') for l in (ROOT/'dm/games/0100152000022000/game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\t158c0c73')]
-        self.assertEqual((len(botw),len(mk8)),(12,55))
+        self.assertEqual((len(botw),len(mk8)),(15,59))
         kinds=lambda rows:{k:sum(r[2]==k for r in rows) for k in {r[2] for r in rows}}
-        self.assertEqual(kinds(botw),{'ratio_fmov':3,'page_adrp':2,'page_ldp_h360':1,'page_ldr_h360':1,'word':5})
-        self.assertEqual(kinds(mk8),{'word':31,'page_adrp':9,'page_ldr_scale':2,'page_ldr_tall':7,'tall_f32_movz':4,'tall_word':2})
+        self.assertEqual(kinds(botw),{'call_ratio':2,'tail_ratio':1,'page_adrp':2,'page_ldp_h360':1,'page_ldr_h360':1,'page_ldr_w640':2,'word':6})
+        self.assertEqual(kinds(mk8),{'word':31,'page_adrp':9,'page_ldr_scale':2,'page_ldr_tall':7,'tall_f32_movz':4,'tall_word':2,'wide_f32_movz':4})
         # the hud-init blocks: adrp x8 / ldr s3,[x8] / fmul s0,s0,s3 at the seven places the Fold's env line used
         for off in ('3caae4','3cad40','3caf98','3cb1f0','3cb444','3cb698','3cb8dc'):
             self.assertIn(('page_adrp','m0x'+off,'830741bd','08000090'),[tuple(r[2:6]) for r in mk8])

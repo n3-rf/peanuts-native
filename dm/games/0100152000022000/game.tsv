@@ -112,6 +112,11 @@ aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_word	m0x3cec10	0a009072	1f2003
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec1c	8b76a852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec24	0873a852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_word	m0x3cec34	08009072	1f2003d5
+# PEANUTS(personal build fold13): the 2D views' half widths 640 and 320 of the same table times wide (wide_f32_movz), for a screen wider than 16:9
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cebf4	0884b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cebfc	0c74b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cec28	0984a852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cec38	0d74a852
 # PEANUTS end
 # PEANUTS begin: Peanuts Local (dev.peanuts.local.LdnGames): Play together marked Tested. 4.0.1: a full race between two Android devices, each as host once
 # (2026-11-29). The play hints: the game's short name, its local mode, where the player's name shows

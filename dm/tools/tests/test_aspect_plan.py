@@ -7,7 +7,7 @@ import unittest
 import os, shutil
 CC=os.environ.get('CC') or shutil.which('cc') or 'cc'   # PEANUTS(fold12): a compiler named by CC (Windows: MinGW's gcc)
 ROOT=pathlib.Path(__file__).resolve().parents[3]
-FIVE=('word','tall_word','page_adrp','page_ldr_scale','page_ldr_tall','page_ldp_half','page_ldp_h360','page_ldr_h360')   # PEANUTS(personal build fold12)
+FIVE=('word','tall_word','page_adrp','page_ldr_scale','page_ldr_tall','page_ldp_half','page_ldp_h360','page_ldr_h360','page_ldr_w640')   # PEANUTS(personal build fold12)
 class AspectPlans(unittest.TestCase):
     def test_kinds_and_transaction(self):
         c=r'''
@@ -105,7 +105,7 @@ int main(void) {
             for r in rows:
                 five=r[2] in FIVE   # PEANUTS(personal build fold12): the kinds with a new word
                 self.assertEqual(len(r),6 if five else 5,f'{tsv}: {r}')
-                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('ratio_f32','width_movz','width_u32','area_width_u32','area_height_u32','nop','ratio_fmov','ratio_movz','ratio_movk','layout_height_bl','tall_f32_movz')+FIVE)
+                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('ratio_f32','width_movz','width_u32','area_width_u32','area_height_u32','nop','ratio_fmov','ratio_movz','ratio_movk','layout_height_bl','tall_f32_movz','call_ratio','tail_ratio','call_layer_h','call_layer_w','wide_f32_movz')+FIVE)
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertRegex(r[4],r'^[0-9a-f]{8}$')
                 if five: self.assertRegex(r[5],r'^[0-9a-f]{8}$')
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')

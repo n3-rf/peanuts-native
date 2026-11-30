@@ -558,6 +558,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onResume() {
+        { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }   // PEANUTS(personal build fold13): Prepare's HUD overlays
         super.onResume();
         dev.peanuts.GameReturn.homeInRecents(this, true);   // PEANUTS(backport): Home's card in Recents again (a game's screen leaves it out while it shows: one card, the game's)
         resumed = true;
