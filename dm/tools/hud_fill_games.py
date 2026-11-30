@@ -545,8 +545,36 @@ TARGET = ['TX', 'TY', 'TZ', 'RX', 'RY', 'RZ', 'SX', 'SY', 'W', 'H']
 MK8_AXES = {'y': (40, 72, 64, 1, 9, 7, 'ty', 'h', 'sy'), 'x': (36, 68, 60, 0, 8, 6, 'tx', 'w', 'sx')}   # translation, size, scale: offsets, targets, keys
 
 
+def mk8_minimap(raw, size, log, what):
+    """PEANUTS(personal build fold13): Common/Mush/UI.bin, the mini-map's place. Its MMIU table (course x 11 screen modes, 20 bytes: scale, x, y, icon scale,
+    alpha) is what the race pages copy to rc_TvMap_00's RootPane each race (0x533368 -> 0x532c54 / 0x532c74 setScale / setTranslate, also 0x53646c and
+    0x54cb44); L_TVMap, its part in rc_RaceView_Cmn_00, stays at (0,0). A map at the right side (x >= 0.19 x 1280: 1P (455,-40) / (455,-190), battle 1P
+    (458,-60..)) goes to the corner, as rc_RaceView_Cmn_00's corner panes do: x + (W - 1280) / 2 on a wider layer, y - (H - 720) / 2 on a taller one (every
+    such map sits below the centre). The split-screen maps at x = 0 stay, and so does the hidden entry off the screen (640,640). (new bytes, entries changed)"""
+    if raw[:4] != b'IUIU' or len(raw) < 0x24: raise Error(f'{what}: not a UI.bin (IUIU)')
+    W_, H_ = hud_fill.size_of(size)
+    dx, dy = (W_ - 1280) / 2.0, (H_ - 720) / 2.0
+    n, hsz = struct.unpack_from('<HH', raw, 8)
+    out = bytearray(raw); changed = 0
+    for s in range(n):
+        so = hsz + struct.unpack_from('<I', raw, 0x10 + 4 * s)[0]
+        if raw[so:so + 4] != b'MMIU': continue
+        cols, rows = struct.unpack_from('<HH', raw, so + 4); base = so + 0x10
+        if cols != 11 or base + 20 * cols * rows > len(raw): raise Error(f'{what}: MMIU {cols}x{rows}: not the 11 screen modes of 4.0.1')
+        for k in range(cols * rows):
+            o = base + 20 * k
+            x, y = struct.unpack_from('<ff', raw, o + 4)
+            if x < MK8_THR * 1280 or abs(y) > 360: continue
+            struct.pack_into('<ff', out, o + 4, x + dx, y - dy if y < 0 else y + dy); changed += 1
+        log.append(f'  {what}: mini-map MMIU {rows} courses x {cols} modes: {changed} side maps by ({dx:+.0f}, {-dy:+.0f})')
+    return bytes(out), changed
+
+
+
+
 def mk8(raw, size, log, what):
-    """UI/cmn/race.sarc for the layer size (a height, or (W, H)): (new bytes, number of panes changed)"""
+    """UI/cmn/race.sarc for the layer size (a height, or (W, H)): (new bytes, number of panes changed); fold13: Common/Mush/UI.bin, mk8_minimap"""
+    if raw[:4] == b'IUIU': return mk8_minimap(raw, size, log, what)
     if raw[:4] != b'SARC' or raw[6:8] != b'\xff\xfe': raise Error(f'{what}: not a little-endian SARC')
     W_, H_ = hud_fill.size_of(size)
     k_h, k_w = H_ / 720.0, W_ / 1280.0
