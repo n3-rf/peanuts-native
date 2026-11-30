@@ -103,10 +103,15 @@ final class Prefs {
     static int pictureSize(Context c, String titleId) { return PictureFit.size(of(c).getInt(gameKey("picture_size", titleId), PictureFit.SIZE_MAX)); }
     static void pictureSize(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("picture_size", titleId), PictureFit.size(pct)).commit(); }
     /** PEANUTS(personal build fold12): the in-game panel's Field of view, % of the game's own (fov_plan rows, dm/host/fov_plan.h), kept per game; 100 by default */
-    static final int FOV_MIN = 25, FOV_MAX = 400, FOV_STEP = 5;   // 400 %: the stubs hold the angle under 170 degrees (fov_plan.h clamp_fmul)
+    static final int FOV_MIN = 100, FOV_MAX = 300, FOV_STEP = 5;   // fold13: 100 % to x3 (Theo: below the game's own showed nothing); the stubs hold the angle under 170 degrees (fov_plan.h clamp_fmul)
     static int fovPct(int pct) { return pct >= FOV_MIN && pct <= FOV_MAX ? Math.round(pct / (float) FOV_STEP) * FOV_STEP : 100; }
     static int fovPct(Context c, String titleId) { return fovPct(of(c).getInt(gameKey("fov_pct", titleId), 100)); }
     static void fovPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("fov_pct", titleId), fovPct(pct)).apply(); }
+    /** PEANUTS(personal build fold13): the in-game panel's View height, % of the view height the picture moves (shift_add rows, dm/host/fov_plan.h), kept per game; 0 by default */
+    static final int SHIFT_MIN = -50, SHIFT_MAX = 50, SHIFT_STEP = 5;
+    static int shiftPct(int pct) { return pct >= SHIFT_MIN && pct <= SHIFT_MAX ? Math.round(pct / (float) SHIFT_STEP) * SHIFT_STEP : 0; }
+    static int shiftPct(Context c, String titleId) { return shiftPct(of(c).getInt(gameKey("shift_pct", titleId), 0)); }
+    static void shiftPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("shift_pct", titleId), shiftPct(pct)).apply(); }
 
     /** The in-game panel's own size and text size (PanelLook: 0 Small, 1 Normal, 2 Large), for every game */
     static int panelSize(Context c) { return PanelLook.of(of(c).getInt("panel_size", PanelLook.NORMAL)); }
