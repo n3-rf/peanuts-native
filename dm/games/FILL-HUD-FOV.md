@@ -75,6 +75,22 @@ hud_fill_force	<RomFS path>	<pane>	up|down     a pane moved whatever its place
 The launcher adds the overlay only when the aspect plan in force has a row that makes the layers taller (`layout_height_bl`, `page_ldp_half`,
 `page_ldr_tall` or `tall_f32_movz`).
 
+Layer sizes (personal build fold13). An overlay is made for a 2D layer size W × H: for a screen of shape s = w/h, below 16/9 − 0.02 the layer is
+1280 × even(720 · (16/9) / s) (taller), above 16/9 + 0.02 it is even(1280 · s / (16/9)) × 720 (wider: 20:9 is 1600 × 720), else no overlay
+(`hud_fill.layer_size`). On a wider layer the side panes move by (W − 1280) / 2 toward their side with their TX keys (smo |x| ≥ 360, botw |x| ≥ 250,
+mk8 screen |x| ≥ 0.19 W), full-screen pictures get w × W/1280 (W keys, FLPA target 8), botw's lyt1 frame becomes W × 720; a pane in a corner moves
+along y on a taller layer and along x on a wider one. A taller size makes the same bytes as a `hud_fill <H>` row did. botw and mk8 also make one decision
+for a block of siblings the rule cuts (content boxes in one quadrant, within 24 of each other): it stays when a member left is fixed (a pane at its parent's
+centre drawing at the edge, or the code-placed mini-map), else it moves as a whole. Breath of the Wild's block beside the mini-map (sensor, sound,
+temperature, time, weather) stays where the 720 frame has it, as the mini-map does, with `EnergyMeterDLC_00` and `Time_00` beside it.
+
+Which sizes Prepare makes (`scripts/pack_android.py` `hud_sizes`): each `hud_fill <H>` row (folder `hud_fill/<H>`, pack.tsv `hud_fill	<H>	hud_fill/<H>`,
+as before), then one per screen shape of the device: `PN_HUD_SHAPES="w:h,w:h,..."` when set, else `hud_shapes.txt` (a `w:h` a line, `#` comments) in the
+folder that holds the `packs` folder of the pack (`<files>/hud_shapes.txt` for `<files>/packs/<TITLE>`). Those are `hud_fill/<W>x<H>`, pack.tsv
+`hud_fill	<W>x<H>	hud_fill/<W>x<H>`. Sizes less than 48 lines (taller) or columns (wider) apart are one overlay: the profile's, else the first. A
+profile with `hud_fill_layout` rows gets the device's sizes even without a `hud_fill` row. botw takes about 30 s a size (the 33 MB Yaz0 of
+Common.sblarc compressed again); a size is made once. `hud_fill.py <romfs> --show --shape 20:9` prints what moves.
+
 ## Field of view (`fov_plan`, live)
 
 With `DM_FOV_LIVE=1` (the personal build sets it), Display › Field of view (25 to 400 %) changes the 3D view while the game runs: the camera code
