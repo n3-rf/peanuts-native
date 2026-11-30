@@ -45,3 +45,31 @@ shader_groups	/bin/=bin /dlc/=dlc /content/=content
 shader_note	The Witcher 3: Wild Hunt — Complete Edition shaders (REDengine 3 shader caches in content and the DLCs, main, loose .bin files)
 # the game selects near-zero NVN depth (nvnDeviceSetDepthMode, nxnative's log: "depth mode near=0"); offline pipeline bases use main0_z
 depth_mode	zero
+
+# PEANUTS(personal build fold13) begin: Fill, field of view and the HUD at the edges (dm/games/FILL-HUD-FOV.md), static analysis of main 4bc4a8a8 (30/11), not seen
+# on a device yet. CRenderCamera (REDengine 3): fov in degrees (vertical) +0x1c, aspect +0x28, zoom +0x2c, near +0x30, far +0x34; Set 0x1ec864 -> CalculateMatrices 0x1eb524.
+# The game camera: 0x383e60 builds it each frame from the camera director (fov [dir+0xa0], aspect = the viewport's width / height, zoom 1) for the world (0x37edf8).
+# Fill: that aspect from the loader's page (call_ratio on its FDIV)
+aspect_plan	4bc4a8a814fd46a4831b3aa8e689886b	call_ratio	m0x383e98	2118241e
+# Field of view, live: fov (degrees) x k, at most 170 degrees (FMUL then FMIN 170.0f as word rows: clamp_fmul's limit is in radians). Room made by moving the BL to Set
+# one word later and reading the two flag bytes +0xac/+0xad as one LDRH, stored back as one STRH at +0x274 (both callers made the camera with 0x1eb384, which
+# clears +0x274/+0x275; the flags are 0 or 1). Only this camera: the cube faces, shadows and other cameras keep theirs
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	adrp	m0x383e78	08000291	08000090
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e8c	e20308aa	02000291
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e90	16b04239	16584179
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	ldr_k	m0x383e9c	15b44239	050140bd
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea4	e00313aa	0008251e
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea8	6fa2f997	4965a852
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eac	76000034	2601271e
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb0	28008052	0058261e
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb4	68d20939	e00313aa
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb8	75000034	6ba2f997
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ebc	28008052	76ea0479
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ec0	68d60939	1f2003d5
+# No View height yet: REDengine has no projection offset of its own; the only off-centre term is the TAA jitter (CalculateMatrices' [cam+0x344]), shared by every
+# camera (shadows, cube faces): a shift there would move them all (candidate, not used: shift_add m0x1eb9dc 604643bd 00283f1e)
+# HUD at the edges: the Scaleform HUD picks its 16:9, 4:3 or 21:9 frame from the viewport's size (hud_anchors.redswf); Prepare's overlay of rendering.ini makes the
+# port's forced 1280x720 renderer the screen's layer size (dm/tools/hud_fill_games.py w3ini): 7:3 folded is its 21:9 frame. More pixels: watch memory and speed
+hud_fill_engine	w3ini
+hud_fill_layout	bin/config/platform/nx/rendering.ini
+# PEANUTS(personal build fold13) end
