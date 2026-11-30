@@ -50,7 +50,7 @@ int main(void) {
  fov_values(20,&k,&rad);assert(k==1.0f);fov_values(500,&k,&rad);assert(k==1.0f);fov_values(300,&k,&rad);assert(k==3.0f);
  assert(fov_pct(99)==100 && fov_pct(300)==300 && fov_pct(301)==100 && fov_pct(400)==100);   // fold13: 100 % to x3
  assert(fov_shift(-50)==-50 && fov_shift(50)==50 && fov_shift(51)==0 && fov_shift_value(25)==0.25f);
- // clamp_fmul: a BL to row i's stub (code + 64 * i), the stub FMUL ; STR D31,[SP,#-16]! ; LDR S31,=170 degrees ; FMIN ; LDR D31,[SP],#16 ; RET
+ // clamp_fmul: a BL to row i's stub (code + 4 * FOV_STUB_WORDS * i), the stub FMUL ; STR D31,[SP,#-16]! ; LDR S31,=170 degrees ; FMIN ; LDR D31,[SP],#16 ; RET
  { const char *c="b424be150a8e7d78701cbe7a439d9ebf,word,m0x300,00000000,1f2003d5;b424be150a8e7d78701cbe7a439d9ebf,clamp_fmul,m0x304,2208221e,2208221e";
    assert(fov_plan_parse(c,bid,&p)==2 && fov_plan_needs_code(&p));uint32_t st[2*FOV_STUB_WORDS]={0};
    memset(image,0,sizeof image);put(0x304,0x1e220822);

@@ -994,17 +994,22 @@ static uint64_t fpslocker_reserve(module_t *m,uint64_t size) {
 int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;   // the picture's shape set while the game runs (vka_present.c reads it): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h; here so every host links
 static volatile uint32_t *g_asp_page;
 static int g_asp_live;
+static void cam_aspect_set(double shape);   // PEANUTS: cam_matrix rows (fov_plan.h), below
+static int g_cam_live;   // PEANUTS: cam_matrix rows applied: their page's Fill numbers follow nxhost_aspect_set
 __attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
     char s[32]; if (w > 0 && h > 0) snprintf(s, sizeof s, "%d:%d", w, h); else s[0] = 0;
     double shape = w > 0 && h > 0 ? asp_shape(s) : 0;
-    if (!g_asp_page) { LOG("aspect: %s not followed: this run's rows keep the shape of the start", shape > 0 ? s : "16:9"); return 0; }   // the picture keeps it too: no stretch
+    if (!g_asp_page && !g_cam_live) { LOG("aspect: %s not followed: this run's rows keep the shape of the start", shape > 0 ? s : "16:9"); return 0; }   // the picture keeps it too: no stretch
     __atomic_store_n(&g_vk_picture_live_h, shape > 0 ? h : 0, __ATOMIC_RELAXED); __atomic_store_n(&g_vk_picture_live_w, shape > 0 ? w : 0, __ATOMIC_RELAXED);
-    uint32_t v[ASP_PAGE_WORDS]; asp_page_words(shape, v);
-    for (unsigned i = 0; i < ASP_PAGE_WORDS; i++) __atomic_store_n(&g_asp_page[i], v[i], __ATOMIC_RELAXED);   // each word whole; a frame may mix old and new numbers once
-    LOG("aspect: %s, live", shape > 0 ? s : "16:9 (Fit)");
+    if (g_cam_live) cam_aspect_set(shape);   // PEANUTS
+    if (g_asp_page) {
+        uint32_t v[ASP_PAGE_WORDS]; asp_page_words(shape, v);
+        for (unsigned i = 0; i < ASP_PAGE_WORDS; i++) __atomic_store_n(&g_asp_page[i], v[i], __ATOMIC_RELAXED);   // each word whole; a frame may mix old and new numbers once
+    }
+    LOG("aspect: %s, live%s", shape > 0 ? s : "16:9 (Fit)", g_cam_live ? " (camera matrix)" : "");
     return 1;
 }
-__attribute__((visibility("default"))) int nxhost_aspect_live(void) { return g_asp_live; }
+__attribute__((visibility("default"))) int nxhost_aspect_live(void) { return g_asp_live || g_cam_live; }
 static void aspect_apply_plan(module_t *m) {
     if (strcmp(m->name,"main") || m->nro) return;
     const char *spec=getenv("DM_ASPECT_PLAN");if (!spec || !*spec) return;
@@ -1034,14 +1039,20 @@ static void aspect_apply_plan(module_t *m) {
     else if (live && page) LOG("%s: aspect plan: rows of kinds that keep the shape of the start: Fill follows at the next start only",m->name);
     LOG("%s: aspect plan: %d words for the %.4f picture (%s)",m->name,n,shape?shape:16.0/9.0,g_asp_live?"live: Fill and the screen's shape follow while the game runs":"restart to change");
 }
-// PEANUTS(personal build fold12): field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1. The game's camera reads its factor from a page
+// PEANUTS: field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1 (cam_matrix rows also for Fill without it). The game's camera reads its factor from a page
 // of the arena's tail; nxhost_fov_set (the in-game panel's slider) writes it while the game runs. A row that does not match leaves the game as shipped
 // (a [RED] line, no stop: an env line of DM_OPTION_PATCHES on the same words, for one)
 #include "fov_plan.h"
 static volatile float *g_fov_page;
-static int g_fov_has_fov, g_fov_has_shift;   // PEANUTS(personal build fold13): which sliders the plan drives
-__attribute__((visibility("default"))) void nxhost_fov_set(int pct) {
+static int g_fov_has_fov, g_fov_has_shift;   // PEANUTS: which sliders the plan drives
+// PEANUTS: cam_matrix rows read Fill's ax and ay from the same page (fov_cam_values); nxhost_aspect_set writes them while the game runs
+static void cam_aspect_set(double shape) {
     if (!g_fov_page) return;
+    float v[4]; fov_cam_values(shape, v);
+    g_fov_page[FOV_SLOT_CAM_AX / 4] = v[0]; g_fov_page[FOV_SLOT_CAM_AY / 4] = v[1];
+}
+__attribute__((visibility("default"))) void nxhost_fov_set(int pct) {
+    if (!g_fov_page || !g_fov_has_fov) return;   // PEANUTS: a page of cam_matrix rows alone (no DM_FOV_LIVE=1) keeps 100 %
     float k, rad; fov_values(pct, &k, &rad);
     g_fov_page[FOV_SLOT_K / 4] = k; g_fov_page[FOV_SLOT_RAD / 4] = rad;   // aligned 32-bit stores: the game reads one value or the other, never half
     LOG("field of view: %d %%", fov_pct(pct));
@@ -1057,31 +1068,48 @@ __attribute__((visibility("default"))) int nxhost_shift_active(void) { return g_
 static void fov_apply_plan(module_t *m) {
     if (strcmp(m->name, "main") || m->nro) return;
     const char *on = getenv("DM_FOV_LIVE"), *spec = getenv("DM_FOV_PLAN");
-    if (!on || strcmp(on, "1") || !spec || !*spec) return;
+    int fov_live = on && !strcmp(on, "1");
+    if (!spec || !*spec) return;
     struct fov_plan p; int n = fov_plan_parse(spec, m->build_id, &p);
     if (n < 0) { LOG("[RED] field of view plan is malformed: the game's own field of view"); return; }
+    // PEANUTS: cam_matrix rows also carry Fill: without DM_FOV_LIVE=1 they alone are written (field of view 100 %, View height 0), when a shape
+    // is asked (DM_VK_PICTURE_ASPECT) or Fill is live (DM_FILL_LIVE=1); the other rows wait for DM_FOV_LIVE=1 as before
+    const char *fl = getenv("DM_FILL_LIVE");
+    double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
+    int fill_live = fl && !strcmp(fl, "1");
+    if (!fov_live) {
+        unsigned k = 0;
+        for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm') p.row[k++] = p.row[i];
+        p.n = k; n = (int)k;
+        if (!n || (!shape && !fill_live)) return;
+    }
     if (!n) { LOG("field of view plan: no rows for main build %s", m->build_id); return; }
     float *page = dm_module_arena_tail(0x4000);
     if (!page) { LOG("[RED] field of view: no page after the modules (module arena off or full): the game's own field of view"); return; }
-    const char *pe = getenv("DM_FOV_PCT");
+    const char *pe = fov_live ? getenv("DM_FOV_PCT") : NULL;
     int pct = fov_pct(pe ? atoi(pe) : 100);
     float k, rad; fov_values(pct, &k, &rad); page[FOV_SLOT_K / 4] = k; page[FOV_SLOT_RAD / 4] = rad;
-    const char *se = getenv("DM_FOV_SHIFT");   // fold13: View height
+    const char *se = fov_live ? getenv("DM_FOV_SHIFT") : NULL;   // View height
     page[FOV_SLOT_SHIFT / 4] = fov_shift_value(se ? atoi(se) : 0);
+    { float v[4]; fov_cam_values(shape, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }   // PEANUTS: cam_matrix: Fill's start shape and the 16:9 band
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
     uint32_t *code = NULL;   // clamp_fmul rows: their stubs (FMUL, then FMIN with 170 degrees) in a code page after the factor page
     if (fov_plan_needs_code(&p) && !(code = dm_module_arena_tail(0x4000))) { LOG("[RED] field of view: no code page after the modules: the game's own field of view"); return; }
     n = fov_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
     if (n < 0) { LOG("[RED] field of view plan for %s failed its %s check (%d); nothing written, the game's own field of view", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
+    for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm')   // PEANUTS
+        LOG("%s: camera matrix at m0x%llx: x%u+%#x, layout %c%s%s, %u skip field%s", m->name, (unsigned long long)p.row[i].off, p.row[i].reg, p.row[i].imm, p.row[i].layout,
+            p.row[i].ysign ? ", ysign -" : "", p.row[i].expected == FOV_RET ? ", at a RET" : "", p.row[i].nskip, p.row[i].nskip == 1 ? "" : "s");
     if (code) {   // the stubs sealed: read and execute, never written again
         if (mprotect(code, 0x4000, PROT_READ | PROT_EXEC)) die("field of view: code page permissions");
         plat_icache_invalidate((uint8_t *)code, 0x4000);
     }
     for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
-    g_fov_has_fov = fov_plan_has_fov(&p); g_fov_has_shift = fov_plan_has_shift(&p);
+    g_fov_has_fov = fov_live && fov_plan_has_fov(&p); g_fov_has_shift = fov_live && fov_plan_has_shift(&p);   // PEANUTS: no sliders without DM_FOV_LIVE=1
     g_fov_page = page;
-    LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)", m->name, n, (void *)page, pct,
-        g_fov_has_fov ? "" : " (no rows)", g_fov_has_shift ? "on" : "no rows");
+    g_cam_live = fov_plan_has_cam(&p) && fill_live;   // PEANUTS: with DM_FILL_LIVE=1, Fill follows the screen through the page (nxhost_aspect_live)
+    LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)%s", m->name, n, (void *)page, pct,
+        g_fov_has_fov ? "" : " (no rows)", g_fov_has_shift ? "on" : "no rows", fov_plan_has_cam(&p) ? (g_cam_live ? "; camera matrix Fill live" : "; camera matrix Fill at the start's shape") : "");
 }
 static void fpslocker_apply_plan(module_t *m) {
     aspect_apply_plan(m);   // PEANUTS: aspect rows, at the same pre-seal point
