@@ -54,6 +54,39 @@ static inline int fov_is_ldr_s(uint32_t w) { return (w & 0xffc00000u) == 0xbd400
 static inline int fov_is_fmul_s(uint32_t w) { return (w & 0xffe0fc00u) == 0x1e200800u; }
 // STR S31,[Xn,#imm] (unsigned offset) with n not 16 (the stub's page register) nor 31 (SP moves in the stub): shift_set's new word
 static inline int fov_is_str_shift(uint32_t w) { unsigned n = (w >> 5) & 31; return (w & 0xffc0001fu) == 0xbd00001fu && n != 16 && n != 31; }
+// The moved word's registers (fov_movable words: a load or store). A pair (LDP/STP) has a second register; may_load is also set for LDRS*/LDR Q,
+// to be safe; write-back is the pre/post-indexed forms. The stub must find its X16, Q31 and the store's base as it left them.
+static inline int fov_ls_pair(uint32_t e) { return (e & 0x3a000000u) == 0x28000000u; }
+static inline int fov_ls_vector(uint32_t e) { return (e >> 26) & 1; }
+static inline int fov_ls_may_load(uint32_t e) { return fov_ls_pair(e) ? (int)((e >> 22) & 1) : (int)((e >> 22) & 3) != 0; }
+static inline int fov_ls_writeback(uint32_t e) {
+  if (fov_ls_pair(e)) { unsigned m = (e >> 23) & 3; return m == 1 || m == 3; }
+  return (e & 0x3b000000u) == 0x38000000u && !((e >> 21) & 1) && ((e >> 10) & 1);
+}
+// Whether the moved word leaves the stub alone: it loads neither X16 nor V31 and does not write back to X16 (it runs before the stub moves SP)
+static inline int fov_moved_ok(uint32_t e) {
+  unsigned t = e & 31, t2 = (e >> 10) & 31, n = (e >> 5) & 31;
+  if (fov_ls_may_load(e)) {
+    unsigned bad = fov_ls_vector(e) ? 31 : 16;
+    if (t == bad || (fov_ls_pair(e) && t2 == bad))
+      return 0;
+  }
+  return !(fov_ls_writeback(e) && n == 16);
+}
+// shift_add: the moved word loads the FADD's register (S d, or the second of a pair)
+static inline int fov_shift_add_ok(uint32_t e, uint32_t fadd) {
+  unsigned d = fadd & 31;
+  return fov_ls_vector(e) && fov_ls_may_load(e) && fov_moved_ok(e) && ((e & 31) == d || (fov_ls_pair(e) && ((e >> 10) & 31) == d));
+}
+// shift_set: the moved word changes neither the store's base Xn (a load into it, a write-back to it) nor the stub's registers
+static inline int fov_shift_set_ok(uint32_t e, uint32_t str) {
+  unsigned n = (str >> 5) & 31;
+  if (!fov_moved_ok(e) || (fov_ls_writeback(e) && ((e >> 5) & 31) == n))
+    return 0;
+  if (fov_ls_may_load(e) && !fov_ls_vector(e) && ((e & 31) == n || (fov_ls_pair(e) && ((e >> 10) & 31) == n)))
+    return 0;
+  return 1;
+}
 // shift_add or shift_set
 static inline int fov_kind_shift(char k) { return k == 's' || k == 'S'; }
 // FADD Sd,Sd,S31 with d not 31 (shift_add's new word)
@@ -151,8 +184,8 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || (r.off & 3) || !fpw_plan_word(f[3], &r.expected) || !fpw_plan_word(f[4], &r.word))
       return -1;
     if ((r.kind == 'p' && !fov_is_adrp(r.word)) || (strchr("kr", r.kind) && !fov_is_ldr_s(r.word)) || (r.kind == 'c' && (!fov_is_fmul_s(r.word) || (r.word & 31) == 31)) ||
-        (r.kind == 's' && (!fov_is_fadd_shift(r.word) || !fov_movable(r.expected))) ||
-        (r.kind == 'S' && (!fov_is_str_shift(r.word) || !fov_movable(r.expected))))
+        (r.kind == 's' && (!fov_is_fadd_shift(r.word) || !fov_movable(r.expected) || !fov_shift_add_ok(r.expected, r.word))) ||
+        (r.kind == 'S' && (!fov_is_str_shift(r.word) || !fov_movable(r.expected) || !fov_shift_set_ok(r.expected, r.word))))
       return -1;
     if (!strcmp(f[0], build)) {
       if (plan.n == FOV_ROWS)
@@ -163,14 +196,14 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
   *out = plan;
   return (int)plan.n;
 }
-// Whether the plan has clamp_fmul or shift_add rows (the loader then writes their stubs in a code page)
+// Whether the plan has clamp_fmul, shift_add or shift_set rows (the loader then writes their stubs in a code page)
 static inline int fov_plan_needs_code(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
     if (plan->row[i].kind == 'c' || fov_kind_shift(plan->row[i].kind))
       return 1;
   return 0;
 }
-// Whether the plan has shift_add rows (the in-game panel then shows View height)
+// Whether the plan has shift_add or shift_set rows (the in-game panel then shows View height)
 static inline int fov_plan_has_shift(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
     if (fov_kind_shift(plan->row[i].kind))

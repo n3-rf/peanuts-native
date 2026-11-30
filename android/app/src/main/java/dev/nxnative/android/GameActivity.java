@@ -1272,7 +1272,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // DM_FILL_LIVE=1 (FoldBuild) and an aspect plan went in; the HUD overlay (HudFill) is chosen at the start only: a game reads its layouts once
     private static boolean runFillLive;
     private static String runLiveShape;   // the shape the host has now, null for 16:9 (Fit)
-    private int hudToastKey;   // PEANUTS(personal build fold13): the HUD layer the restart notice was shown for (fillLiveUpdate), once a screen
+    private int hudToastKey = Integer.MIN_VALUE;   // PEANUTS(personal build fold13): the HUD layer the restart notice was shown for (fillLiveUpdate), once a screen
     boolean runFillLive() { return runFillLive && hostRunning && Native.aspectLive(); }   // the host says whether its rows follow (none before main is loaded)
     /** The window's shape for Prepare's HUD overlays (HudFill.noteShape) */
     private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }
