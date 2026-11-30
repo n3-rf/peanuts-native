@@ -35,12 +35,14 @@ final class HudFill {
         return a < K169 - 0.02 ? (int) (Math.round(720.0 * K169 / a / 2.0) * 2) : 720;
     }
 
-    /** Whether an aspect plan ("<build>,<kind>,m0x..,<word>" rows, ';' between) has a layout_height_bl row for this main build */
+    /** Whether an aspect plan ("<build>,<kind>,m0x..,<word>[,<new word>]" rows, ';' between) has a row that makes the 2D layers taller for this main build:
+     *  layout_height_bl, or (PEANUTS(personal build fold12)) page_ldp_half, page_ldr_tall or tall_f32_movz (aspect_plan.h) */
+    static final java.util.Set<String> LAYER_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("layout_height_bl", "page_ldp_half", "page_ldr_tall", "tall_f32_movz"));
     static boolean movesLayers(String plan, String mainBuild) {
         if (plan == null || mainBuild == null) return false;
         for (String row : plan.split(";")) {
             String[] f = row.split(",");
-            if (f.length == 4 && f[0].trim().equalsIgnoreCase(mainBuild) && f[1].trim().equals("layout_height_bl")) return true;
+            if ((f.length == 4 || f.length == 5) && f[0].trim().equalsIgnoreCase(mainBuild) && LAYER_KINDS.contains(f[1].trim())) return true;
         }
         return false;
     }
@@ -74,7 +76,7 @@ final class HudFill {
             if (movesLayers(plan, mainBuild)) note[0] = "[nxlaunch] HUD fill: the pack has no hud_fill overlay (made before HUD fill): Prepare again, or the HUD stays at the centre";
             return null;
         }
-        if (!movesLayers(plan, mainBuild)) { note[0] = "[nxlaunch] HUD fill: the aspect plan in force has no layout_height_bl row for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"; return null; }
+        if (!movesLayers(plan, mainBuild)) { note[0] = "[nxlaunch] HUD fill: the aspect plan in force has no row that makes the 2D layers taller for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"; return null; }
         File d = overlay(huds, packDir, layer);
         if (d == null) { note[0] = String.format(Locale.ROOT, "[nxlaunch] HUD fill: no overlay within %d of the %d layer (Prepare again?)", NEAR, layer); return null; }
         String chain = last(env, ENV);

@@ -38,6 +38,10 @@ public final class HudFillJvmTest {
         String plan = smo + ",ratio_fmov,m0x74d2ec,0018211e;" + smo + ",layout_height_bl,m0x6330e4,33700494";
         String ratioOnly = smo + ",ratio_fmov,m0x74d2ec,0018211e";
         check(HudFill.movesLayers(plan, smo) && !HudFill.movesLayers(ratioOnly, smo) && !HudFill.movesLayers(plan, other), "the plan's layer rows");
+        // PEANUTS(personal build fold12): Breath of the Wild 1.9.0's page_ldp_half and Mario Kart 8 Deluxe 4.0.1's tall_f32_movz make the layers taller too
+        String botw = "cd57b23fa4bbad65803d9788c01821ee", mk8 = "158c0c7399aabd7bf83795c2ef3484c7";
+        check(HudFill.movesLayers(botw + ",ratio_fmov,m0x10edb0c,0018211e;" + botw + ",page_ldp_half,m0xf72d68,00102c1e,2019402d", botw), "BOTW's 2D rows");
+        check(HudFill.movesLayers(mk8 + ",tall_f32_movz,m0x3cebf8,8a76b852", mk8) && !HudFill.movesLayers(mk8 + ",word,m0x3cd224,0ad189b9,4311412d", mk8), "MK8's 2D rows, not its camera words");
         File pack = new File(work, "pack");
         Files.createDirectories(new File(pack, "hud_fill/1152").toPath());
         Map<Integer, String> huds = new LinkedHashMap<>();

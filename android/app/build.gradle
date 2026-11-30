@@ -322,9 +322,11 @@ def linkPlayOf = { String game -> tsvRows(game, 'link_play').any { it.size() > 1
 // shapes under Aspect ratio are its aspect rows, if it has any (aspectsOf)
 def aspectPlanOf = { String game ->
     tsvRows(game, 'aspect_plan').collect { c ->
-        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['ratio_f32', 'width_movz', 'width_u32', 'area_width_u32', 'area_height_u32', 'nop', 'ratio_fmov', 'ratio_movz', 'ratio_movk', 'layout_height_bl']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/))
+        // PEANUTS(personal build fold12): word, tall_word and the page kinds have a fifth field, the new word (aspect_plan.h)
+        boolean five = c.size() > 2 && c[2] in ['word', 'tall_word', 'page_adrp', 'page_ldr_scale', 'page_ldr_tall', 'page_ldp_half']
+        if (c.size() != (five ? 6 : 5) || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['ratio_f32', 'width_movz', 'width_u32', 'area_width_u32', 'area_height_u32', 'nop', 'ratio_fmov', 'ratio_movz', 'ratio_movk', 'layout_height_bl', 'word', 'tall_word', 'page_adrp', 'page_ldr_scale', 'page_ldr_tall', 'page_ldp_half', 'tall_f32_movz']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/) || (five && !(c[5] ==~ /[0-9a-f]{8}/)))
             throw new GradleException("$game: invalid aspect_plan row")
-        c[1..4].join(',')
+        c[1..(five ? 5 : 4)].join(',')
     }.join(';')
 }
 // PEANUTS(personal build fold12): game.tsv fov_plan rows (dm/host/fov_plan.h): "<main build>,<kind>,m0x<offset>,<expected word>,<new word>", ';' between them. With

@@ -4,7 +4,10 @@ import re
 import subprocess
 import tempfile
 import unittest
+import os, shutil
+CC=os.environ.get('CC') or shutil.which('cc') or 'cc'   # PEANUTS(fold12): a compiler named by CC (Windows: MinGW's gcc)
 ROOT=pathlib.Path(__file__).resolve().parents[3]
+FIVE=('word','tall_word','page_adrp','page_ldr_scale','page_ldr_tall','page_ldp_half')   # PEANUTS(personal build fold12)
 class AspectPlans(unittest.TestCase):
     def test_kinds_and_transaction(self):
         c=r'''
@@ -89,7 +92,7 @@ int main(void) {
         with tempfile.TemporaryDirectory() as d:
             src=pathlib.Path(d)/'t.c';src.write_text(c)
             exe=pathlib.Path(d)/'t'
-            subprocess.run(['cc','-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
     def test_profile_rows_are_well_formed(self):
         """Every aspect_plan row in dm/games: five fields, a known kind, and a main build of the same profile (build.gradle aspectPlanOf's rule)."""
@@ -100,9 +103,11 @@ int main(void) {
             seen+=len(rows)
             text=tsv.read_text(encoding='utf-8')
             for r in rows:
-                self.assertEqual(len(r),5,f'{tsv}: {r}')
-                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('ratio_f32','width_movz','width_u32','area_width_u32','area_height_u32','nop','ratio_fmov','ratio_movz','ratio_movk','layout_height_bl'))
+                five=r[2] in FIVE   # PEANUTS(personal build fold12): the kinds with a new word
+                self.assertEqual(len(r),6 if five else 5,f'{tsv}: {r}')
+                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('ratio_f32','width_movz','width_u32','area_width_u32','area_height_u32','nop','ratio_fmov','ratio_movz','ratio_movk','layout_height_bl','tall_f32_movz')+FIVE)
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertRegex(r[4],r'^[0-9a-f]{8}$')
+                if five: self.assertRegex(r[5],r'^[0-9a-f]{8}$')
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
         self.assertGreater(seen,0)
     def test_every_profile_plan_passes_the_loader_parser(self):
@@ -120,14 +125,14 @@ int main(int argc,char **argv) {
         with tempfile.TemporaryDirectory() as d:
             src=pathlib.Path(d)/'t.c';src.write_text(c)
             exe=pathlib.Path(d)/'t'
-            subprocess.run(['cc','-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             games=0
             for tsv in sorted((ROOT/'dm/games').glob('*/game.tsv')):
                 rows=[l.split('\t') for l in tsv.read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\t')]
                 builds=sorted({r[1] for r in rows})
                 for b in builds:
                     mine=[r for r in rows if r[1]==b]
-                    spec=';'.join(','.join(r[1:5]) for r in rows)
+                    spec=';'.join(','.join(r[1:]) for r in rows)   # PEANUTS(fold12): every field (a fifth for the kinds with a new word)
                     out=subprocess.run([str(exe),b,spec,str(len(mine))],capture_output=True,text=True)
                     self.assertEqual(out.returncode,0,f'{tsv}: {out.stdout}')
                 games+=bool(rows)
