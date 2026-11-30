@@ -785,6 +785,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (prof != null && aspectPlanOk && !prof.aspectPlan.isEmpty()) env.add("DM_ASPECT_PLAN=" + prof.aspectPlan);
         // PEANUTS(personal build fold12): fov_plan rows (dm/host/fov_plan.h), exact-build: the in-game panel's Field of view, live. The host takes them only with DM_FOV_LIVE=1
         fovPlanOk = prof != null && prof.fovPlanMatches(BuildCheck.builds(pack).get("main"));
+        camPlanOk = fovPlanOk && prof.camMatrixMatches(BuildCheck.builds(pack).get("main"));   // PEANUTS: cam_matrix rows carry Fill too
         if (fovPlanOk) { env.add("DM_FOV_PLAN=" + prof.fovPlan); env.add("DM_FOV_PCT=" + Prefs.fovPct(this, id)); env.add("DM_FOV_SHIFT=" + Prefs.shiftPct(this, id)); }
         runShape = null;   // PEANUTS(personal build fold11): the Fill shape passed at this start (HudFill), set below
         runFill = aspectPlanOk && variant == null && ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"));   // PEANUTS: Display > Fill at this start
@@ -1185,8 +1186,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
-            runFov = fovLive && fovPlanOk;   // PEANUTS(personal build fold12)
-            runFillLive = fillLive && aspectPlanPassed && GameSettings.fillable(this, id); runLiveShape = runFill ? runShape : null;   // PEANUTS(personal build fold13)
+            runFov = fovLive && fovPlanOk;   // PEANUTS
+            runFillLive = fillLive && (aspectPlanPassed || camPlanOk) && GameSettings.fillable(this, id); runLiveShape = runFill ? runShape : null;   // PEANUTS
             controls.setAspect(picAspect);
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
@@ -1265,8 +1266,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static String runShape;   // PEANUTS(personal build fold11): the screen shape Fill passed at this start, null for none (HudFill)
     private static boolean runFill;   // PEANUTS: this run started with Display > Fill (the screen's own shape asked of the game), for the in-game panel's restart line
     boolean runFill() { return runFill; }   // PEANUTS
-    private static boolean fovPlanOk;   // PEANUTS(personal build fold12): settingsEnv passed fov_plan rows for this pack's main build
-    private static boolean runFov;   // PEANUTS(personal build fold12): this run passed fov_plan rows with DM_FOV_LIVE=1 (the host says whether they applied: Native.fovActive)
+    private static boolean fovPlanOk;   // PEANUTS: settingsEnv passed fov_plan rows for this pack's main build
+    private static boolean camPlanOk;   // PEANUTS: and they have cam_matrix rows (the host follows Fill through them: nxhost_aspect_live)
+    private static boolean runFov;   // PEANUTS: this run passed fov_plan rows with DM_FOV_LIVE=1 (the host says whether they applied: Native.fovActive)
     boolean runFov() { return runFov; }
     // PEANUTS(personal build fold13): Fill live. The host's aspect page follows Fill and the window's shape (Native.aspectSet, loader.c nxhost_aspect_set) when
     // DM_FILL_LIVE=1 (FoldBuild) and an aspect plan went in; the HUD overlay (HudFill) is chosen at the start only: a game reads its layouts once
