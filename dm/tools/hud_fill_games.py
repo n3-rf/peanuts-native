@@ -127,6 +127,9 @@ def botw_blarc(b, height, log):
         if lay.startswith('Pa'): continue   # parts: placed by the layouts that use them
         ps, wh, e = lyt_panes(b, a)
         if wh != (1280.0, 720.0): log.append(f'  {lay}: lyt1 {wh}, left'); continue
+        # fold12: the layout's frame is the taller layer's (lyt1 1280 x height), as the Fold's working pack had it: the code draws the 2D layers
+        # 360 * tall high (aspect_plan page_ldp_h360 / page_ldr_h360), and the frame follows
+        l1 = b.index(b'lyt1', a); struct.pack_into(e + 'f', b, l1 + 16, float(height)); changed += 1
         shift, resize, skipped = botw_plan(ps, lay in BOTW_HUD, dy, q)
         if not (shift or resize or skipped): continue
         dy_by, sh_by = {}, {}

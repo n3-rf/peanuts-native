@@ -38,7 +38,7 @@ int main(void) {
  "cd57b23fa4bbad65803d9788c01821ee,tall_f32_movz,m0x20c,8b76a852";
  struct asp_plan p;assert(asp_plan_parse(s,bid,&p)==9 && asp_plan_needs_page(&p));
  // the Fold (2176x1968, about 1.106): tall 1.607, the page's floats
- double fold=asp_shape("2176:1968");float v[4];asp_page_values(fold,v);
+ double fold=asp_shape("2176:1968");float v[ASP_PAGE_FLOATS];asp_page_values(fold,v);
  assert(v[0]>0.6218f && v[0]<0.6222f && v[1]>1.607f && v[1]<1.608f && v[2]==0.5f && v[3]>0.8036f && v[3]<0.8040f);
  // without a page, page rows do not go in: nothing written
  seed();assert(asp_plan_apply(&p,image,sizeof image,fold)==-4 && get(0x100)==0xf900b3fc && get(0x200)==0x52b8768a);
@@ -54,6 +54,13 @@ int main(void) {
  seed();assert(asp_plan_apply_page(&p,image,sizeof image,asp_shape("21:9"),base,page)==9);
  assert(get(0x200)==0x52b8768a && get(0x204)==0x52b8730a && get(0x208)==0x7290000a && get(0x20c)==0x52a8768b);
  asp_page_values(asp_shape("21:9"),v);assert(v[1]==1.0f && v[3]==0.5f && v[0]>1.312f && v[0]<1.313f);
+ // fold12: page_ldp_h360 / page_ldr_h360 read 0.5 then 360 * tall at 16, 360 * tall at 20 (Breath of the Wild 1.9.0's 0xf72d68 and 0xf72e4c)
+ { const char *t="cd57b23fa4bbad65803d9788c01821ee,page_ldp_h360,m0x0,00102c1e,2009402d;cd57b23fa4bbad65803d9788c01821ee,page_ldr_h360,m0x4,4a08201e,2a0140bd";
+   struct asp_plan q;assert(asp_plan_parse(t,bid,&q)==2);memset(image,0,sizeof image);put(0,0x1e2c1000);put(4,0x1e20084a);
+   assert(asp_plan_apply_page(&q,image,sizeof image,fold,base,page)==2);
+   assert(get(0)==(0x2d400000u|(4u<<15)|(2u<<10)|(9u<<5)) && get(4)==(0xbd40012au|(5u<<10)));
+   float w[ASP_PAGE_FLOATS];asp_page_values(fold,w);assert(w[4]==0.5f && w[5]>578.0f && w[5]<580.0f);
+   asp_page_values(asp_shape("21:9"),w);assert(w[5]==360.0f); }
  // a page beyond an ADRP's 4 GiB: nothing written
  seed();assert(asp_plan_apply_page(&p,image,sizeof image,fold,base,base+0x200000000ull)==-4 && get(0x100)==0xf900b3fc);
  // a page at an offset in its 4 KiB: the slots follow it
@@ -82,9 +89,9 @@ int main(void) {
         constants were rounded (the page holds the exact factor; the half heights round to 580 and 488 where the env line had 576 and 488)."""
         botw=[l.split('\t') for l in (ROOT/'dm/games/01007EF00011E000/game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\tcd57b23f')]
         mk8=[l.split('\t') for l in (ROOT/'dm/games/0100152000022000/game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\t158c0c73')]
-        self.assertEqual((len(botw),len(mk8)),(8,55))
+        self.assertEqual((len(botw),len(mk8)),(12,55))
         kinds=lambda rows:{k:sum(r[2]==k for r in rows) for k in {r[2] for r in rows}}
-        self.assertEqual(kinds(botw),{'ratio_fmov':3,'page_adrp':1,'page_ldp_half':1,'word':3})
+        self.assertEqual(kinds(botw),{'ratio_fmov':3,'page_adrp':2,'page_ldp_h360':1,'page_ldr_h360':1,'word':5})
         self.assertEqual(kinds(mk8),{'word':31,'page_adrp':9,'page_ldr_scale':2,'page_ldr_tall':7,'tall_f32_movz':4,'tall_word':2})
         # the hud-init blocks: adrp x8 / ldr s3,[x8] / fmul s0,s0,s3 at the seven places the Fold's env line used
         for off in ('3caae4','3cad40','3caf98','3cb1f0','3cb444','3cb698','3cb8dc'):

@@ -15,7 +15,7 @@ import hud_fill   # noqa: E402
 import hud_fill_games as G   # noqa: E402
 
 WORK = REPO.parent   # the folders the two engines were first written in (tmp-botw-fill2, tmp-mk8-fill2), next to the repository on the build machine
-BOTW_SRC, BOTW_REF = WORK / 'tmp-botw-fill2/romfs/Pack/Bootup.pack', WORK / 'tmp-botw-fill2/mod/romfs/Pack/Bootup.pack'
+BOTW_SRC, BOTW_REF = WORK / 'tmp-botw-fill2/romfs/Pack/Bootup.pack', WORK / 'tmp-botw-fill2/mod-lyt1/romfs/Pack/Bootup.pack'   # fold12: the pack seen right with the 2D code rows (lyt1 1280x1152)
 MK8_SRC, MK8_REF = WORK / 'tmp-mk8-fill2/romfs/UI/cmn/race.sarc', WORK / 'tmp-mk8-fill2/MK8-HUD-Bords.zip'
 
 
@@ -131,7 +131,7 @@ class Botw(unittest.TestCase):
         self.assertEqual((ps['P_Black_00']['h'], ps['P_CaptureMask_00']['h'], ps['P_Top_00']['ty']), (1152.0, 720.0, 300.0), 'not a HUD layout: only the fade')
         self.assertEqual(keys(b, *ents['anim/Fade_00_In.bflan']), {('P_Black_00', 9): [1152.0, 576.0]})
         self.assertEqual(pane_map(b, ents['blyt/PaGauge_00.bflyt'][0])['P_Full_00']['h'], 720.0, 'parts left')
-        self.assertEqual(n, 4)
+        self.assertEqual(n, 6)   # fold12: 4 panes, and the lyt1 frame of the two non-part layouts
         a, z = ents['blyt/PaGauge_00.bflyt']; ca, cz = {k: (x, y) for k, x, y in G.sarc_list(common)}['blyt/PaGauge_00.bflyt']
         self.assertEqual(b[a:z], common[ca:cz])
 
