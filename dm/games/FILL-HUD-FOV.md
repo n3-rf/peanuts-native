@@ -158,7 +158,63 @@ projections of all three games keep and their cameras never have. So the same ro
 
 A `DM_OPTION_PATCHES` env line on the same words makes the rows fail their check: the game starts as shipped, with a [RED] line in the log.
 
+## Camera matrix (`cam_matrix`): Fill, field of view and View height on any engine (prototype)
+
+One row per game drives all three settings from the 4x4 float projection matrix the camera stores, whatever the engine (sead, Unity, Unreal,
+REDengine, an in-house one). It is a `fov_plan` row, so it goes in with the other camera rows, and it carries Fill too: with it, Display offers Fill
+(`Profile.camMatrixMatches`) and no `aspect_plan` row is needed for the 3D view.
+
+`fov_plan  <build>  cam_matrix  m0x<site>  <expected>  A|B  x<n>  <offset>  [ysign=-]  [skip=<off>:<float>]  [skip=...]`
+
+- `site`: a word just after the matrix's last store, while `x<n>` still holds the object (the matrix is at `x<n> + offset`). It must be a load or
+  store that is not PC-relative (the last `str`/`stp`/`st1` of the matrix itself is the best site: it runs first in the stub), or the function's `ret`.
+  The site becomes a B to a stub after the factor page; the stub runs the site's word, saves x16, x17, q29-q31 and NZCV, edits the matrix, and branches
+  back (or returns, for a `ret`). `x<n>` is read after the site's word ran; it cannot be x16, x17 or sp. The offset is a multiple of 4 up to 4092.
+- `A|B`: where the matrix keeps its terms. A: rows, column vector (sead: `clip = M v`): P00 at +0, P11 at +20, T (view z to clip y) at +24, W (view z
+  to clip w, ±1) at +56. B: the transpose (Unity's column-major GL matrix, and D3D / Unreal row-vector matrices): T at +36, W at +44. P00, P11 and
+  P33 (+60) are at the same place in both. A tool or a look at memory tells them apart: the ±1 is at +56 (A) or +44 (B).
+- What the stub does: nothing when P33 ≠ 0 (orthographic: HUD, directional shadows) or when |P11 / P00| is not 16:9 within 1 % (cubemaps, 1:1 shadow
+  maps, split screen, a matrix it already changed). Else P00 ×= ax / z and P11 ×= ay / z, with s the Fill shape (width / height), n = 16/9,
+  ax = min(1, n / s) and ay = min(1, s / n): a wider screen keeps the vertical field of view (Hor+), a taller one keeps the 16:9 horizontal field of view
+  and gains height (Vert+): the picture never zooms in, it shows more. z is the Field of view factor on tan of half the angle (1 at 100 %; 300 %
+  turns 60° into about 120°, never past 180°, so no clamp is needed). View height p (−0.5..0.5) moves NDC y by −2p: T −= 2p × W (p of the view height; the picture goes
+  down for p > 0 where NDC y points up, as with `shift_add`), whatever the handedness, since W carries it; `ysign=-` turns it the other way for a game whose y is flipped. The z
+  row is never touched (reversed Z, infinite far, 0..1 or −1..1 depth are all fine), nor the TAA jitter (P02, P12 get no scale; T only gets an add).
+  At Fit, 100 % and 0 the matrix comes out bit for bit as the game made it.
+- `skip=<off>:<float>`: the matrix is left alone when the float at `x<n> + off` holds that value; with two `skip=` fields, when both do (sead's
+  perspective HUD camera, near 1 and far 10000: `skip=<near's offset>:1 skip=<far's offset>:10000`, the offsets read in your game). Up to two.
+
+The page: the factor page of the other rows, with Fill's ax and ay (`FOV_SLOT_CAM_AX`, `_AY`, written at load from `DM_VK_PICTURE_ASPECT` and,
+with `DM_FILL_LIVE=1`, by `nxhost_aspect_set` on a fold, a turn or Fit / Fill) and the 16:9 band. With `DM_FOV_LIVE=1` the Field of view and View height
+sliders show (the row counts as both); without it, the plan's `cam_matrix` rows alone are written (100 %, 0) when the game starts with a Fill shape
+or with Fill live, so Fill works on its own.
+
+Pitfalls. The stub edits the matrix in place: the site must be where the matrix is made each frame (the producer), not a reader of a matrix nobody
+rewrites, or a field of view would be applied again each frame (Fill alone is caught by the 16:9 band). Whatever the game derives from the matrix
+(view × projection, its inverse for lighting, the previous frame's for motion vectors, culling planes) must be computed after the site; culling built
+from the fov and aspect values elsewhere can make objects pop at the new edges. Do not mix with an `aspect_plan` row that already gives the camera the
+screen's shape: the matrix is then not 16:9 and the row does nothing (no double Fill, but no field of view or View height either). Choose one.
+
+Finding the site. In a disassembler (Ghidra, IDA, Binary Ninja, or `llvm-objdump -d` on the decompressed main):
+1. Find the function that builds the projection. Its signs: a `tan` (or `sin`/`cos` then FDIV) of half the field of view, a division by the aspect
+   (often `fdiv` with a value near 1.777), `fmov s?,#-1.0` (or `#1.0`) stored at +56 or +44 from the matrix's start, the near and far in an
+   `(f+n)/(n-f)` and a `2fn/(n-f)`. With sead it is `PerspectiveProjection::doUpdateMatrix` (`dm/tools/find_sead_projection.py` finds it; the
+   matrix is in the projection object, layout A). Unity: `Matrix4x4f::SetPerspective` / `Camera::GetProjectionMatrix` in the native code (the
+   −1 at +44, layout B). Unreal: the end of `FMinimalViewInfo::CalculateProjectionMatrix` (layout B, reversed Z), and set `bConstrainAspectRatio` to 0
+   with a `word` row or the engine adds black bars. REDengine (The Witcher 3): the function that rebuilds the camera each frame.
+2. Find the last store of the 16 floats (`stp q?,q?,[x?,#..]`, `st1 {v?.4s-v?.4s}`, `str s?`): its base register and offset are `x<n>` and the
+   offset (minus the store's own position in the matrix). Use that store as the site when it is not PC-relative, else the next load or store, or
+   the `ret` if the function ends there and `x<n>` still holds the object.
+3. Check on a device that the matrix is the one drawn (not a copy made before the site), that touches and aims still hit (screen-to-world uses the
+   inverse: it must be built after the site), and fold, turn and move the sliders while playing.
+
+The Witcher 3 (REDengine): its Fill only set the camera's aspect to the screen's (width / height), which on a near-square screen keeps the 16:9
+vertical field of view and crops the sides. A `cam_matrix` row on its camera's matrix keeps the Fit width and adds the top and bottom (Vert+), and
+gives it a field of view and View height. Its site is still to be found (no row yet).
+
 ## Tests
 
 `dm/tools/tests/test_aspect_plan.py`, `test_aspect_plan_page.py` and `test_fov_plan.py` check every profile's rows (fields, kinds, a main build of
-the profile, and the loader's parser), and each kind's word. `CC=gcc` names a compiler where there is no `cc`.
+the profile, and the loader's parser), and each kind's word. `test_cam_matrix.py` checks the `cam_matrix` parser, the stub's words (Capstone) and runs the stub
+(Unicorn) on sead, D3D, Unreal reversed-Z, Unity, orthographic and 1:1 matrices for several screen shapes, fields of view and View heights, with
+every register and NZCV kept (`pip install capstone unicorn`; each part skips without its module). `CC=gcc` names a compiler where there is no `cc`.
