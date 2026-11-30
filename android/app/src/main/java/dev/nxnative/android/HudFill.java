@@ -115,6 +115,16 @@ final class HudFill {
         catch (java.io.IOException ignored) { /* the next screen tries again */ }
     }
 
+    /** PEANUTS(personal build fold13): the shapes noteShape kept (oldest first), empty without the file */
+    static List<String> shapes(File filesDir) {
+        List<String> out = new java.util.ArrayList<>();
+        File f = filesDir == null ? null : new File(filesDir, SHAPES);
+        if (f == null || !f.isFile()) return out;
+        try { for (String l : java.nio.file.Files.readAllLines(f.toPath())) if (!l.trim().isEmpty() && !l.startsWith("#")) out.add(l.trim()); }
+        catch (java.io.IOException e) { /* none */ }
+        return out;
+    }
+
     /** PEANUTS(personal build fold11): whether game.tsv has a row of that key */
     static boolean hasRow(byte[] gameTsv, String key) {
         if (gameTsv == null) return false;
