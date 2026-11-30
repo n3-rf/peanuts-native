@@ -599,6 +599,8 @@ static int ovl_image(uint32_t w, uint32_t h) {
     return 1;
 }
 #include "vka_freespace.inc"   // PEANUTS: the free space of a foldable: the stats block in bands, a part of a block sent alone, the companion's page (dev.peanuts.FreeSpace)
+// PEANUTS(personal build fold13): the picture's shape set while the game runs (loader.c nxhost_aspect_set): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h
+int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;
 // Frame k: the blocks set since the last upload into the overlay image (frame k's upload buffer is free: its fence was waited for), then each block drawn over swapchain
 // image idx (in PRESENT_SRC, the picture in it) in its corner of the display. Nothing at all while no block is set
 static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
@@ -1012,7 +1014,9 @@ static int present_one(const pq_item *it) {
     // sends the switches through DM_CTL and gives the launcher's touch mapping the same rectangle, PictureFit.rect)
     // DM_VK_PICTURE_ASPECT=<w>:<h> (live; the launcher's Aspect ratio 4:3 sets 4:3): the picture's shape on screen when it is fitted, in place of the crop's own (a native 4:3
     // mod lays its 4:3 picture out in the game's 16:9 frame: shown at 4:3 it fills a 4:3 screen and gets side bars on a 16:9 one). Stretch still fills the screen
-    int fw = cw; { const char *pa = getenv("DM_VK_PICTURE_ASPECT"); int aw = 0, ah = 0; if (pa && sscanf(pa, "%d:%d", &aw, &ah) == 2 && aw > 0 && ah > 0) fw = (int)((long)ch * aw / ah); }
+    int fw = cw; { const char *pa = getenv("DM_VK_PICTURE_ASPECT"); int aw = 0, ah = 0; if (pa && sscanf(pa, "%d:%d", &aw, &ah) == 2 && aw > 0 && ah > 0) fw = (int)((long)ch * aw / ah);
+        int lw = __atomic_load_n(&g_vk_picture_live_w, __ATOMIC_RELAXED), lh = __atomic_load_n(&g_vk_picture_live_h, __ATOMIC_RELAXED);   // PEANUTS(personal build fold13): Fill live (loader.c nxhost_aspect_set)
+        if (lw >= 0) fw = lw > 0 && lh > 0 ? (int)((long)ch * lw / lh) : cw; }
     int fr[4]; vka_fit_rect(ew, eh, fw, ch, stretch_wanted(), picture_size(), g_place_x, g_place_y, fr);
     int dx = fr[0], dy = fr[1], dw = fr[2], dh = fr[3];
     static VkFormat s_last_fmt; static VkFormatProperties s_last_fp;

@@ -988,24 +988,49 @@ static uint64_t fpslocker_reserve(module_t *m,uint64_t size) {
 }
 // PEANUTS: aspect rows (game.tsv aspect_plan, aspect_plan.h): the game's own 16:9 number becomes the picture's shape, before code is sealed.
 #include "aspect_plan.h"
+// PEANUTS(personal build fold13): Fill live. With DM_FILL_LIVE=1 the plan is written even in Fit (its live kinds neutral), the page stays the loader's,
+// and nxhost_aspect_set rewrites it, with the picture's shape (vka_present.c), when the launcher says the shape changed: Fill on or off, the screen
+// folded or turned. Rows of the other kinds keep the shape of the start until the next one
+extern int g_vk_picture_live_w, g_vk_picture_live_h;
+static volatile uint32_t *g_asp_page;
+static int g_asp_live;
+__attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
+    char s[32]; if (w > 0 && h > 0) snprintf(s, sizeof s, "%d:%d", w, h); else s[0] = 0;
+    double shape = w > 0 && h > 0 ? asp_shape(s) : 0;
+    __atomic_store_n(&g_vk_picture_live_h, shape > 0 ? h : 0, __ATOMIC_RELAXED); __atomic_store_n(&g_vk_picture_live_w, shape > 0 ? w : 0, __ATOMIC_RELAXED);
+    if (!g_asp_page) { LOG("aspect: %s (picture only: no live rows in this run)", shape > 0 ? s : "16:9"); return 0; }
+    uint32_t v[ASP_PAGE_WORDS]; asp_page_words(shape, v);
+    for (unsigned i = 0; i < ASP_PAGE_WORDS; i++) __atomic_store_n(&g_asp_page[i], v[i], __ATOMIC_RELAXED);   // each word whole; a frame may mix old and new numbers once
+    LOG("aspect: %s, live", shape > 0 ? s : "16:9 (Fit)");
+    return 1;
+}
+__attribute__((visibility("default"))) int nxhost_aspect_live(void) { return g_asp_live; }
 static void aspect_apply_plan(module_t *m) {
     if (strcmp(m->name,"main") || m->nro) return;
     const char *spec=getenv("DM_ASPECT_PLAN");if (!spec || !*spec) return;
-    double shape=asp_shape(getenv("DM_VK_PICTURE_ASPECT"));if (!shape) return;   // 16:9 or no shape: the game as shipped
+    const char *lv=getenv("DM_FILL_LIVE"); int live=lv && !strcmp(lv,"1");
+    double shape=asp_shape(getenv("DM_VK_PICTURE_ASPECT"));if (!shape && !live) return;   // 16:9 or no shape: the game as shipped
     struct asp_plan p;int n=asp_plan_parse(spec,m->build_id,&p);
     if (n<0) die("Aspect plan is malformed");
-    if (!n) { LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape);return; }
+    if (!n) { if (shape) LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape);return; }
+    if (!shape && !asp_plan_needs_page(&p)) return;   // live, Fit, and nothing that could follow later: as shipped
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
-    float *page=NULL;   // PEANUTS(personal build fold12): page rows read their floats for the shape from a page after the modules
+    uint32_t *page=NULL,*code=NULL;   // PEANUTS(personal build fold12): page rows read their numbers for the shape from a page after the modules; fold13: stubs in a code page
     if (asp_plan_needs_page(&p)) {
         page=dm_module_arena_tail(0x4000);
-        if (!page) { LOG("[RED] aspect plan: no page after the modules (module arena off or full): the %.4f picture keeps the game's 16:9 view",shape);return; }
-        float v[ASP_PAGE_FLOATS];asp_page_values(shape,v);memcpy(page,v,sizeof v);
+        if (!page) { LOG("[RED] aspect plan: no page after the modules (module arena off or full): the game's 16:9 view");return; }
+        uint32_t v[ASP_PAGE_WORDS];asp_page_words(shape,v);memcpy(page,v,sizeof v);
     }
-    n=asp_plan_apply_page(&p,m->base,original,shape,(uint64_t)(uintptr_t)m->base,(uint64_t)(uintptr_t)page);
+    if (asp_plan_needs_code(&p) && !(code=dm_module_arena_tail(0x4000))) { LOG("[RED] aspect plan: no code page after the modules: the game's 16:9 view");return; }
+    n=asp_plan_apply_full(&p,m->base,original,shape,(uint64_t)(uintptr_t)m->base,(uint64_t)(uintptr_t)page,(uint64_t)(uintptr_t)code,code);
     if (n<0) die("Aspect plan for %s failed its expected-word/bounds/width check (%d); nothing written",m->build_id,n);
+    if (code) {
+        if (mprotect(code,0x4000,PROT_READ|PROT_EXEC)) die("aspect plan: code page permissions");
+        plat_icache_invalidate((uint8_t *)code,0x4000);
+    }
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
-    LOG("%s: aspect plan: %d words for the %.4f picture (restart to change)",m->name,n,shape);
+    if (live && page) { g_asp_page=page; g_asp_live=1; }
+    LOG("%s: aspect plan: %d words for the %.4f picture (%s)",m->name,n,shape?shape:16.0/9.0,live&&page?"live: Fill and the screen's shape follow while the game runs":"restart to change");
 }
 // PEANUTS(personal build fold12): field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1. The game's camera reads its factor from a page
 // of the arena's tail; nxhost_fov_set (the in-game panel's slider) writes it while the game runs. A row that does not match leaves the game as shipped

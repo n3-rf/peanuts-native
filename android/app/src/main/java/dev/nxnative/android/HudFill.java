@@ -35,9 +35,21 @@ final class HudFill {
         return a < K169 - 0.02 ? (int) (Math.round(720.0 * K169 / a / 2.0) * 2) : 720;
     }
 
+    /** PEANUTS(personal build fold13): the layer a shape gives, as the key of Pack.huds: its height for a shape taller than 16:9 (1280 x h), minus its width
+     *  for a wider one (w x 720), 0 for 16:9 or none */
+    static int layerKey(String shape) {
+        int h = layerHeight(shape);
+        if (h > 720) return h;
+        if (h != 720) return 0;
+        String[] c = shape.split(":");
+        double a = Integer.parseInt(c[0].trim()) / (double) Integer.parseInt(c[1].trim());
+        return -(int) (Math.round(1280.0 * a / K169 / 2.0) * 2);
+    }
+
     /** Whether an aspect plan ("<build>,<kind>,m0x..,<word>[,<new word>]" rows, ';' between) has a row that makes the 2D layers taller for this main build:
      *  layout_height_bl, or (PEANUTS(personal build fold12)) page_ldp_half, page_ldp_h360, page_ldr_h360, page_ldr_tall or tall_f32_movz (aspect_plan.h) */
-    static final java.util.Set<String> LAYER_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("layout_height_bl", "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_tall", "tall_f32_movz"));
+    static final java.util.Set<String> LAYER_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("layout_height_bl", "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_tall", "tall_f32_movz",
+            "call_layer_h", "call_layer_w", "page_ldr_w640", "wide_f32_movz"));
     static boolean movesLayers(String plan, String mainBuild) {
         if (plan == null || mainBuild == null) return false;
         for (String row : plan.split(";")) {
@@ -49,10 +61,10 @@ final class HudFill {
 
     /** The overlay folder for a layer height: the pack's nearest hud_fill row within NEAR, null for none */
     static File overlay(Map<Integer, String> huds, File packDir, int layer) {
-        if (huds == null || packDir == null || layer <= 720) return null;
+        if (huds == null || packDir == null || (layer <= 720 && layer >= 0)) return null;   // fold13: a negative key is a wider layer's width
         Integer best = null;
         for (Integer h : huds.keySet())
-            if (Math.abs(h - layer) <= NEAR && (best == null || Math.abs(h - layer) < Math.abs(best - layer))) best = h;
+            if (Integer.signum(h) == Integer.signum(layer) && Math.abs(h - layer) <= NEAR && (best == null || Math.abs(h - layer) < Math.abs(best - layer))) best = h;
         if (best == null) return null;
         String rel = huds.get(best);
         if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) return null;
@@ -70,18 +82,40 @@ final class HudFill {
     /** The DM_ROMFS_OVERLAY line with the overlay added last, the log note in note[0]; null (and a note when it says why) when nothing is added */
     static String envLine(List<String> env, Map<Integer, String> huds, File packDir, String fillShape, String plan, String mainBuild, String[] note) {
         if (fillShape == null) return null;
-        int layer = layerHeight(fillShape);
-        if (layer <= 720) return null;
+        int layer = layerKey(fillShape);   // fold13: a wider screen has its overlays too
+        if (layer == 0) return null;
         if (huds == null || huds.isEmpty()) {
             if (movesLayers(plan, mainBuild)) note[0] = "[nxlaunch] HUD fill: the pack has no hud_fill overlay (made before HUD fill): Prepare again, or the HUD stays at the centre";
             return null;
         }
         if (!movesLayers(plan, mainBuild)) { note[0] = "[nxlaunch] HUD fill: the aspect plan in force has no row that makes the 2D layers taller for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"; return null; }
         File d = overlay(huds, packDir, layer);
-        if (d == null) { note[0] = String.format(Locale.ROOT, "[nxlaunch] HUD fill: no overlay within %d of the %d layer (Prepare again?)", NEAR, layer); return null; }
+        if (d == null) { note[0] = String.format(Locale.ROOT, "[nxlaunch] HUD fill: no overlay within %d of the %s layer (Prepare again, on this screen?)", NEAR, layer > 0 ? "1280x" + layer : -layer + "x720"); return null; }
         String chain = last(env, ENV);
-        note[0] = "[nxlaunch] HUD fill: " + d.getName() + " overlay for the " + layer + " layer";
+        note[0] = "[nxlaunch] HUD fill: " + d.getName() + " overlay for the " + (layer > 0 ? "1280x" + layer : -layer + "x720") + " layer";
         return ENV + "=" + (chain != null && !chain.isEmpty() ? chain + ":" : "") + d.getPath();
+    }
+
+    /** PEANUTS(personal build fold13): the screen shapes this device has shown (landscape "w:h", 16:9 left out), kept in &lt;files&gt;/hud_shapes.txt for Prepare
+     *  (scripts/pack_android.py hud_overlays makes an overlay for each): a foldable's two screens once each has been seen. At most 8 lines, the newest kept */
+    static final String SHAPES = "hud_shapes.txt";
+    static void noteShape(File filesDir, int widthPx, int heightPx) {
+        if (filesDir == null || widthPx <= 0 || heightPx <= 0) return;
+        int w = Math.max(widthPx, heightPx), h = Math.min(widthPx, heightPx);
+        if (Math.abs((double) w / h / K169 - 1) < 0.02) return;
+        int a = w, b = h; while (b != 0) { int t = a % b; a = b; b = t; }
+        String shape = (w / a) + ":" + (h / a);
+        File f = new File(filesDir, SHAPES);
+        List<String> lines = new java.util.ArrayList<>();
+        try { if (f.isFile()) for (String l : java.nio.file.Files.readAllLines(f.toPath())) if (!l.trim().isEmpty() && !l.startsWith("#") && !l.trim().equals(shape)) lines.add(l.trim()); }
+        catch (java.io.IOException e) { return; }
+        if (lines.size() >= 8) lines = new java.util.ArrayList<>(lines.subList(lines.size() - 7, lines.size()));
+        lines.add(shape);
+        try { java.nio.file.Files.write(f.toPath(), ("# the screen shapes this device has shown (HudFill.noteShape): Prepare makes a HUD overlay for each
+" + String.join("
+", lines) + "
+").getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        catch (java.io.IOException ignored) { /* the next screen tries again */ }
     }
 
     /** PEANUTS(personal build fold11): whether game.tsv has a row of that key */

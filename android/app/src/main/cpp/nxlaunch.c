@@ -691,6 +691,10 @@ void nxhost_fov_set(int pct);   // loader.c: the factor page fov_plan rows read,
 int nxhost_fov_active(void);
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_fovSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_fov_set) nxhost_fov_set(pct); }
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_fovActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_fov_active && nxhost_fov_active() ? JNI_TRUE : JNI_FALSE; }
+// PEANUTS(personal build fold13): Fill live (Native.aspectSet)
+#pragma weak nxhost_aspect_set
+int nxhost_aspect_set(int w, int h);   // loader.c: the picture's shape and the aspect page
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_aspectSet(JNIEnv *env, jclass cls, jint w, jint h) { (void)env; (void)cls; return nxhost_aspect_set && nxhost_aspect_set(w, h) ? JNI_TRUE : JNI_FALSE; }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
 #pragma weak nxhost_ndsr_status
 int nxhost_ndsr_status(void);   // vka_draw.c

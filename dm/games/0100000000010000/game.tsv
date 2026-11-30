@@ -38,9 +38,14 @@ aspect_plan_untested	1
 # PEANUTS(personal build fold11): the rows Théo's Z Fold showed right on 2026-11-29 in place of the ratio_f32 candidate: the 3D view's ratio (an FDIV made FMOV)
 # and the 2D layers' 720 height (0x6330b0, the layers' default projection: two calls of 0x74f1b0) made the screen's, so the HUD keeps its proportions; hud_fill below
 # moves its edge elements to the taller layer's edges
-aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	ratio_fmov	m0x74d2ec	0018211e
-aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	layout_height_bl	m0x6330e4	33700494
-aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	layout_height_bl	m0x633108	2a700494
+# PEANUTS(personal build fold13): the 3D ratio (0x74d2ec, the fdiv before a ret) a jump to a stub that gives the shape from the loader's page
+# (tail_ratio), and the 2D layers' 1280 x 720 (the calls in 0x6330b0) the page's layer width and height (call_layer_w, call_layer_h): they follow
+# Fill and the screen's shape while the game runs with DM_FILL_LIVE=1, taller or wider
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	tail_ratio	m0x74d2ec	0018211e
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_w	m0x6330d0	28700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_h	m0x6330e4	33700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_w	m0x6330f8	1e700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_h	m0x633108	2a700494
 # PEANUTS end
 
 # PEANUTS(personal build fold11) begin: HUD fill (dm/tools/hud_fill.py): with Fill on a screen taller than 16:9 the layers are 1280 x the screen's height (the
