@@ -102,6 +102,11 @@ final class Prefs {
     /** The in-game panel's Picture size (per game): the picture's share of its fitted or stretched size, PictureFit.SIZE_MIN..100 % (DM_VK_PICTURE_SIZE; 100, the default, is not passed) */
     static int pictureSize(Context c, String titleId) { return PictureFit.size(of(c).getInt(gameKey("picture_size", titleId), PictureFit.SIZE_MAX)); }
     static void pictureSize(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("picture_size", titleId), PictureFit.size(pct)).commit(); }
+    /** PEANUTS(personal build fold12): the in-game panel's Field of view, % of the game's own (fov_plan rows, dm/host/fov_plan.h), kept per game; 100 by default */
+    static final int FOV_MIN = 50, FOV_MAX = 150, FOV_STEP = 5;
+    static int fovPct(int pct) { return pct >= FOV_MIN && pct <= FOV_MAX ? Math.round(pct / (float) FOV_STEP) * FOV_STEP : 100; }
+    static int fovPct(Context c, String titleId) { return fovPct(of(c).getInt(gameKey("fov_pct", titleId), 100)); }
+    static void fovPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("fov_pct", titleId), fovPct(pct)).apply(); }
 
     /** The in-game panel's own size and text size (PanelLook: 0 Small, 1 Normal, 2 Large), for every game */
     static int panelSize(Context c) { return PanelLook.of(of(c).getInt("panel_size", PanelLook.NORMAL)); }

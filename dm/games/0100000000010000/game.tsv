@@ -57,3 +57,13 @@ hud_fill_layout	LayoutData/ImportantMessage.szs LayoutData/FadeBlack.szs LayoutD
 # the camera hint sits under the compass (MapMini, moved up): kept with it
 hud_fill_force	LayoutData/PlayGuideCamera.szs	All	up
 # PEANUTS end
+# PEANUTS(personal build fold12) begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1
+# the scene camera converts its field of view in degrees with pi/180 (adrp x8 ; ldr s,[x8,#0xafc]) before sead::PerspectiveProjection::setFovy_:
+# both loads read k * pi / 180 from the page instead (0x5adf38 and 0x5ae088 are the cameras seen on the Fold; 0x7b3508 showed no change, kept as harmless)
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5adf38	684700b0	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5adf3c	02fd4abd	020140bd
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5ae088	68470090	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5ae08c	02fd4abd	020140bd
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x7b3508	283700f0	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x7b350c	01fd4abd	010140bd
+# PEANUTS(personal build fold12) end

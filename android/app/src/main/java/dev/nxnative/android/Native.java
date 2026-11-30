@@ -196,6 +196,10 @@ final class Native {
     static native boolean renderSet(int outh, int pct, int quality);
     /** Donkey Kong Bananza's dynamic resolution range while it runs, % of the window (probe.c nxhost_drs_set); 100, 100 = off (the native size) */
     static native void drsSet(int minPct, int maxPct);
+    /** PEANUTS(personal build fold12): the field of view while the game runs, % of the game's own (loader.c nxhost_fov_set: the page fov_plan rows read); nothing without one */
+    static native void fovSet(int pct);
+    /** PEANUTS(personal build fold12): whether this run's camera reads the field of view page (loader.c nxhost_fov_active): false without, or with a host that has no such call */
+    static native boolean fovActive();
     /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_draw.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
     static native int ndsrStatus();
     /** The skipped-work warning (vka_exec.c nxhost_skip_status): "<percent> <causes>" once the replay skipped a large share of the game's draws for causes of the GPU driver, "" before or when it is off; SkipNotice reads it */

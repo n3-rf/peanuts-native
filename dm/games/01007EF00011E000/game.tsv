@@ -126,3 +126,13 @@ aspect_plan	8e9978d50bdd20b4c8395a106c27ffde	ratio_fmov	m0xe0ad68	0018211e
 aspect_plan	8e9978d50bdd20b4c8395a106c27ffde	ratio_fmov	m0x1271870	00b040bd
 aspect_plan	8e9978d50bdd20b4c8395a106c27ffde	ratio_fmov	m0x15c2148	0018211e
 # PEANUTS end
+# PEANUTS(personal build fold12) begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1
+# 0x10eda5c copies the active camera into the main 3D projection (the function of the 1.9.0 aspect site 0x10edb0c): the offsets load as a pair
+# (ldp/stp), which frees two words for adrp x8 ; ldr s1,[x8] (k) ; fmul s0,s0,s1 before setFovy 0xeb4898. The dirty-flag strb dropped is setFovy's own
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0x10edac0	807a40bd	80064f2d
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0x10edac8	60c600bd	6086182d
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0x10edacc	807e40bd	807640bd
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	adrp	m0x10edad0	76620039	08000090
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	ldr_k	m0x10edad4	60ca00bd	010140bd
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0x10edad8	807640bd	0008211e
+# PEANUTS(personal build fold12) end

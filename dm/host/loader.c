@@ -1065,8 +1065,40 @@ static void aspect_apply_plan(module_t *m) {
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
     LOG("%s: aspect plan: %d words for the %.4f picture (restart to change)",m->name,n,shape);
 }
+// PEANUTS(personal build fold12): field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1. The game's camera reads its factor from a page
+// of the arena's tail; nxhost_fov_set (the in-game panel's slider) writes it while the game runs. A row that does not match leaves the game as shipped
+// (a [RED] line, no stop: an env line of DM_OPTION_PATCHES on the same words, for one)
+#include "fov_plan.h"
+static volatile float *g_fov_page;
+__attribute__((visibility("default"))) void nxhost_fov_set(int pct) {
+    if (!g_fov_page) return;
+    float k, rad; fov_values(pct, &k, &rad);
+    g_fov_page[FOV_SLOT_K / 4] = k; g_fov_page[FOV_SLOT_RAD / 4] = rad;   // aligned 32-bit stores: the game reads one value or the other, never half
+    LOG("field of view: %d %%", fov_pct(pct));
+}
+__attribute__((visibility("default"))) int nxhost_fov_active(void) { return g_fov_page != NULL; }
+static void fov_apply_plan(module_t *m) {
+    if (strcmp(m->name, "main") || m->nro) return;
+    const char *on = getenv("DM_FOV_LIVE"), *spec = getenv("DM_FOV_PLAN");
+    if (!on || strcmp(on, "1") || !spec || !*spec) return;
+    struct fov_plan p; int n = fov_plan_parse(spec, m->build_id, &p);
+    if (n < 0) { LOG("[RED] field of view plan is malformed: the game's own field of view"); return; }
+    if (!n) { LOG("field of view plan: no rows for main build %s", m->build_id); return; }
+    float *page = dm_module_arena_tail(0x4000);
+    if (!page) { LOG("[RED] field of view: no page after the modules (module arena off or full): the game's own field of view"); return; }
+    const char *pe = getenv("DM_FOV_PCT");
+    int pct = fov_pct(pe ? atoi(pe) : 100);
+    float k, rad; fov_values(pct, &k, &rad); page[FOV_SLOT_K / 4] = k; page[FOV_SLOT_RAD / 4] = rad;
+    uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
+    n = fov_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page);
+    if (n < 0) { LOG("[RED] field of view plan for %s failed its %s check (%d); nothing written, the game's own field of view", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page reach" : "bounds", n); return; }
+    for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
+    g_fov_page = page;
+    LOG("%s: field of view plan: %d words, page %p, %d %% (live from the in-game panel)", m->name, n, (void *)page, pct);
+}
 static void fpslocker_apply_plan(module_t *m) {
     aspect_apply_plan(m);   // PEANUTS: aspect rows, at the same pre-seal point
+    fov_apply_plan(m);   // PEANUTS(personal build fold12): field of view rows
     struct fpw_plan *p=m->fpslocker_plan;if (!p) return;
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
     int n=fpw_plan_apply(p,m->base,original,m->fpslocker_code_off,m->fpslocker_data_off,!m->fpslocker_active);
