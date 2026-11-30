@@ -16,6 +16,11 @@
 //            LDR X16 ; ADD SP ; B back), so the projection's centre moves by the slider's share of the view height: the 16:9 framing (the
 //            character low on the screen) on a taller Fill screen. It works in leaf functions (a B, no link register). Rows that NOP the
 //            projection's dirty checks (word rows) make every frame recompute the matrix, so a slider move shows at once.
+//   shift_set  View height on one projection only (fold13c): the expected word is a load or store that is not PC-relative, run first in the stub
+//            as for shift_add; the new word an STR S31,[Xn,#imm] (32-bit float, unsigned offset, n not 16 nor SP), which writes the slider's share
+//            in place of the FADD. Put it in the game camera's own update, after the game wrote its projection's offset y (+0xb8 in sead), with
+//            Xn that projection: the HUD's projections keep their centre (shift_add in the shared doUpdateMatrix moved them too). The value is
+//            written as it is (the game's own offset y on that projection is taken to be 0); the expected word must not change Xn.
 // The page's slots: FOV_SLOT_K, FOV_SLOT_RAD, FOV_SLOT_SHIFT. At 100 % and 0 they hold 1.0f, the float pi / 180 (0x3c8efa35) and 0.0f: every row
 // is then neutral.
 // All rows are checked before any is written (expected word, word alignment, the new word's form, the page within an ADRP's reach).
@@ -36,7 +41,7 @@
 #define FOV_MAX_RAD 2.96705972839036f   // 170 degrees
 #define FOV_STUB_WORDS 16
 struct fov_row {
-  char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add
+  char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add, 'S' shift_set
   uint64_t off;
   uint32_t expected, word;
 };
@@ -47,6 +52,10 @@ struct fov_plan {
 static inline int fov_is_adrp(uint32_t w) { return (w & 0x9f000000u) == 0x90000000u; }
 static inline int fov_is_ldr_s(uint32_t w) { return (w & 0xffc00000u) == 0xbd400000u; }
 static inline int fov_is_fmul_s(uint32_t w) { return (w & 0xffe0fc00u) == 0x1e200800u; }
+// STR S31,[Xn,#imm] (unsigned offset) with n not 16 (the stub's page register) nor 31 (SP moves in the stub): shift_set's new word
+static inline int fov_is_str_shift(uint32_t w) { unsigned n = (w >> 5) & 31; return (w & 0xffc0001fu) == 0xbd00001fu && n != 16 && n != 31; }
+// shift_add or shift_set
+static inline int fov_kind_shift(char k) { return k == 's' || k == 'S'; }
 // FADD Sd,Sd,S31 with d not 31 (shift_add's new word)
 static inline int fov_is_fadd_shift(uint32_t w) { return (w & 0xfffffc00u) == 0x1e3f2800u && (w & 31) == ((w >> 5) & 31) && (w & 31) != 31; }
 // A word a stub may run elsewhere: nothing PC-relative (ADR/ADRP, literal loads, branches, BR/BLR/RET). It runs first in the stub, before SP moves
@@ -138,11 +147,12 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
       if (!strchr("0123456789abcdef", f[0][i]))
         return -1;
     struct fov_row r = {0};
-    r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : 0;
+    r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : !strcmp(f[1], "shift_set") ? 'S' : 0;
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || (r.off & 3) || !fpw_plan_word(f[3], &r.expected) || !fpw_plan_word(f[4], &r.word))
       return -1;
     if ((r.kind == 'p' && !fov_is_adrp(r.word)) || (strchr("kr", r.kind) && !fov_is_ldr_s(r.word)) || (r.kind == 'c' && (!fov_is_fmul_s(r.word) || (r.word & 31) == 31)) ||
-        (r.kind == 's' && (!fov_is_fadd_shift(r.word) || !fov_movable(r.expected))))
+        (r.kind == 's' && (!fov_is_fadd_shift(r.word) || !fov_movable(r.expected))) ||
+        (r.kind == 'S' && (!fov_is_str_shift(r.word) || !fov_movable(r.expected))))
       return -1;
     if (!strcmp(f[0], build)) {
       if (plan.n == FOV_ROWS)
@@ -156,14 +166,14 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
 // Whether the plan has clamp_fmul or shift_add rows (the loader then writes their stubs in a code page)
 static inline int fov_plan_needs_code(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (plan->row[i].kind == 'c' || plan->row[i].kind == 's')
+    if (plan->row[i].kind == 'c' || fov_kind_shift(plan->row[i].kind))
       return 1;
   return 0;
 }
 // Whether the plan has shift_add rows (the in-game panel then shows View height)
 static inline int fov_plan_has_shift(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (plan->row[i].kind == 's')
+    if (fov_kind_shift(plan->row[i].kind))
       return 1;
   return 0;
 }
@@ -189,14 +199,14 @@ static inline int fov_word(const struct fov_row *r, unsigned i, uint64_t base, u
     *out = (r->word & 0x9f00001fu) | ((imm & 3) << 29) | ((imm >> 2) << 5);
     return 1;
   }
-  if (r->kind == 'c' || r->kind == 's') {
+  if (r->kind == 'c' || fov_kind_shift(r->kind)) {
     if (!code)
       return 0;
     int64_t d = ((int64_t)(code + 4 * FOV_STUB_WORDS * i) - (int64_t)(base + r->off)) / 4;
     if (d < -(1 << 25) || d >= (1 << 25))
       return 0;
     *out = (r->kind == 'c' ? 0x94000000u : 0x14000000u) | ((uint32_t)d & 0x3ffffffu);   // clamp_fmul: BL (the stub returns); shift_add: B (the stub branches back)
-    if (r->kind == 's') {
+    if (fov_kind_shift(r->kind)) {
       uint32_t tmp[FOV_STUB_WORDS];
       if (!fov_shift_stub(tmp, code + 4 * FOV_STUB_WORDS * i, r->expected, r->word, base + r->off, page))
         return 0;
@@ -226,7 +236,7 @@ static inline int fov_plan_apply(const struct fov_plan *plan, uint8_t *image, ui
     memcpy(image + plan->row[i].off, &words[i], 4);
     if (plan->row[i].kind == 'c' && stubs)
       fov_stub(stubs + FOV_STUB_WORDS * i, plan->row[i].word);
-    if (plan->row[i].kind == 's' && stubs)
+    if (fov_kind_shift(plan->row[i].kind) && stubs)
       fov_shift_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, plan->row[i].expected, plan->row[i].word, base + plan->row[i].off, page);
   }
   return (int)plan->n;

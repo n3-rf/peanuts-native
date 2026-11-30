@@ -136,6 +136,7 @@ has `shift_add` rows.
 | kind | what it writes |
 |---|---|
 | `shift_add` | the expected word is a load of the projection's vertical offset (not PC-relative); the new word is `FADD Sd,Sd,S31` on its register. The site becomes a B to a stub after the factor page: the load, then the offset plus the slider's value (x16 and d31 saved on the stack). A B, not a BL: fine in a leaf function |
+| `shift_set` | (fold13c) the expected word is any load or store that is not PC-relative and leaves Xn alone; the new word is `STR S31,[Xn,#imm]`. Same stub, the store in place of the FADD: the slider's value is written as the offset y of one projection (Xn), in the game camera's own per-frame update after the game wrote it. The HUD's projections keep their centre |
 
 With sead (all three games' engine), `PerspectiveProjection` keeps its offset at +0xb4 (x, y): `doUpdateMatrix` loads it with `ldp s4,s5,[x0,#0xb4]`
 (the row's FADD is on s5), and the screen-to-world helpers next to it `ldr s?,[x0,#0xb8]`; they all need the row, or touches and aims would be off.
@@ -147,6 +148,10 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967cc4	48010034	1f2003d5
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
 ```
+fold13c: those `shift_add` rows sit in the shared doUpdateMatrix, so every perspective projection moved, the HUD's too. The profiles now
+use one `shift_set` row in the camera's own update instead (SMO `m0x73deb4` in setNearFarFovyAspect, BOTW `m0x10edae4` after the main
+projection's copy from the camera, MK8 `m0x3cc3d0` after the race view's copy) and keep the dirty-check NOPs.
+
 `dm/tools/find_sead_projection.py <main>` finds these sites in another sead game (to check by hand, then write as rows).
 
 A `DM_OPTION_PATCHES` env line on the same words makes the rows fail their check: the game starts as shipped, with a [RED] line in the log.
