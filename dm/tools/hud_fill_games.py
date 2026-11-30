@@ -655,4 +655,15 @@ def w3ini(raw, size, log, what):
     return t.encode('utf-8'), len(W3_KEYS)
 
 
-ENGINES = {'botw': botw, 'mk8': mk8, 'w3ini': w3ini}
+def w3(raw, size, log, what):
+    """PEANUTS(personal build fold13): hud_fill_engine w3: rendering.ini (the renderer at the layer's size: w3ini) and content/content0/bundles/startup.bundle
+    (hud_anchors' anchors at the top and bottom edges of a taller layer, rewritten in place: dm/tools/hud_w3.py). A wider layer keeps the bundle as it is
+    (the HUD's own 21:9 frame does it): the same bytes come back, and hud_fill.make writes nothing for them"""
+    if what.lower().endswith('.ini'): return w3ini(raw, size, log, what)
+    if what.lower().endswith('.bundle'):
+        import hud_w3
+        return hud_w3.w3anchors(raw, size, log, what)
+    raise Error(f'{what}: not a file the w3 engine knows')
+
+
+ENGINES = {'botw': botw, 'mk8': mk8, 'w3ini': w3ini, 'w3': w3}

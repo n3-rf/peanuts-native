@@ -16,6 +16,8 @@
 //            LDR X16 ; ADD SP ; B back), so the projection's centre moves by the slider's share of the view height: the 16:9 framing (the
 //            character low on the screen) on a taller Fill screen. It works in leaf functions (a B, no link register). Rows that NOP the
 //            projection's dirty checks (word rows) make every frame recompute the matrix, so a slider move shows at once.
+//   shift_op  (fold13j) View height for an engine without a projection offset of its own: shift_add's stub without its HUD test, the moved word any load or
+//            store, the new word FADD or FSUB Sd,Sn,S31 (Sn may be S31: twice the share). The Witcher 3 keeps the share in its camera's TAA offset
 //   hor_plus  (fold13i) Fill on a screen taller than 16:9 keeps the 16:9 picture's width and shows more above and below (Hor+), for a game whose camera takes
 //            a vertical field of view in degrees (REDengine): the site becomes a BL to a stub that turns s0 (that angle, after the factor) and s1 (the picture's
 //            aspect) into 2 atan(tan(s0 / 2) * max(1, (16/9) / s1)), at most 170 degrees, keeping x1-x3 and s1-s4. The new word is 94000000 (a BL, made by the
@@ -46,7 +48,7 @@
 #define FOV_MAX_RAD 2.96705972839036f   // 170 degrees
 #define FOV_STUB_WORDS 32   // fold13i: hor_plus's stub (30 words); FOV_ROWS of them fit the 16 KiB code page
 struct fov_row {
-  char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add, 'S' shift_set, 'H' hor_plus, 'T' fn_tanf, 'A' fn_atanf
+  char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add, 'S' shift_set, 'O' shift_op, 'H' hor_plus, 'T' fn_tanf, 'A' fn_atanf
   uint64_t off;
   uint32_t expected, word;
 };
@@ -96,7 +98,9 @@ static inline int fov_shift_set_ok(uint32_t e, uint32_t str) {
   return 1;
 }
 // shift_add or shift_set
-static inline int fov_kind_shift(char k) { return k == 's' || k == 'S'; }
+static inline int fov_kind_shift(char k) { return k == 's' || k == 'S' || k == 'O'; }
+// fold13j: shift_op's new word: FADD or FSUB Sd,Sn,S31 (n may be 31: FADD Sd,S31,S31 makes twice the share), d not 31
+static inline int fov_is_shift_op(uint32_t w) { return (w & 0xffffec00u) == 0x1e3f2800u && (w & 31) != 31; }
 // FADD Sd,Sd,S31 with d not 31 (shift_add's new word)
 static inline int fov_is_fadd_shift(uint32_t w) { return (w & 0xfffffc00u) == 0x1e3f2800u && (w & 31) == ((w >> 5) & 31) && (w & 31) != 31; }
 // A word a stub may run elsewhere: nothing PC-relative (ADR/ADRP, literal loads, branches, BR/BLR/RET). It runs first in the stub, before SP moves
@@ -144,12 +148,12 @@ static inline int fov_shift_near(uint32_t e, uint32_t fadd) {
 // fold13e: a projection with near 1.0 and far 10000.0 exactly is a HUD's or a 2D layer's (sead's defaults: BOTW, MK8 and SMO build theirs so, their
 // cameras never are): shift_add leaves it alone, so View height moves the game's picture and not its HUD, in any sead game. shift_set (one projection
 // already) has no test: NOPs there. NZCV is not touched
-static inline int fov_shift_stub(uint32_t *out, uint64_t at, uint32_t load, uint32_t word, uint64_t site, uint64_t page) {
+static inline int fov_shift_stub(uint32_t *out, uint64_t at, uint32_t load, uint32_t word, uint64_t site, uint64_t page, int nofilter) {
   int64_t pd = (int64_t)(page >> 12) - (int64_t)((at + 48) >> 12), bd = ((int64_t)(site + 4) - (int64_t)(at + 72)) / 4;
   if (pd < -(1 << 20) || pd >= (1 << 20) || bd < -(1 << 25) || bd >= (1 << 25))
     return 0;
   uint32_t imm = (uint32_t)pd & 0x1fffff;
-  int filter = fov_is_fadd_shift(word), near = filter ? fov_shift_near(load, word) : 0;
+  int filter = fov_is_fadd_shift(word) && !nofilter, near = filter ? fov_shift_near(load, word) : 0;
   if (near < 0)
     return 0;
   uint32_t n = (load >> 5) & 31;
@@ -221,13 +225,13 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
       if (!strchr("0123456789abcdef", f[0][i]))
         return -1;
     struct fov_row r = {0};
-    r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : !strcmp(f[1], "shift_set") ? 'S' : !strcmp(f[1], "hor_plus") ? 'H' : !strcmp(f[1], "fn_tanf") ? 'T' : !strcmp(f[1], "fn_atanf") ? 'A' : 0;
+    r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : !strcmp(f[1], "shift_set") ? 'S' : !strcmp(f[1], "shift_op") ? 'O' : !strcmp(f[1], "hor_plus") ? 'H' : !strcmp(f[1], "fn_tanf") ? 'T' : !strcmp(f[1], "fn_atanf") ? 'A' : 0;
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || (r.off & 3) || !fpw_plan_word(f[3], &r.expected) || !fpw_plan_word(f[4], &r.word))
       return -1;
     if ((r.kind == 'p' && !fov_is_adrp(r.word)) || (strchr("kr", r.kind) && !fov_is_ldr_s(r.word)) || (r.kind == 'c' && (!fov_is_fmul_s(r.word) || (r.word & 31) == 31)) ||
         (r.kind == 's' && (!fov_is_fadd_shift(r.word) || !fov_movable(r.expected) || !fov_shift_add_ok(r.expected, r.word))) ||
         (r.kind == 'S' && (!fov_is_str_shift(r.word) || !fov_movable(r.expected) || !fov_shift_set_ok(r.expected, r.word))) ||
-        (r.kind == 'H' && r.word != 0x94000000u) || (strchr("TA", r.kind) && r.word != r.expected))
+        (r.kind == 'O' && (!fov_is_shift_op(r.word) || !fov_movable(r.expected) || !fov_moved_ok(r.expected))) || (r.kind == 'H' && r.word != 0x94000000u) || (strchr("TA", r.kind) && r.word != r.expected))
       return -1;
     if (!strcmp(f[0], build)) {
       if (plan.n == FOV_ROWS)
@@ -338,7 +342,7 @@ static inline int fov_word(const struct fov_row *r, unsigned i, uint64_t base, u
     *out = (r->kind == 'c' || r->kind == 'H' ? 0x94000000u : 0x14000000u) | ((uint32_t)d & 0x3ffffffu);   // clamp_fmul: BL (the stub returns); shift_add: B (the stub branches back)
     if (fov_kind_shift(r->kind)) {
       uint32_t tmp[FOV_STUB_WORDS];
-      if (!fov_shift_stub(tmp, code + 4 * FOV_STUB_WORDS * i, r->expected, r->word, base + r->off, page))
+      if (!fov_shift_stub(tmp, code + 4 * FOV_STUB_WORDS * i, r->expected, r->word, base + r->off, page, r->kind == 'O'))
         return 0;
     }
     return 1;
@@ -372,7 +376,7 @@ static inline int fov_plan_apply(const struct fov_plan *plan, uint8_t *image, ui
     if (plan->row[i].kind == 'H' && stubs)
       fov_hor_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, fov_fn(plan, 'T', base), fov_fn(plan, 'A', base));
     if (fov_kind_shift(plan->row[i].kind) && stubs)
-      fov_shift_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, plan->row[i].expected, plan->row[i].word, base + plan->row[i].off, page);
+      fov_shift_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, plan->row[i].expected, plan->row[i].word, base + plan->row[i].off, page, plan->row[i].kind == 'O');
   }
   return (int)plan->n;
 }

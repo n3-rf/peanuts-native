@@ -14,7 +14,7 @@ pane is looked at as one. A taller size makes the same bytes as before.
 Profile rows (dm/games/README.md): hud_fill <height> (one overlay per row), hud_fill_layout <RomFS path>... (the archives, one or more a row),
 hud_fill_force <RomFS path> <pane> up|down (a child of RootPane moved whatever its place: an element that belongs with a moved one),
 hud_fill_engine smo|botw|mk8|w3ini (PEANUTS(personal build fold12): the rules the files get; no row: smo, the rules above). botw and mk8 are other games' layouts;
-w3ini (fold13) The Witcher 3's rendering.ini, its renderer at the layer's size
+w3ini (fold13) The Witcher 3's rendering.ini, its renderer at the layer's size; w3 the same and its HUD anchors (startup.bundle) on a taller layer
 (dm/tools/hud_fill_games.py): Zelda: Breath of the Wild's Pack/Bootup.pack (its Layout/Common.sblarc) and Mario Kart 8 Deluxe's UI/cmn/race.sarc, each the
 file its hud_fill_layout row names; hud_fill_force is smo's only.
 Every field rewritten keeps its size: the SARC offsets stay and nothing is rebuilt; the archive is Yaz0-compressed again and checked against the edited bytes.
@@ -175,7 +175,7 @@ def forces(g):
     return f
 
 
-ENGINES = ('smo', 'botw', 'mk8', 'w3ini')
+ENGINES = ('smo', 'botw', 'mk8', 'w3ini', 'w3')
 
 
 def engine(g):
@@ -321,7 +321,7 @@ def make(root, out, g, show=False, sizes=None):
                 except Error: raise
                 except Exception as e: raise Error(f'{p}: {type(e).__name__}: {e}') from None
                 done[wh, p] = new, c
-            if not show: write_atomic(Path(out) / size_name(h) / p, new)
+            if not show and new is not raws[p]: write_atomic(Path(out) / size_name(h) / p, new)   # fold13: a file an engine leaves as it is is not copied
             n += c
         print(f'  {size_name(h)} (layer {wh[0]}x{wh[1]}): {len(ls)} layouts, {n} panes, {time.time() - t:.1f} s' + ''.join('\n' + l for l in log), flush=True)
         made.append((h, len(ls)))
