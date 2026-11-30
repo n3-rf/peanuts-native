@@ -7,7 +7,10 @@ its edge, with the TY keys of the same pane in every animation (BFLAN) of the ar
 the layer's height. The panes looked at are RootPane's children but Capture* (texture capture sources), and the children of an All pane at the centre.
 
 Profile rows (dm/games/README.md): hud_fill <height> (one overlay per row), hud_fill_layout <RomFS path>... (the archives, one or more a row),
-hud_fill_force <RomFS path> <pane> up|down (a child of RootPane moved whatever its place: an element that belongs with a moved one).
+hud_fill_force <RomFS path> <pane> up|down (a child of RootPane moved whatever its place: an element that belongs with a moved one),
+hud_fill_engine smo|botw|mk8 (PEANUTS(personal build fold12): the rules the files get; no row: smo, the rules above). botw and mk8 are other games' layouts
+(dm/tools/hud_fill_games.py): Zelda: Breath of the Wild's Pack/Bootup.pack (its Layout/Common.sblarc) and Mario Kart 8 Deluxe's UI/cmn/race.sarc, each the
+file its hud_fill_layout row names; hud_fill_force is smo's only.
 Every field rewritten keeps its size: the SARC offsets stay and nothing is rebuilt; the archive is Yaz0-compressed again and checked against the edited bytes.
 The overlay is a folder that mirrors the RomFS paths (<out>/<height>/LayoutData/...), made from the player's own files at Prepare (scripts/pack_android.py,
 pack.tsv hud_fill rows) and passed by the launcher with DM_ROMFS_OVERLAY when Fill's layer height is about the overlay's (GameActivity, HudFill.java).
@@ -161,6 +164,17 @@ def forces(g):
     return f
 
 
+ENGINES = ('smo', 'botw', 'mk8')
+
+
+def engine(g):
+    """PEANUTS(personal build fold12): the profile's hud_fill_engine, smo without the row"""
+    vs = list(g.values('hud_fill_engine'))
+    if not vs: return 'smo'
+    if len(vs) > 1 or len(vs[0]) != 1 or vs[0][0] not in ENGINES: raise Error(f'{g.id}: hud_fill_engine rows {vs}: one row, ' + '|'.join(ENGINES))
+    return vs[0][0]
+
+
 def plan(ps, force):
     """{pane index: +1 (up) or -1 (down)} and [full-screen picture indices] of one layout"""
     kids = {}
@@ -218,8 +232,13 @@ def write_atomic(path, data):
 
 def make(root, out, g, show=False):
     """Every hud_fill overlay of the profile into <out>/<height>/<RomFS path> → [(height, files)]. Error when a layout is missing or not a layout archive"""
-    hs, ls, fo = heights(g), layouts(g), forces(g)
+    hs, ls, fo, en = heights(g), layouts(g), forces(g), engine(g)
     if not hs or not ls: raise Error(f'{g.id}: the profile has no hud_fill or no hud_fill_layout row')
+    if en == 'smo': edit = rewrite
+    else:   # PEANUTS(personal build fold12): another game's rules (hud_fill_games.py)
+        if fo: raise Error(f'{g.id}: hud_fill_force is for hud_fill_engine smo only')
+        import hud_fill_games
+        def edit(raw, h, _force, log, what, f=hud_fill_games.ENGINES[en]): return f(raw, h, log, what)
     raws = {}
     for p in ls:
         src = os.path.join(root, p)
@@ -229,7 +248,7 @@ def make(root, out, g, show=False):
     for h in hs:
         log = []; n = 0
         for p in ls:
-            try: new, c = rewrite(raws[p], h, fo.get(p, {}), log, p)
+            try: new, c = edit(raws[p], h, fo.get(p, {}), log, p)
             except Error: raise
             except Exception as e: raise Error(f'{p}: {type(e).__name__}: {e}') from None
             if not show: write_atomic(Path(out) / str(h) / p, new)
@@ -257,4 +276,5 @@ def main():
 
 
 if __name__ == '__main__':
+    sys.modules.setdefault('hud_fill', sys.modules[__name__])   # hud_fill_games imports this module: one Error class
     main()
