@@ -938,8 +938,10 @@ public final class PackService extends Service {
                     Files.write(new File(made, ".hud_stamp").toPath(), stamp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     File tsv = new File(pack, "pack.tsv");
                     String row = "hud_fill\t" + size + "\thud_fill/" + size;
-                    List<String> rows = Files.readAllLines(tsv.toPath());
-                    if (!rows.contains(row)) Files.write(tsv.toPath(), (row + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+                    byte[] had = Files.readAllBytes(tsv.toPath());
+                    List<String> rows = java.util.Arrays.asList(new String(had, java.nio.charset.StandardCharsets.UTF_8).split("\r?\n"));
+                    String lead = had.length > 0 && had[had.length - 1] != '\n' ? "\n" : "";   // a pack.tsv without its last newline: the row on a line of its own
+                    if (!rows.contains(row)) Files.write(tsv.toPath(), (lead + row + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
                     code = 0;
                     line = "made in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s";
                 } else line = "hud_fill.py exit " + rc + " (log " + log + ")";
