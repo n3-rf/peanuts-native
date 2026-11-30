@@ -1,4 +1,4 @@
-# Fill, HUD at the edges and field of view: a game's rows (personal build fold12)
+# Fill, HUD at the edges, field of view and view height: a game's rows (personal build fold12, fold13)
 
 Three games have them: Super Mario Odyssey 1.4.1, The Legend of Zelda: Breath of the Wild 1.9.0 and Mario Kart 8 Deluxe 4.0.1. This page is for
 writing the rows of another game in its `dm/games/<title ID>/game.tsv`. Everything is exact-build: a row names the main NSO's build ID
@@ -39,6 +39,11 @@ Game settings › Display › Fill passes the screen's shape (`DM_VK_PICTURE_ASP
 | `page_ldp_h360` | 5 | an `LDP St1,St2,[xN]` reading 0.5, then 360 × tall: half a 720 layer, taller (whatever the layout's own lyt1 frame says) |
 | `page_ldr_h360` | 5 | an `LDR St,[xN]` reading 360 × tall |
 | `tall_f32_movz` | 4 | a `MOVZ Wd,#hi,LSL #16` holding a float's top half becomes that float × tall (its MOVK of the low half: a `tall_word` NOP) |
+| `wide_f32_movz` | 4 | the same with wide = shape / (16/9) on a wider screen, 1 otherwise: a 640 half width |
+| `page_ldr_w640` | 5 | an `LDR St,[xN]` reading 640 × wide |
+| `call_ratio` | 4 | an FDIV or LDR leaving the 16:9 ratio becomes a BL to a stub reading the shape from the page (live: follows Fit / Fill, a fold, a turn) |
+| `tail_ratio` | 4 | the same where the site's next word is a RET (a B to the stub, which returns) |
+| `call_layer_h`, `call_layer_w` | 4 | a BL returning the 2D layer's 720 height (or 1280 width) becomes a BL to a stub reading it from the page (live) |
 
 The page kinds need free registers and a free word or two: look for a save of a register the function never uses, a value loaded twice, or a
 result nobody reads (the comments above each game's rows say which). The page is neutral at 16:9 (scale 1, tall 1).
@@ -61,9 +66,15 @@ Finding the sites: the 3D camera's ratio is where the game's perspective project
 the layout's draw info gets (nn::ui2d DrawInfo::SetProjectionMtx), built from the layout's lyt1 size or from fixed rectangles.
 `aspect_plan_untested 1` makes Fill say the rows were not seen on a device.
 
+Live (fold13, `DM_FILL_LIVE=1`): the page is rewritten when Fit / Fill changes, the phone folds or turns (`nxhost_aspect_set`); rows that read the page
+(the `page_*` and `call_*` kinds, `tail_ratio`) follow at once, the others (`ratio_fmov`, `*_movz`) keep the shape of the start. A game that copies a
+value once (Mario Kart 8 Deluxe's 2D views) keeps it until the next start.
+
 ## HUD at the edges (`hud_fill`)
 
-With taller 2D layers the HUD is right but bunched in the middle. At Prepare, `dm/tools/hud_fill.py` makes a RomFS overlay from the player's own
+With taller 2D layers the HUD is right but bunched in the middle. At Prepare, or (fold13) at the first start with Fill on a screen the pack has
+no overlay for (a wait screen "Preparing the HUD for this screen…": `MainActivity.launchHud`, `HudMakeUi`, `PackService` MSG_HUD; it is kept in the
+pack, stamped with the app's commit and the game version, and made again when either changes), `dm/tools/hud_fill.py` makes a RomFS overlay from the player's own
 files with the edge panes moved by (height − 720) / 2 (botw also makes each layout's lyt1 frame 1280 × height, which the 2D rows draw), and the launcher adds it when Fill's layer is within 48 lines of its height.
 
 ```
@@ -93,7 +104,7 @@ Common.sblarc compressed again); a size is made once. `hud_fill.py <romfs> --sho
 
 ## Field of view (`fov_plan`, live)
 
-With `DM_FOV_LIVE=1` (the personal build sets it), Display › Field of view (25 to 400 %) changes the 3D view while the game runs: the camera code
+With `DM_FOV_LIVE=1` (the personal build sets it), Display › Field of view (100 % to ×3; below 100 % showed nothing on the Fold) changes the 3D view while the game runs: the camera code
 reads a factor from a page the slider writes (`dm/host/fov_plan.h`). 100 % is exactly the game's own.
 
 `fov_plan  <build>  <kind>  m0x<offset>  <expected>  <new word>`
@@ -115,6 +126,29 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5adf38	684700b0	08000090
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5adf3c	02fd4abd	020140bd
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	ldr_k	m0x3cc31c	1f110071	010140bd
 ```
+### View height (`shift_add`, fold13)
+
+Display › View height (−50 % to +50 %, 0 is the game's) moves the 3D picture up or down without turning the camera: the projection's centre moves
+by that share of the view height (an off-centre projection, as a camera lens shift). On a Fill screen taller than 16:9 the game shows more above and
+below, and its character sits in the middle; around +15 % gives back the 16:9 framing, the character low on the screen. It shows only when the plan
+has `shift_add` rows.
+
+| kind | what it writes |
+|---|---|
+| `shift_add` | the expected word is a load of the projection's vertical offset (not PC-relative); the new word is `FADD Sd,Sd,S31` on its register. The site becomes a B to a stub after the factor page: the load, then the offset plus the slider's value (x16 and d31 saved on the stack). A B, not a BL: fine in a leaf function |
+
+With sead (all three games' engine), `PerspectiveProjection` keeps its offset at +0xb4 (x, y): `doUpdateMatrix` loads it with `ldp s4,s5,[x0,#0xb4]`
+(the row's FADD is on s5), and the screen-to-world helpers next to it `ldr s?,[x0,#0xb8]`; they all need the row, or touches and aims would be off.
+sead also recomputes a projection only when its dirty byte (+0x8) says so: `word` rows that NOP the `cbz w8` after `ldrb w8,[x0,#8]` in
+`Projection::getProjectionMatrix`, `getDeviceProjectionMatrix` and `project` make it recompute every call (a few multiplications), so the slider shows
+at once even while nothing else moves. Super Mario Odyssey 1.4.1:
+```
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967cc4	48010034	1f2003d5
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
+```
+`dm/tools/find_sead_projection.py <main>` finds these sites in another sead game (to check by hand, then write as rows).
+
 A `DM_OPTION_PATCHES` env line on the same words makes the rows fail their check: the game starts as shipped, with a [RED] line in the log.
 
 ## Tests
