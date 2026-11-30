@@ -67,6 +67,7 @@ public final class PackService extends Service {
     static final int MSG_REGISTER = 1, MSG_UNREGISTER = 2, MSG_STATE = 3;
     /** PEANUTS: the in-place shader upgrade (upgrade below, dev.peanuts.build.ShaderUpgrade): asked by a bound client with replyTo, answered with MSG_UPGRADE_DONE */
     static final int MSG_UPGRADE = 4, MSG_UPGRADE_DONE = 5;
+    static final int MSG_HUD = 6, MSG_HUD_DONE = 7;   // PEANUTS: the HUD at the edges for this screen, made before a start (dev.peanuts.build.HudMakeUi)
     private static final String TAG = "nxpack", CHANNEL = "pack";
     private static final int NOTE = 1;
     /** Starts of one step the process may not live through before the job fails (Job.start) */
@@ -258,7 +259,7 @@ public final class PackService extends Service {
         }
         // PEANUTS begin: a start during an in-place shader upgrade (upgrade below: seconds; the packer runs one tool at a time in this process). A job's runs once
         // the upgrade has ended, started again then while this service is in the foreground; a check's is not run (ReuseCheck asks again another time)
-        if (upgrading.get()) {
+        if (upgrading.get() || hudRunning.get()) {   // PEANUTS: or while the HUD for this screen is made (hud below): the same one-tool-at-a-time rule
             if (check) {
                 checking = false;
                 boolean waiting = !afterUpgrade.isEmpty();   // a job's start waits already: its notification stays in the foreground, and the service with it
@@ -833,7 +834,7 @@ public final class PackService extends Service {
         ArrayList<String> libs = d.getStringArrayList(dev.peanuts.build.ShaderUpgrade.KEY_LIBS);
         if (to == null) return;
         String busy = libs == null || libs.isEmpty() || pack.isEmpty() || !title.matches("[0-9A-Fa-f]{16}") ? "nothing to upgrade"
-                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : null;
+                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : hudRunning.get() ? "the HUD for this screen is being made" : null;   // PEANUTS: hudRunning
         if (busy != null || !upgrading.compareAndSet(false, true)) { upgradeDone(to, dev.peanuts.build.ShaderUpgrade.BUSY, "", busy != null ? busy : "another upgrade runs"); return; }
         File log = dev.peanuts.build.ShaderUpgrade.logFile(getFilesDir(), title);
         Thread t = new Thread(() -> {
@@ -872,6 +873,7 @@ public final class PackService extends Service {
                 final String f = from, l = line;
                 new Handler(Looper.getMainLooper()).post(() -> {
                     upgradeDone(to, c, f, l);
+                    if (hudRunning.get()) return;   // PEANUTS: the HUD being made runs them when it ends
                     List<Runnable> next = new ArrayList<>(afterUpgrade);
                     afterUpgrade.clear();
                     for (Runnable n : next) n.run();
@@ -903,6 +905,75 @@ public final class PackService extends Service {
             }
         }
     }
+
+    // PEANUTS begin: the HUD at the edges for this screen without Prepare (dev.peanuts.build.HudMakeUi). dm/tools/hud_fill.py --size WxH
+    // from the game's own RomFS into <pack>/hud_fill/<W>x<H>/, in this process's Python as the upgrade above, on a thread of its own, only while no job, check or
+    // upgrade runs; then its pack.tsv row and a stamp (HudMakeUi.STAMP: the app's commit, the game version) that tells a later start whether it is still this app's
+    private static final java.util.concurrent.atomic.AtomicBoolean hudRunning = new java.util.concurrent.atomic.AtomicBoolean();
+    private void hud(Message m) {
+        Messenger to = m.replyTo;
+        Bundle d = m.getData();
+        String title = d.getString("title", ""), pack = d.getString("pack", ""), dump = d.getString("dump", ""), size = d.getString("size", ""), stamp = d.getString("stamp", "");
+        long version = d.getLong("version", -1);
+        if (to == null) return;
+        String busy = !title.matches("[0-9A-Fa-f]{16}") || pack.isEmpty() || dump.isEmpty() || !size.matches("[0-9]{3,4}x[0-9]{3,4}") || version < 0 ? "nothing to make"
+                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : upgrading.get() ? "a shader upgrade runs" : null;
+        if (busy != null || !hudRunning.compareAndSet(false, true)) { hudDone(to, 2, busy != null ? busy : "another HUD runs"); return; }
+        File log = new File(new File(getFilesDir(), "hud"), title.toUpperCase(java.util.Locale.ROOT) + ".log");
+        Thread t = new Thread(() -> {
+            int code = 1;
+            String line;
+            long t0 = SystemClock.elapsedRealtime();
+            try {
+                log.getParentFile().mkdirs();
+                Files.write(log.toPath(), new byte[0]);
+                File dumpF = new File(dump), out = new File(pack, "hud_fill");
+                String nupFd = "";
+                if (Nup.picked(dumpF)) nupFd = nupFd(dumpF) + ":" + dumpF.getAbsolutePath();
+                PackEngine.setenv("DM_NUP_FD", nupFd);
+                PackEngine.setenv("TMPDIR", getCacheDir().getPath());
+                String romfs = DumpCheck.versionPath(dumpF, version, "romfs");
+                int rc = engine.run("dm/tools/hud_fill.py", new String[] {romfs, out.getPath(), "--game", title.toUpperCase(java.util.Locale.ROOT), "--size", size}, log.getPath());
+                File made = new File(out, size);
+                if (rc == 0 && made.isDirectory()) {
+                    Files.write(new File(made, ".hud_stamp").toPath(), stamp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    File tsv = new File(pack, "pack.tsv");
+                    String row = "hud_fill\t" + size + "\thud_fill/" + size;
+                    byte[] had = Files.readAllBytes(tsv.toPath());
+                    List<String> rows = java.util.Arrays.asList(new String(had, java.nio.charset.StandardCharsets.UTF_8).split("\r?\n"));
+                    String lead = had.length > 0 && had[had.length - 1] != '\n' ? "\n" : "";   // a pack.tsv without its last newline: the row on a line of its own
+                    if (!rows.contains(row)) Files.write(tsv.toPath(), (lead + row + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+                    code = 0;
+                    line = "made in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s";
+                } else line = "hud_fill.py exit " + rc + " (log " + log + ")";
+            } catch (Throwable e) {
+                Log.e(TAG, "hud", e);
+                line = String.valueOf(e);
+            } finally {
+                hudRunning.set(false);
+            }
+            Log.i(TAG, "hud: " + title + " " + size + ": code " + code + ": " + line);
+            final int c = code;
+            final String l = line;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                hudDone(to, c, l);
+                if (upgrading.get()) return;   // an upgrade that began since runs them when it ends
+                List<Runnable> next = new ArrayList<>(afterUpgrade);   // the job starts that waited for the HUD
+                afterUpgrade.clear();
+                for (Runnable n : next) n.run();
+            });
+        }, "nxpack-hud");
+        t.start();
+    }
+    private static void hudDone(Messenger to, int code, String line) {
+        Message r = Message.obtain(null, MSG_HUD_DONE);
+        Bundle b = new Bundle();
+        b.putInt("code", code);
+        b.putString("line", line);
+        r.setData(b);
+        try { to.send(r); } catch (RemoteException e) { Log.w(TAG, "hud: the launcher is gone: " + e); }
+    }
+    // PEANUTS end
 
     private static void upgradeDone(Messenger to, int code, String from, String line) {
         Message r = Message.obtain(null, MSG_UPGRADE_DONE);
@@ -1642,6 +1713,9 @@ public final class PackService extends Service {
                 return true;
             case MSG_UPGRADE:   // PEANUTS: the in-place shader upgrade
                 upgrade(m);
+                return true;
+            case MSG_HUD:   // PEANUTS: the HUD at the edges for this screen
+                hud(m);
                 return true;
             default:
                 return false;

@@ -25,6 +25,7 @@ final class Pack {
     final List<String> builds;   // "main=<build ID>" rows: the NSO builds the code was rewritten from (PackCheck.build)
     final String packer;   // the commit of the tools that made it ("" when not recorded)
     final String madeBy;   // its made_by row: "app <version>" when this app's pack step made it, "" for a pack from other tools (or from before the row)
+    final Map<Integer, String> huds = new LinkedHashMap<>();   // PEANUTS: its hud_fill rows: layer height → its RomFS overlay folder in the pack (HudFill)
     final Map<String, String> scenes = new LinkedHashMap<>();   // its scene_res rows: Scene resolution preset → its RomFS overlay folder in the pack (SceneRes; none from older packs)
     // PEANUTS begin: its variant rows (pack_android.py variant_overlays): a variant whose code had its cuts for this main build and whose RomFS rows, if any, applied to the
     // player's own files → its RomFS overlay folder in the pack ("-" for none). A variant without a row (another game version, an older pack) is not started (GameActivity)
@@ -79,6 +80,15 @@ final class Pack {
         for (String v : rows.getOrDefault("scene_res", List.of())) {
             String[] c = v.split("\t", 2);
             if (c.length == 2) scenes.put(c[0], c[1]);
+        }
+        for (String v : rows.getOrDefault("hud_fill", List.of())) {   // PEANUTS: HudFill
+            String[] c = v.split("	", 2);
+            String k = c.length == 2 ? c[0].trim() : "";   // "<H>" (1280 x H), or "<W>x<H>": the key is H for a taller layer, -W for a wider one (HudFill.layerKey)
+            if (k.matches("[0-9]{3,4}")) huds.put(Integer.parseInt(k), c[1]);
+            else if (k.matches("[0-9]{3,4}x[0-9]{3,4}")) {
+                int w = Integer.parseInt(k.substring(0, k.indexOf('x'))), h = Integer.parseInt(k.substring(k.indexOf('x') + 1));
+                if (w == 1280 && h > 720) huds.put(h, c[1]); else if (h == 720 && w > 1280) huds.put(-w, c[1]);
+            }
         }
         for (String v : rows.getOrDefault("variant", List.of())) {   // PEANUTS: variants the pack step found complete (pack_android.py variant_overlays)
             String[] c = v.split("\t", 2);

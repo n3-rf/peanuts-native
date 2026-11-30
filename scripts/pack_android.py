@@ -1185,6 +1185,60 @@ def scene_overlays(g, romfs, out):
     return [(m[0], f'scene_res/{m[0]}') for m in made]
 
 
+# PEANUTS: the HUD fill overlays (dm/tools/hud_fill.py), pack.tsv hud_fill rows
+HUD_MERGE = 48   # PEANUTS: two layer sizes nearer than this (lines on a taller layer, columns on a wider one) are one overlay
+
+
+def hud_shapes(out, env=None):
+    """PEANUTS: the device's screen shapes ("w:h") the overlays are made for: PN_HUD_SHAPES="w:h,w:h,..." when set, else hud_shapes.txt
+    (a shape a line, # comments) in the folder that holds the packs folder of this pack (<files>/hud_shapes.txt for <files>/packs/<TITLE>), else none"""
+    env = os.environ if env is None else env
+    if env.get('PN_HUD_SHAPES') is not None: return [v.strip() for v in env['PN_HUD_SHAPES'].split(',') if v.strip()]
+    for p in Path(out).resolve().parents:
+        if p.name == 'packs':
+            f = p.parent / 'hud_shapes.txt'
+            if f.is_file(): return [l.split('#')[0].strip() for l in f.read_text(encoding='utf-8').splitlines() if l.split('#')[0].strip()]
+            break
+    return []
+
+
+def hud_sizes(g, out, env=None):
+    """PEANUTS: the overlays to make: the profile's hud_fill heights (kept as heights: hud_fill/<height>, the launcher's old rows),
+    then the layer size of each screen shape (hud_fill.layer_size: (W, H), hud_fill/<W>x<H>), one of sizes nearer than HUD_MERGE kept (the profile's, else the
+    first). A shape that is not w:h is a [RED] line"""
+    sys.path.insert(0, str(REPO / 'dm/tools'))
+    import hud_fill
+    sizes = list(hud_fill.heights(g))
+    for v in hud_shapes(out, env):
+        try: s = hud_fill.layer_size(v)
+        except hud_fill.Error as e: print(f'[RED] HUD fill: {e}', flush=True); continue
+        if s is None: continue
+        W, H = s
+        if any((W == 1280) == (w == 1280) and (H == 720) == (h == 720) and abs(W - w) < HUD_MERGE and abs(H - h) < HUD_MERGE
+               for w, h in map(hud_fill.size_of, sizes)): continue
+        sizes.append(s)
+    return sizes
+
+
+def hud_overlays(g, romfs, out):
+    """The HUD fill overlays of a profile with hud_fill_layout rows, from this RomFS into <out>/hud_fill/<name>/ (hud_sizes: <height> or <W>x<H>): [(name, folder
+    in the pack)]. A failure is a [RED] line and no overlay: the pack is made all the same, and Fill then shows the HUD at the centre"""
+    d = out / 'hud_fill'
+    shutil.rmtree(d, ignore_errors=True)
+    if not g.values('hud_fill_layout'): return []
+    sys.path.insert(0, str(REPO / 'dm/tools'))
+    import hud_fill
+    try:
+        sizes = hud_sizes(g, out)
+        if not sizes: return []
+        stage('moving the HUD to the edges of the screen')
+        made = hud_fill.make(str(romfs), d, g, sizes=sizes)
+    except Exception as e:   # optional, as the scene overlays: hud_fill turns what it knows into Error, this is the last guard
+        print(f'[RED] HUD fill overlays not made: {type(e).__name__}: {e}', flush=True)
+        shutil.rmtree(d, ignore_errors=True); return []
+    return [(hud_fill.size_name(h), f'hud_fill/{hud_fill.size_name(h)}') for h, _n in made]
+
+
 # PEANUTS begin: a variant's own game data and the pack.tsv rows of complete variants (Animal Crossing: New Horizons' 60 fps speed fix, dm/games/01006F8002326000/speedfix60)
 def variant_cut_builds(g):
     """{(variant, build ID)} of the profile's patches.py VARIANT_CUTS (the builds each variant has cuts for: patch_nso.py rewrites any other build without them)"""
@@ -1408,6 +1462,7 @@ def main():
         # PEANUTS(upstream-candidate): pass DLC RomFS directories for program 0 as well as program n > 0 (e.g. Snowdrop DLC .sdfdata shader slices)
         shaders = None if a.no_shaders else pack_shaders(a, g, work, out, vdir, (conorig, exe) if a.program else (romfs, exe), list(dlc.values()))
         scenes = scene_overlays(g, romfs, out)
+        huds = hud_overlays(g, romfs, out)   # PEANUTS: HUD fill
         ready = variant_overlays(g, romfs, out, ids)   # PEANUTS: complete variants and their game data (pack.tsv variant rows)
         top = folder.parent if pack_dump.nup.is_nup(folder) else folder   # a NUP file's paths are `<name>.nup:<package>/...`, relative to its folder
         rel = lambda p: p.relative_to(top).as_posix()
@@ -1418,7 +1473,7 @@ def main():
                 *[('aoc', f'{pack_dump.dlc_index(tid, app)}\t{rel(p)}') for tid, p in sorted(dlc.items())],
                 # program n > 0: which program it is, the application (its save and add-ons), and each program index's RomFS (DM_ROMFS_PROGRAM_<i>: 0 is the game's, "conorig")
                 *([('program', str(a.program)), ('application', f'{app0:016X}'), ('romfs_program', f'0\t{rel(conorig)}'), ('romfs_program', f'{a.program}\t{rel(romfs)}')] if a.program else []),
-                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else [])]   # PEANUTS: variant rows
+                *([('shaders', shaders.relative_to(out).as_posix())] if shaders else []), *[('scene_res', f'{n}\t{p}') for n, p in scenes], *[('hud_fill', f'{h}\t{p}') for h, p in huds], *[('variant', f'{v}\t{p}') for v, p in ready], ('packer', commit()), *([('made_by', a.made_by)] if a.made_by else [])]   # PEANUTS: variant rows
         stage('listing the build\'s files')
         tmp = out / 'pack.tsv.partial'
         write_lf(tmp, ''.join(f'{k}\t{v}\n' for k, v in rows)); os.replace(tmp, out / 'pack.tsv')
