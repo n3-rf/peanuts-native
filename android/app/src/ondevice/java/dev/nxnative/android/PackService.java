@@ -259,7 +259,7 @@ public final class PackService extends Service {
         }
         // PEANUTS begin: a start during an in-place shader upgrade (upgrade below: seconds; the packer runs one tool at a time in this process). A job's runs once
         // the upgrade has ended, started again then while this service is in the foreground; a check's is not run (ReuseCheck asks again another time)
-        if (upgrading.get()) {
+        if (upgrading.get() || hudRunning.get()) {   // PEANUTS: or while the HUD for this screen is made (hud below): the same one-tool-at-a-time rule
             if (check) {
                 checking = false;
                 boolean waiting = !afterUpgrade.isEmpty();   // a job's start waits already: its notification stays in the foreground, and the service with it
@@ -834,7 +834,7 @@ public final class PackService extends Service {
         ArrayList<String> libs = d.getStringArrayList(dev.peanuts.build.ShaderUpgrade.KEY_LIBS);
         if (to == null) return;
         String busy = libs == null || libs.isEmpty() || pack.isEmpty() || !title.matches("[0-9A-Fa-f]{16}") ? "nothing to upgrade"
-                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : null;
+                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : hudRunning.get() ? "the HUD for this screen is being made" : null;   // PEANUTS: hudRunning
         if (busy != null || !upgrading.compareAndSet(false, true)) { upgradeDone(to, dev.peanuts.build.ShaderUpgrade.BUSY, "", busy != null ? busy : "another upgrade runs"); return; }
         File log = dev.peanuts.build.ShaderUpgrade.logFile(getFilesDir(), title);
         Thread t = new Thread(() -> {
@@ -873,6 +873,7 @@ public final class PackService extends Service {
                 final String f = from, l = line;
                 new Handler(Looper.getMainLooper()).post(() -> {
                     upgradeDone(to, c, f, l);
+                    if (hudRunning.get()) return;   // PEANUTS: the HUD being made runs them when it ends
                     List<Runnable> next = new ArrayList<>(afterUpgrade);
                     afterUpgrade.clear();
                     for (Runnable n : next) n.run();
@@ -954,7 +955,13 @@ public final class PackService extends Service {
             Log.i(TAG, "hud: " + title + " " + size + ": code " + code + ": " + line);
             final int c = code;
             final String l = line;
-            new Handler(Looper.getMainLooper()).post(() -> hudDone(to, c, l));
+            new Handler(Looper.getMainLooper()).post(() -> {
+                hudDone(to, c, l);
+                if (upgrading.get()) return;   // an upgrade that began since runs them when it ends
+                List<Runnable> next = new ArrayList<>(afterUpgrade);   // the job starts that waited for the HUD
+                afterUpgrade.clear();
+                for (Runnable n : next) n.run();
+            });
         }, "nxpack-hud");
         t.start();
     }

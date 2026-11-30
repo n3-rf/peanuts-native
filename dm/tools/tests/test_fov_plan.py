@@ -58,8 +58,8 @@ int main(void) {
    assert(fov_plan_apply(&p,image,sizeof image,base,page,base+0x8000000,st)==2);
    assert(get(0x304)==(0x94000000u|(((0x8000000u+64)-0x304)/4)));
    float mx;memcpy(&mx,&st[FOV_STUB_WORDS+6],4);
-   assert(st[FOV_STUB_WORDS]==0x1e220822 && st[FOV_STUB_WORDS+1]==0xfc1f0fff && st[FOV_STUB_WORDS+2]==0x1c00009f && st[FOV_STUB_WORDS+3]==0x1e3f5842
-          && st[FOV_STUB_WORDS+4]==0xfc4107ff && st[FOV_STUB_WORDS+5]==0xd65f03c0 && mx>2.9670f && mx<2.9671f && st[0]==0);
+   assert(st[FOV_STUB_WORDS]==0x1e220822 && st[FOV_STUB_WORDS+1]==0x3c9f0fff && st[FOV_STUB_WORDS+2]==0x1c00009f && st[FOV_STUB_WORDS+3]==0x1e3f5842
+          && st[FOV_STUB_WORDS+4]==0x3cc107ff && st[FOV_STUB_WORDS+5]==0xd65f03c0 && mx>2.9670f && mx<2.9671f && st[0]==0);
    memset(image,0,sizeof image);put(0x304,0x1e220822);
    assert(fov_plan_apply(&p,image,sizeof image,base,page,base+0x10000000,st)==-3);   // a BL reaches 128 MiB
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,clamp_fmul,m0x304,2208221e,1f2003d5",bid,&p)==-1); }   // the new word is an FMUL
@@ -71,14 +71,16 @@ int main(void) {
    assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==2);
    assert(get(0x400)==0xd503201f && get(0x404)==(0x14000000u|(((0x8000000u+64)-0x404)/4)));
    const uint32_t *t=st+FOV_STUB_WORDS;uint64_t at=code+64;
-   assert(t[0]==0x2d569404 && t[1]==0xd10043ff && t[2]==0xf90003f0 && t[3]==0xfd0007ff && (t[4]&0x9f00001f)==0x90000010);
+   assert(t[0]==0x2d569404 && t[1]==0xd10083ff && t[2]==0xf90003f0 && t[3]==0x3d8007ff && (t[4]&0x9f00001f)==0x90000010);
    assert(adrp_imm(t[4])==(uint32_t)(((page>>12)-((at+16)>>12))&0x1fffff) && t[5]==(0xbd40021fu|((FOV_SLOT_SHIFT/4)<<10)));
-   assert(t[6]==0x1e3f28a5 && t[7]==0xfd4007ff && t[8]==0xf94003f0 && t[9]==0x910043ff);
+   assert(t[6]==0x1e3f28a5 && t[7]==0x3dc007ff && t[8]==0xf94003f0 && t[9]==0x910083ff);
    int32_t bd=(int32_t)(t[10]<<6)>>6;assert((t[10]&0xfc000000u)==0x14000000u && (int64_t)at+40+4*(int64_t)bd==(int64_t)(base+0x404+4));
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,a5282f1e",bid,&p)==-1);   // the FADD adds S15, not S31
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,a5243f1e",bid,&p)==-1);   // not FADD Sd,Sd (n differs)
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,05000094,a5283f1e",bid,&p)==-1);   // a BL cannot move
-   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,08000090,a5283f1e",bid,&p)==-1); } // nor an ADRP
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,08000090,a5283f1e",bid,&p)==-1);   // nor an ADRP
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,48000036,a5283f1e",bid,&p)==-1);   // nor a TBZ
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,a5283f1e,a5283f1e",bid,&p)==-1); } // a FADD is not a load // nor an ADRP
  // another build: no row; malformed specs
  assert(fov_plan_parse(s,"dddddddddddddddddddddddddddddddd",&p)==0 && p.n==0);
  assert(fov_plan_parse("",bid,&p)==0);

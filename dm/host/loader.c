@@ -991,14 +991,14 @@ static uint64_t fpslocker_reserve(module_t *m,uint64_t size) {
 // PEANUTS(personal build fold13): Fill live. With DM_FILL_LIVE=1 the plan is written even in Fit (its live kinds neutral), the page stays the loader's,
 // and nxhost_aspect_set rewrites it, with the picture's shape (vka_present.c), when the launcher says the shape changed: Fill on or off, the screen
 // folded or turned. Rows of the other kinds keep the shape of the start until the next one
-extern int g_vk_picture_live_w, g_vk_picture_live_h;
+int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;   // the picture's shape set while the game runs (vka_present.c reads it): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h; here so every host links
 static volatile uint32_t *g_asp_page;
 static int g_asp_live;
 __attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
     char s[32]; if (w > 0 && h > 0) snprintf(s, sizeof s, "%d:%d", w, h); else s[0] = 0;
     double shape = w > 0 && h > 0 ? asp_shape(s) : 0;
+    if (!g_asp_page) { LOG("aspect: %s not followed: this run's rows keep the shape of the start", shape > 0 ? s : "16:9"); return 0; }   // the picture keeps it too: no stretch
     __atomic_store_n(&g_vk_picture_live_h, shape > 0 ? h : 0, __ATOMIC_RELAXED); __atomic_store_n(&g_vk_picture_live_w, shape > 0 ? w : 0, __ATOMIC_RELAXED);
-    if (!g_asp_page) { LOG("aspect: %s (picture only: no live rows in this run)", shape > 0 ? s : "16:9"); return 0; }
     uint32_t v[ASP_PAGE_WORDS]; asp_page_words(shape, v);
     for (unsigned i = 0; i < ASP_PAGE_WORDS; i++) __atomic_store_n(&g_asp_page[i], v[i], __ATOMIC_RELAXED);   // each word whole; a frame may mix old and new numbers once
     LOG("aspect: %s, live", shape > 0 ? s : "16:9 (Fit)");
@@ -1029,8 +1029,10 @@ static void aspect_apply_plan(module_t *m) {
         plat_icache_invalidate((uint8_t *)code,0x4000);
     }
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
-    if (live && page) { g_asp_page=page; g_asp_live=1; }
-    LOG("%s: aspect plan: %d words for the %.4f picture (%s)",m->name,n,shape?shape:16.0/9.0,live&&page?"live: Fill and the screen's shape follow while the game runs":"restart to change");
+    int all_live=1; for (unsigned i=0;i<p.n;i++) if (!asp_live_kind(p.row[i].kind)) all_live=0;   // a row that keeps the start's shape (ratio_fmov, *_movz, tall_word) would leave the view half moved
+    if (live && page && all_live) { g_asp_page=page; g_asp_live=1; }
+    else if (live && page) LOG("%s: aspect plan: rows of kinds that keep the shape of the start: Fill follows at the next start only",m->name);
+    LOG("%s: aspect plan: %d words for the %.4f picture (%s)",m->name,n,shape?shape:16.0/9.0,g_asp_live?"live: Fill and the screen's shape follow while the game runs":"restart to change");
 }
 // PEANUTS(personal build fold12): field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1. The game's camera reads its factor from a page
 // of the arena's tail; nxhost_fov_set (the in-game panel's slider) writes it while the game runs. A row that does not match leaves the game as shipped

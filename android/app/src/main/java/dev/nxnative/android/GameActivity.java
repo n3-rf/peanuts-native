@@ -1237,7 +1237,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // DM_FILL_LIVE=1 (FoldBuild) and an aspect plan went in; the HUD overlay (HudFill) is chosen at the start only: a game reads its layouts once
     private static boolean runFillLive;
     private static String runLiveShape;   // the shape the host has now, null for 16:9 (Fit)
-    boolean runFillLive() { return runFillLive && hostRunning; }
+    boolean runFillLive() { return runFillLive && hostRunning && Native.aspectLive(); }   // the host says whether its rows follow (none before main is loaded)
     /** The window's shape for Prepare's HUD overlays (HudFill.noteShape) */
     private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }
     /** Fill's shape now: the window's, when Fill is chosen and the picture is not stretched; null otherwise */
@@ -1254,7 +1254,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (java.util.Objects.equals(shape, runLiveShape)) return true;
         int w = 0, h = 0;
         if (shape != null) { String[] c = shape.split(":"); w = Integer.parseInt(c[0]); h = Integer.parseInt(c[1]); }
-        Native.aspectSet(w, h);
+        if (!Native.aspectSet(w, h)) return false;   // not followed: the shape is sent again at the next change
         runLiveShape = shape;
         if (controls != null) controls.setAspect(shape == null ? 16f / 9f : w / (float) h);
         Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));

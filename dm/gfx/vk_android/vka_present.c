@@ -599,8 +599,8 @@ static int ovl_image(uint32_t w, uint32_t h) {
     return 1;
 }
 #include "vka_freespace.inc"   // PEANUTS: the free space of a foldable: the stats block in bands, a part of a block sent alone, the companion's page (dev.peanuts.FreeSpace)
-// PEANUTS(personal build fold13): the picture's shape set while the game runs (loader.c nxhost_aspect_set): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h
-int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;
+// PEANUTS: the picture's shape set while the game runs (loader.c nxhost_aspect_set): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h
+extern int g_vk_picture_live_w, g_vk_picture_live_h;   // loader.c
 // Frame k: the blocks set since the last upload into the overlay image (frame k's upload buffer is free: its fence was waited for), then each block drawn over swapchain
 // image idx (in PRESENT_SRC, the picture in it) in its corner of the display. Nothing at all while no block is set
 static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {

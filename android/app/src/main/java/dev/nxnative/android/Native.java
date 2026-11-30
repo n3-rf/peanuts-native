@@ -206,6 +206,8 @@ final class Native {
     static native boolean shiftActive();
     /** PEANUTS(personal build fold13): the picture's shape while the game runs, w:h (0, 0: 16:9, Fit), and the host's aspect page with it (loader.c nxhost_aspect_set): true when rows follow it */
     static native boolean aspectSet(int w, int h);
+    /** PEANUTS: whether this run's aspect rows all follow the page (loader.c nxhost_aspect_live): false before main is loaded, or with rows that keep the shape of the start */
+    static native boolean aspectLive();
     /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_draw.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
     static native int ndsrStatus();
     /** The skipped-work warning (vka_exec.c nxhost_skip_status): "<percent> <causes>" once the replay skipped a large share of the game's draws for causes of the GPU driver, "" before or when it is off; SkipNotice reads it */

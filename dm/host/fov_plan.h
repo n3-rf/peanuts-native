@@ -8,11 +8,11 @@
 //   ldr_k    the new word must be an LDR St,[Xn,#imm] (32-bit float, unsigned offset): it reads the factor k (1.0 at 100 %)
 //   ldr_rad  the same, reading k * pi / 180 (the degrees-to-radians constant a game multiplies its field of view by, times k)
 //   clamp_fmul  the new word must be an FMUL Sd,Sn,Sm (single), the one that makes the field of view in radians: it becomes a BL to a stub the
-//            loader writes in a code page after the factor page (FMUL, then FMIN Sd with FOV_MAX_RAD, 170 degrees; s31 saved on the stack around
+//            loader writes in a code page after the factor page (FMUL, then FMIN Sd with FOV_MAX_RAD, 170 degrees; q31 saved on the stack around
 //            it, no other register touched), so a large k never gives an angle of 180 degrees or more (tan of half of it would turn negative)
 //   shift_add  View height (fold13): the expected word is a load that is not PC-relative (sead::PerspectiveProjection's offset y, in
 //            doUpdateMatrix and the screen-to-world helpers), the new word an FADD Sd,Sd,S31 (single, d and n the same, not 31). The site
-//            becomes a B to a stub (the load ; SUB SP ; STR X16 ; STR D31 ; ADRP X16,page ; LDR S31,[X16,shift] ; the FADD ; LDR D31 ;
+//            becomes a B to a stub (the load ; SUB SP ; STR X16 ; STR Q31 ; ADRP X16,page ; LDR S31,[X16,shift] ; the FADD ; LDR Q31 ;
 //            LDR X16 ; ADD SP ; B back), so the projection's centre moves by the slider's share of the view height: the 16:9 framing (the
 //            character low on the screen) on a taller Fill screen. It works in leaf functions (a B, no link register). Rows that NOP the
 //            projection's dirty checks (word rows) make every frame recompute the matrix, so a slider move shows at once.
@@ -54,21 +54,22 @@ static inline int fov_movable(uint32_t w) {
   if ((w & 0x1f000000u) == 0x10000000u) return 0;   // ADR, ADRP
   if ((w & 0x3b000000u) == 0x18000000u) return 0;   // LDR (literal), LDRSW (literal), PRFM (literal)
   if ((w & 0x7c000000u) == 0x14000000u) return 0;   // B, BL
-  if ((w & 0x7e000000u) == 0x34000000u) return 0;   // CBZ, CBNZ, TBZ, TBNZ
+  if ((w & 0x7c000000u) == 0x34000000u) return 0;   // CBZ, CBNZ, TBZ, TBNZ
+  if ((w & 0x0a000000u) != 0x08000000u) return 0;   // and a load or store only (the row is the load of the offset)
   if ((w & 0xff000010u) == 0x54000000u) return 0;   // B.cond
   if ((w & 0xfe000000u) == 0xd6000000u) return 0;   // BR, BLR, RET
   return 1;
 }
-// The clamp stub of an FMUL Sd,Sn,Sm: FMUL ; STR D31,[SP,#-16]! ; LDR S31,=max ; FMIN Sd,Sd,S31 ; LDR D31,[SP],#16 ; RET ; max ; 0
+// The clamp stub of an FMUL Sd,Sn,Sm: FMUL ; STR Q31,[SP,#-16]! ; LDR S31,=max ; FMIN Sd,Sd,S31 ; LDR Q31,[SP],#16 ; RET ; max ; 0
 static inline void fov_stub(uint32_t *out, uint32_t fmul) {
   float max = FOV_MAX_RAD;
   uint32_t d = fmul & 31, maxw;
   memcpy(&maxw, &max, 4);
   out[0] = fmul;
-  out[1] = 0xfc1f0fffu;
+  out[1] = 0x3c9f0fffu;   // STR Q31,[SP,#-16]! (all 128 bits: the site is mid-function)
   out[2] = 0x1c00009fu;   // LDR S31, the word 16 bytes on
   out[3] = 0x1e205800u | (31u << 16) | (d << 5) | d;
-  out[4] = 0xfc4107ffu;
+  out[4] = 0x3cc107ffu;   // LDR Q31,[SP],#16
   out[5] = 0xd65f03c0u;
   out[6] = maxw;
   for (unsigned i = 7; i < FOV_STUB_WORDS; i++)
@@ -81,15 +82,15 @@ static inline int fov_shift_stub(uint32_t *out, uint64_t at, uint32_t load, uint
     return 0;
   uint32_t imm = (uint32_t)pd & 0x1fffff;
   out[0] = load;
-  out[1] = 0xd10043ffu;   // SUB SP,SP,#16
+  out[1] = 0xd10083ffu;   // SUB SP,SP,#32
   out[2] = 0xf90003f0u;   // STR X16,[SP]
-  out[3] = 0xfd0007ffu;   // STR D31,[SP,#8]
+  out[3] = 0x3d8007ffu;   // STR Q31,[SP,#16] (all 128 bits: the site is mid-function)
   out[4] = 0x90000010u | ((imm & 3) << 29) | ((imm >> 2) << 5);   // ADRP X16,page
   out[5] = 0xbd40021fu | ((uint32_t)(((page & 0xfff) + FOV_SLOT_SHIFT) / 4) << 10);   // LDR S31,[X16,#shift]
   out[6] = fadd;
-  out[7] = 0xfd4007ffu;   // LDR D31,[SP,#8]
+  out[7] = 0x3dc007ffu;   // LDR Q31,[SP,#16]
   out[8] = 0xf94003f0u;   // LDR X16,[SP]
-  out[9] = 0x910043ffu;   // ADD SP,SP,#16
+  out[9] = 0x910083ffu;   // ADD SP,SP,#32
   out[10] = 0x14000000u | ((uint32_t)bd & 0x3ffffffu);   // B back
   for (unsigned i = 11; i < FOV_STUB_WORDS; i++)
     out[i] = 0;
@@ -140,7 +141,7 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
     r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : 0;
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || (r.off & 3) || !fpw_plan_word(f[3], &r.expected) || !fpw_plan_word(f[4], &r.word))
       return -1;
-    if ((r.kind == 'p' && !fov_is_adrp(r.word)) || (strchr("kr", r.kind) && !fov_is_ldr_s(r.word)) || (r.kind == 'c' && !fov_is_fmul_s(r.word)) ||
+    if ((r.kind == 'p' && !fov_is_adrp(r.word)) || (strchr("kr", r.kind) && !fov_is_ldr_s(r.word)) || (r.kind == 'c' && (!fov_is_fmul_s(r.word) || (r.word & 31) == 31)) ||
         (r.kind == 's' && (!fov_is_fadd_shift(r.word) || !fov_movable(r.expected))))
       return -1;
     if (!strcmp(f[0], build)) {
