@@ -635,4 +635,24 @@ def mk8(raw, size, log, what):
     return bytes(out), changed
 
 
-ENGINES = {'botw': botw, 'mk8': mk8}
+# ---- The Witcher 3 (REDengine 3, Saber's port) ----
+# PEANUTS(personal build fold13): its Scaleform HUD already knows other shapes: hud_anchors.redswf picks its 16:9, 4:3 or 21:9 frame from the viewport's width and
+# height (AspectRatio.getCurrentAspectRatio, within 0.1), and the stage shows all (anchors off the stage on 4:3 and 21:9). The port forces a 1280x720 renderer:
+# bin/config/platform/nx/rendering.ini [Viewport] Resolution and [Rendering] ForcedRendererResolutionWidth / Height. This overlay gives them the layer size (W x 720
+# on a wider screen, 1280 x H on a taller one), so the game renders at the screen's shape and the HUD takes its own frame for it (7:3 is its 21:9 frame)
+W3_KEYS = (('Resolution="1280x720"', 'Resolution="{w}x{h}"'), ('ForcedRendererResolutionWidth = 1280', 'ForcedRendererResolutionWidth = {w}'),
+           ('ForcedRendererResolutionHeight = 720', 'ForcedRendererResolutionHeight = {h}'))
+
+
+def w3ini(raw, size, log, what):
+    """bin/config/platform/nx/rendering.ini for the layer size (a height, or (W, H)): (new bytes, number of keys changed)"""
+    W_, H_ = hud_fill.size_of(size)
+    t = raw.decode('utf-8')
+    for old, new in W3_KEYS:
+        if t.count(old) != 1: raise Error(f'{what}: {old!r} is not there once (another version of the file?)')
+        t = t.replace(old, new.format(w=W_, h=H_))
+    log.append(f'  {what}: renderer {W_}x{H_}')
+    return t.encode('utf-8'), len(W3_KEYS)
+
+
+ENGINES = {'botw': botw, 'mk8': mk8, 'w3ini': w3ini}
