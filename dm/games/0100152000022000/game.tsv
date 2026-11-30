@@ -139,8 +139,9 @@ fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c088	03b840bd	63283f1e
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c0f0	01b840bd	21283f1e
 # PEANUTS(personal build fold12) end
 # PEANUTS(personal build fold12) begin: HUD at the screen's edges with Fill (dm/tools/hud_fill.py, engine mk8, made at Prepare from the player's files):
-# the race HUD (UI/cmn/race.sarc) for a 1152 layer: edge panes by 0.3 x 720 per screen layout, full-screen backgrounds 1.6 high. The mini-map is placed by the code: not moved
+# the race HUD (UI/cmn/race.sarc) for a 1152 layer: edge panes by 0.3 x 720 per screen layout, full-screen backgrounds 1.6 high. The mini-map is placed by the code from Common/Mush/UI.bin (fold13: its
+# side places, 1P and battle 1P, go to the corner: x + (W - 1280) / 2, y - (H - 720) / 2; split screen stays)
 hud_fill	1152
 hud_fill_engine	mk8
-hud_fill_layout	UI/cmn/race.sarc
+hud_fill_layout	UI/cmn/race.sarc Common/Mush/UI.bin
 # PEANUTS(personal build fold12) end
