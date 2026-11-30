@@ -331,11 +331,17 @@ def aspectPlanOf = { String game ->
 }
 // PEANUTS(personal build fold12): game.tsv fov_plan rows (dm/host/fov_plan.h): "<main build>,<kind>,m0x<offset>,<expected word>,<new word>", ';' between them. With
 // DM_FOV_LIVE=1 the loader makes the game's camera read its field of view factor from a page the in-game panel's slider writes (Profile.fovPlan)
+// PEANUTS: cam_matrix rows have, after the expected word, A|B, x<n>, the matrix's offset, then ysign=- and skip=<off>:<float> fields (fov_plan.h fov_cam_fields)
 def fovPlanOf = { String game ->
     tsvRows(game, 'fov_plan').collect { c ->
-        if (c.size() != 6 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/) || !(c[5] ==~ /[0-9a-f]{8}/))
+        boolean cam = c.size() > 2 && c[2] == 'cam_matrix'
+        if (cam ? (c.size() < 8 || c.size() > 11 || !(c[5] in ['A', 'B']) || !(c[6] ==~ /x([0-9]|1[0-5]|1[89]|2[0-9]|30)/) || !(c[7] ==~ /0x[0-9a-f]+|[0-9]+/)
+                   || (c.size() > 8 && !c[8..-1].every { it ==~ /ysign=-|skip=(0x[0-9a-f]+|[0-9]+):-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?/ }))
+                : (c.size() != 6 || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf']) || !(c[5] ==~ /[0-9a-f]{8}/)))
             throw new GradleException("$game: invalid fov_plan row")
-        c[1..5].join(',')
+        if (!(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf', 'cam_matrix']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/))
+            throw new GradleException("$game: invalid fov_plan row")
+        c[1..-1].join(',')
     }.join(';')
 }
 def aspectsOf = { String game -> tsvRows(game, 'aspect').findAll { it.size() > 1 && it[1].trim() }.collect { it[1].trim() }.join(',') }   // game.tsv aspect rows: the picture shapes whose 3D cameras the host follows, no module variant ("21:9,4:3"); Game settings > Aspect ratio
