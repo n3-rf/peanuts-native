@@ -336,7 +336,7 @@ def fovPlanOf = { String game ->
     tsvRows(game, 'fov_plan').collect { c ->
         boolean cam = c.size() > 2 && c[2] == 'cam_matrix'
         if (cam ? (c.size() < 8 || c.size() > 11 || !(c[5] in ['A', 'B']) || !(c[6] ==~ /x([0-9]|1[0-5]|1[89]|2[0-9]|30)/) || !(c[7] ==~ /0x[0-9a-f]+|[0-9]+/)
-                   || (c.size() > 8 && !c[8..-1].every { it ==~ /ysign=-|skip=(0x[0-9a-f]+|[0-9]+):-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?/ }))
+                   || (c.size() > 8 && !c[8..-1].every { it ==~ /ysign=-|native|skip=(0x[0-9a-f]+|[0-9]+):-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?/ }))
                 : (c.size() != 6 || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf']) || !(c[5] ==~ /[0-9a-f]{8}/)))
             throw new GradleException("$game: invalid fov_plan row")
         if (!(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf', 'cam_matrix']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/))

@@ -149,6 +149,7 @@ int main(void) {
             rows=[l.split('\t') for l in text.splitlines() if l.startswith('fov_plan\t')]
             seen+=len(rows)
             for r in rows:
+                if r[2]=='cam_matrix': continue   # its own fields: test_cam_matrix.py
                 self.assertEqual(len(r),6,f'{tsv}: {r}')
                 self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add','shift_set','shift_op','hor_plus','fn_tanf','fn_atanf'))
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertEqual(int(r[3][3:],16)%4,0)
@@ -163,7 +164,7 @@ int main(void) {
                 if r[2]=='shift_op': self.assertEqual(w&0xffffec00,0x1e3f2800,r);self.assertNotEqual(w&31,31,r)
                 if r[2] in ('fn_tanf','fn_atanf'): self.assertEqual(r[4],r[5],r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,52)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6), The Witcher 3 16 (12 + Hor+ 2 + View height 2)
+        self.assertEqual(seen,48)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6), The Witcher 3 12 (cam_matrix 1 + its zoom mark 11)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')

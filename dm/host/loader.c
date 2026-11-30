@@ -1046,8 +1046,9 @@ static void aspect_apply_plan(module_t *m) {
 static volatile float *g_fov_page;
 static int g_fov_has_fov, g_fov_has_shift;   // PEANUTS: which sliders the plan drives
 // PEANUTS: cam_matrix rows read Fill's ax and ay from the same page (fov_cam_values); nxhost_aspect_set writes them while the game runs
+static int g_cam_native;   // PEANUTS(personal build fold13l): the game renders at the HUD overlay's shape (cam_matrix native): the band stays the start's
 static void cam_aspect_set(double shape) {
-    if (!g_fov_page) return;
+    if (!g_fov_page || g_cam_native) return;
     float v[4]; fov_cam_values(shape, v);
     g_fov_page[FOV_SLOT_CAM_AX / 4] = v[0]; g_fov_page[FOV_SLOT_CAM_AY / 4] = v[1];
 }
@@ -1092,6 +1093,17 @@ static void fov_apply_plan(module_t *m) {
     const char *se = fov_live ? getenv("DM_FOV_SHIFT") : NULL;   // View height
     page[FOV_SLOT_SHIFT / 4] = fov_shift_value(se ? atoi(se) : 0);
     { float v[4]; fov_cam_values(shape, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }   // PEANUTS: cam_matrix: Fill's start shape and the 16:9 band
+    {   // PEANUTS(personal build fold13l): a cam_matrix row marked native and a HUD overlay (.../hud_fill/<W>x<H> or .../hud_fill/<H>, 1280 wide): the game renders
+        // at that layer's shape, so the stub takes matrices of that shape (fov_cam_native) and the band does not follow later turns (the render keeps its start)
+        int nat = 0; for (unsigned i = 0; i < p.n; i++) nat |= p.row[i].kind == 'm' && p.row[i].native;
+        const char *ov = getenv("DM_ROMFS_OVERLAY"), *h = ov ? strstr(ov, "hud_fill/") : NULL;
+        while (h && strstr(h + 1, "hud_fill/")) h = strstr(h + 1, "hud_fill/");
+        unsigned lw = 1280, lh = 0;
+        if (nat && h && (sscanf(h + 9, "%ux%u", &lw, &lh) == 2 || (lw = 1280, sscanf(h + 9, "%u", &lh) == 1)) && lw && lh) {
+            float v[4]; fov_cam_native((double)lw / lh, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); g_cam_native = 1;
+            LOG("%s: camera matrix: the game renders %ux%u (its HUD overlay): matrices of that shape, Vert+ when taller than 16:9", m->name, lw, lh);
+        }
+    }
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
     uint32_t *code = NULL;   // clamp_fmul rows: their stubs (FMUL, then FMIN with 170 degrees) in a code page after the factor page
     if (fov_plan_needs_code(&p) && !(code = dm_module_arena_tail(0x4000))) { LOG("[RED] field of view: no code page after the modules: the game's own field of view"); return; }
