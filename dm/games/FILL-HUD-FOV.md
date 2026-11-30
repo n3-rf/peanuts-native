@@ -36,6 +36,8 @@ Game settings › Display › Fill passes the screen's shape (`DM_VK_PICTURE_ASP
 | `page_ldr_scale` | 5 | an `LDR St,[xN]` reading shape / (16/9): multiply a 16:9 ratio by it |
 | `page_ldr_tall` | 5 | an `LDR St,[xN]` reading tall = (16/9) / shape on a taller screen, 1 otherwise: multiply a 720 height by it |
 | `page_ldp_half` | 5 | an `LDP St1,St2,[xN]` reading 0.5, then 0.5 × tall |
+| `page_ldp_h360` | 5 | an `LDP St1,St2,[xN]` reading 0.5, then 360 × tall: half a 720 layer, taller (whatever the layout's own lyt1 frame says) |
+| `page_ldr_h360` | 5 | an `LDR St,[xN]` reading 360 × tall |
 | `tall_f32_movz` | 4 | a `MOVZ Wd,#hi,LSL #16` holding a float's top half becomes that float × tall (its MOVK of the low half: a `tall_word` NOP) |
 
 The page kinds need free registers and a free word or two: look for a save of a register the function never uses, a value loaded twice, or a
@@ -45,8 +47,9 @@ Examples (Breath of the Wild 1.9.0, its 2D projection 0xf72d50):
 ```
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	ratio_fmov	m0x10edb0c	0018211e
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_adrp	m0xf72d58	fcb300f9	09000090
-aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldp_half	m0xf72d68	00102c1e	2019402d
-aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d78	6208201e	6208261e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d64	210c402d	210040bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldp_h360	m0xf72d68	00102c1e	2009402d
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d7c	6388201e	4340211e
 ```
 Mario Kart 8 Deluxe 4.0.1, a 2D view's half height and its MOVK:
 ```
@@ -61,7 +64,7 @@ the layout's draw info gets (nn::ui2d DrawInfo::SetProjectionMtx), built from th
 ## HUD at the edges (`hud_fill`)
 
 With taller 2D layers the HUD is right but bunched in the middle. At Prepare, `dm/tools/hud_fill.py` makes a RomFS overlay from the player's own
-files with the edge panes moved by (height − 720) / 2, and the launcher adds it when Fill's layer is within 48 lines of its height.
+files with the edge panes moved by (height − 720) / 2 (botw also makes each layout's lyt1 frame 1280 × height, which the 2D rows draw), and the launcher adds it when Fill's layer is within 48 lines of its height.
 
 ```
 hud_fill	1152                              the layer height made (one overlay a row)

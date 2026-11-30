@@ -1000,7 +1000,7 @@ static void aspect_apply_plan(module_t *m) {
     if (asp_plan_needs_page(&p)) {
         page=dm_module_arena_tail(0x4000);
         if (!page) { LOG("[RED] aspect plan: no page after the modules (module arena off or full): the %.4f picture keeps the game's 16:9 view",shape);return; }
-        float v[4];asp_page_values(shape,v);memcpy(page,v,sizeof v);
+        float v[ASP_PAGE_FLOATS];asp_page_values(shape,v);memcpy(page,v,sizeof v);
     }
     n=asp_plan_apply_page(&p,m->base,original,shape,(uint64_t)(uintptr_t)m->base,(uint64_t)(uintptr_t)page);
     if (n<0) die("Aspect plan for %s failed its expected-word/bounds/width check (%d); nothing written",m->build_id,n);
