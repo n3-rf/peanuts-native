@@ -803,10 +803,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             env.add("DM_VK_PICTURE_ASPECT=" + aspect);
         } else if (ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"))) {   // PEANUTS: fillable, so aspect_plan rows alone do (Display › Fill)   // Screen shape: the window's own shape (ScreenShape), read now, once; a 16:9-ish window passes nothing
             android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
-            String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed());
+            // PEANUTS(personal build fold13): rows that keep the shape of the start (not live): the landscape shape whatever the phone's orientation now, as the
+            // game is played in landscape (Mario Kart 8 Deluxe started upright on the Fold kept an upright shape: a bar once turned)
+            boolean keepsStart = Profile.of(id) != null && !Profile.of(id).aspectPlanLive(BuildCheck.builds(pack).get("main"));
+            String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed() || keepsStart);
             if (shape != null) env.add("DM_VK_PICTURE_ASPECT=" + shape);
             runShape = shape;   // PEANUTS(personal build fold11): HudFill
-            shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape));
+            shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() || keepsStart ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape));
         }
         int picSize = Prefs.pictureSize(this, id);   // the in-game panel's Picture size; 100 (the default) is not passed
         if (picSize < PictureFit.SIZE_MAX) env.add("DM_VK_PICTURE_SIZE=" + picSize);
