@@ -81,14 +81,20 @@ final class HudFill {
 
     /** The DM_ROMFS_OVERLAY line with the overlay added last, the log note in note[0]; null (and a note when it says why) when nothing is added */
     static String envLine(List<String> env, Map<Integer, String> huds, File packDir, String fillShape, String plan, String mainBuild, String[] note) {
+        return envLine(env, huds, packDir, fillShape, plan, mainBuild, note, false);
+    }
+
+    /** selfLayers (PEANUTS(personal build fold13)): the overlay itself makes the game draw at the layer's shape (The Witcher 3's rendering.ini, a cam_matrix row marked
+     *  native): no aspect_plan row has to make the 2D layers taller */
+    static String envLine(List<String> env, Map<Integer, String> huds, File packDir, String fillShape, String plan, String mainBuild, String[] note, boolean selfLayers) {
         if (fillShape == null) return null;
         int layer = layerKey(fillShape);   // fold13: a wider screen has its overlays too
         if (layer == 0) return null;
         if (huds == null || huds.isEmpty()) {
-            if (movesLayers(plan, mainBuild)) note[0] = "[nxlaunch] HUD fill: the pack has no hud_fill overlay (made before HUD fill): Prepare again, or the HUD stays at the centre";
+            if (selfLayers || movesLayers(plan, mainBuild)) note[0] = "[nxlaunch] HUD fill: the pack has no hud_fill overlay (made before HUD fill): Prepare again, or the HUD stays at the centre";
             return null;
         }
-        if (!movesLayers(plan, mainBuild)) { note[0] = "[nxlaunch] HUD fill: the aspect plan in force has no row that makes the 2D layers taller for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"; return null; }
+        if (!selfLayers && !movesLayers(plan, mainBuild)) { note[0] = "[nxlaunch] HUD fill: the aspect plan in force has no row that makes the 2D layers taller for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"; return null; }
         File d = overlay(huds, packDir, layer);
         if (d == null) { note[0] = String.format(Locale.ROOT, "[nxlaunch] HUD fill: no overlay within %d of the %s layer (Prepare again, on this screen?)", NEAR, layer > 0 ? "1280x" + layer : -layer + "x720"); return null; }
         String chain = last(env, ENV);
