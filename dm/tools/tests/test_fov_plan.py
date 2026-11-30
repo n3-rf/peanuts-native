@@ -81,6 +81,17 @@ int main(void) {
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,08000090,a5283f1e",bid,&p)==-1);   // nor an ADRP
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,48000036,a5283f1e",bid,&p)==-1);   // nor a TBZ
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,a5283f1e,a5283f1e",bid,&p)==-1); } // a FADD is not a load // nor an ADRP
+ // shift_set: the same stub, the STR S31,[Xn,#imm] in place of the FADD (the projection's offset y written, not added to)
+ { const char *c="b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,7fba00bd";
+   assert(fov_plan_parse(c,bid,&p)==1 && fov_plan_needs_code(&p) && fov_plan_has_shift(&p) && !fov_plan_has_fov(&p));uint32_t st[FOV_STUB_WORDS]={0};
+   memset(image,0,sizeof image);put(0x404,0xbd01ca6b);uint64_t code=base+0x8000000;
+   assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==1 && get(0x404)==(0x14000000u|((0x8000000u-0x404)/4)));
+   assert(st[0]==0xbd01ca6b && st[5]==(0xbd40021fu|((FOV_SLOT_SHIFT/4)<<10)) && st[6]==0xbd00ba7f && st[7]==0x3dc007ff);
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,7eba00bd",bid,&p)==-1);   // S30: the stub loads S31
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,1fba00bd",bid,&p)==-1);   // X16 is the stub's page register
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,ffbb00bd",bid,&p)==-1);   // SP moves in the stub
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,a5283f1e",bid,&p)==-1);   // a FADD is shift_add's
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,05000094,7fba00bd",bid,&p)==-1); } // a BL cannot move
  // another build: no row; malformed specs
  assert(fov_plan_parse(s,"dddddddddddddddddddddddddddddddd",&p)==0 && p.n==0);
  assert(fov_plan_parse("",bid,&p)==0);
@@ -107,7 +118,7 @@ int main(void) {
             seen+=len(rows)
             for r in rows:
                 self.assertEqual(len(r),6,f'{tsv}: {r}')
-                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add'))
+                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add','shift_set'))
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertEqual(int(r[3][3:],16)%4,0)
                 self.assertRegex(r[4],r'^[0-9a-f]{8}$');self.assertRegex(r[5],r'^[0-9a-f]{8}$')
                 w=int.from_bytes(bytes.fromhex(r[5]),'little')
@@ -115,8 +126,9 @@ int main(void) {
                 if r[2] in ('ldr_k','ldr_rad'): self.assertEqual(w&0xffc00000,0xbd400000,r)
                 if r[2]=='clamp_fmul': self.assertEqual(w&0xffe0fc00,0x1e200800,r)
                 if r[2]=='shift_add': self.assertEqual(w&0xfffffc00,0x1e3f2800,r);self.assertEqual(w&31,(w>>5)&31,r)
+                if r[2]=='shift_set': self.assertEqual(w&0xffc0001f,0xbd00001f,r);self.assertNotIn((w>>5)&31,(16,31),r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,35)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 10 (4 + View height 6)
+        self.assertEqual(seen,30)   # Super Mario Odyssey 13 (9 + View height 4), Breath of the Wild 1.9.0 8 (6 + View height 2), Mario Kart 8 Deluxe 4.0.1 9 (5 + View height 4)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
