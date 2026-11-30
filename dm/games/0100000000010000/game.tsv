@@ -35,5 +35,51 @@ shader_note	Super Mario Odyssey shaders
 # the 3D view may follow the screen, the 2D layer may not, or the game may draw wrongly or not start with Fill. Fit is unchanged. Take out the
 # rows that prove wrong, and aspect_plan_untested once a device has shown the rest right (the note says what was seen).
 aspect_plan_untested	1
-aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	ratio_f32	m0xe9ad94	398ee33f
+# PEANUTS: the rows Théo's Z Fold showed right on 2026-11-29 in place of the ratio_f32 candidate: the 3D view's ratio (an FDIV made FMOV)
+# and the 2D layers' 720 height (0x6330b0, the layers' default projection: two calls of 0x74f1b0) made the screen's, so the HUD keeps its proportions; hud_fill below
+# moves its edge elements to the taller layer's edges
+# PEANUTS: the 3D ratio (0x74d2ec, the fdiv before a ret) a jump to a stub that gives the shape from the loader's page
+# (tail_ratio), and the 2D layers' 1280 x 720 (the calls in 0x6330b0) the page's layer width and height (call_layer_w, call_layer_h): they follow
+# Fill and the screen's shape while the game runs with DM_FILL_LIVE=1, taller or wider
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	tail_ratio	m0x74d2ec	0018211e
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_w	m0x6330d0	28700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_h	m0x6330e4	33700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_w	m0x6330f8	1e700494
+aspect_plan	b424be150a8e7d78701cbe7a439d9ebf	call_layer_h	m0x633108	2a700494
+# PEANUTS end
+
+# PEANUTS begin: HUD fill (dm/tools/hud_fill.py): with Fill on a screen taller than 16:9 the layers are 1280 x the screen's height (the
+# layout_height_bl rows above), and these layouts' edge elements (all anchored to the centre) are moved to that height's edges by a RomFS overlay made at Prepare.
+# Seen right on Théo's Z Fold (2026-11-29, as a mod of the same files): coins, moons, life, compass, the hat hint's band down to the bottom
+hud_fill	1152
+hud_fill_layout	LayoutData/CounterCoin.szs LayoutData/CounterCollectCoin.szs LayoutData/CounterLife.szs LayoutData/CounterLifeKids.szs LayoutData/CounterLifeUp.szs
+hud_fill_layout	LayoutData/CounterShine.szs LayoutData/CounterPiece.szs LayoutData/MapMini.szs LayoutData/PlayGuide.szs LayoutData/PlayGuideBgm.szs
+hud_fill_layout	LayoutData/PlayGuideCamera.szs LayoutData/PlayGuideMenu.szs LayoutData/PlayGuideSkip.szs LayoutData/PlayGuideMap.szs LayoutData/TalkMessage.szs
+hud_fill_layout	LayoutData/TalkMessageOver.szs LayoutData/CinemaCaption.szs LayoutData/SaveMessage.szs LayoutData/KidsMode.szs LayoutData/MiniGame.szs
+hud_fill_layout	LayoutData/ImportantMessage.szs LayoutData/FadeBlack.szs LayoutData/FadeWhite.szs LayoutData/MenuGuide.szs LayoutData/MapFooter.szs LayoutData/MenuRight.szs
+# the camera hint sits under the compass (MapMini, moved up): kept with it
+hud_fill_force	LayoutData/PlayGuideCamera.szs	All	up
+# PEANUTS end
+# PEANUTS begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1
+# the scene camera converts its field of view in degrees with pi/180 (adrp x8 ; ldr s,[x8,#0xafc]) before sead::PerspectiveProjection::setFovy_:
+# both loads read k * pi / 180 from the page instead (0x5adf38 and 0x5ae088 are the cameras seen on the Fold; 0x7b3508 showed no change, kept as harmless)
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5adf38	684700b0	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5adf3c	02fd4abd	020140bd
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5ae088	68470090	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5ae08c	02fd4abd	020140bd
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x7b3508	283700f0	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x7b350c	01fd4abd	010140bd
+# the FMULs that make the angle (degrees times k * pi / 180) become calls of a stub that also holds it under 170 degrees (clamp_fmul): up to 300 %
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	clamp_fmul	m0x5adf44	2208221e	2208221e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	clamp_fmul	m0x5ae090	2208221e	2208221e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	clamp_fmul	m0x7b3510	0008211e	0008211e
+# View height: sead::Projection getProjectionMatrix / getDeviceProjectionMatrix / project recompute every call (their dirty CBZ a NOP),
+# and sead::PerspectiveProjection offset y (doUpdateMatrix 0x9683c0, screen-to-world 0x9684a0, 0x968510, 0x968540) plus the View height slot
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967cc4	48010034	1f2003d5
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967d48	48010034	1f2003d5
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967de0	48010034	1f2003d5
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x968520	01b840bd	21283f1e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x968550	01b840bd	21283f1e
 # PEANUTS end

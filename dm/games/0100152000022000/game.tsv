@@ -53,4 +53,82 @@ shader_note	Mario Kart 8 Deluxe shaders
 aspect_plan_untested	1
 aspect_plan	2c336a9bcf79c3040ce506cdd391b578	area_width_u32	m0xf74514	00050000
 aspect_plan	2c336a9bcf79c3040ce506cdd391b578	area_height_u32	m0xf74518	d0020000
+# PEANUTS: 4.0.1, seen right on a Z Fold: each player's race camera (0x3cd194, both loops: the table lookup the loop made twice
+# is used once, which frees room for the ratio times shape / (16/9), read from the loader's page), the 2D views' cameras made at their creation
+# (0x3ca44c, 7 blocks: the half height times tall, in place of a sin + cos * 0 that was not used) and the 2D views' rectangles (the half heights
+# 360 and 305 of the table 0x3ceb78 times tall). tall = (16/9) / shape on a screen taller than 16:9, else 1: wider shapes widen the race view only.
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd224	0ad189b9	4311412d
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd228	5f350071	0108211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd22c	4a319f9a	0208221e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd230	6a110a8b	0108062d
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd234	4311412d	0308231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd238	0108211e	0008241e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd23c	0208221e	0300072d
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd240	0108062d	6138211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd244	0308231e	0038221e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd248	0008241e	2018201e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cd24c	0300072d	0b000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_scale	m0x3cd250	6138211e	610140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd254	0038221e	0008211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd258	2018201e	1f2003d5
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2e0	0ad189b9	4311412d
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2e4	5f350071	0108211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2e8	4a319f9a	0208221e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2ec	6a110a8b	0108062d
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2f0	4311412d	0308231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2f4	0108211e	0008241e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2f8	0208221e	0300072d
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd2fc	0108062d	6138211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd300	0308231e	0038221e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd304	0008241e	2018201e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cd308	0300072d	0b000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_scale	m0x3cd30c	6138211e	610140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd310	0038221e	0008211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cd314	2018201e	1f2003d5
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3caae4	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3caaec	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3caaf0	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cad40	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3cad44	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cad48	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3caf98	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3caf9c	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cafa0	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cb1f0	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3cb1f4	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb1f8	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cb444	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3cb448	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb44c	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cb698	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3cb69c	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb6a0	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cb8dc	830741bd	08000090
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3cb8e0	63082c1e	030140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb8e4	4228231e	0008231e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cebf8	8a76b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec0c	0a73b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_word	m0x3cec10	0a009072	1f2003d5
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec1c	8b76a852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec24	0873a852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_word	m0x3cec34	08009072	1f2003d5
+# PEANUTS: the 2D views' half widths 640 and 320 of the same table times wide (wide_f32_movz), for a screen wider than 16:9
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cebf4	0884b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cebfc	0c74b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cec28	0984a852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cec38	0d74a852
+# PEANUTS end
+# PEANUTS begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1
+# 0x3cc218 copies each player's camera into its race view (mgr+0x238+0xc0*i): its second getFovy call (0x3cc318..0x3cc334) only returned s0 again;
+# k is multiplied in instead (the FMUL a call of the stub that holds the angle under 170 degrees), then b 0x3cc338 (mov x0,x21 ; bl setFovy). Split screen included
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	adrp	m0x3cc318	48bf89b9	08000090
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	ldr_k	m0x3cc31c	1f110071	010140bd
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	clamp_fmul	m0x3cc320	08319f9a	0008211e
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cc324	880e088b	05000014
+# PEANUTS end
+# PEANUTS begin: HUD at the screen's edges with Fill (dm/tools/hud_fill.py, engine mk8, made at Prepare from the player's files):
+# the race HUD (UI/cmn/race.sarc) for a 1152 layer: edge panes by 0.3 x 720 per screen layout, full-screen backgrounds 1.6 high. The mini-map is placed by the code: not moved
+hud_fill	1152
+hud_fill_engine	mk8
+hud_fill_layout	UI/cmn/race.sarc
 # PEANUTS end

@@ -1,0 +1,157 @@
+# Fill, HUD at the edges, field of view and view height: a game's rows
+
+Three games have them: Super Mario Odyssey 1.4.1, The Legend of Zelda: Breath of the Wild 1.9.0 and Mario Kart 8 Deluxe 4.0.1. This page is for
+writing the rows of another game in its `dm/games/<title ID>/game.tsv`. Everything is exact-build: a row names the main NSO's build ID
+(the `main=` of one of the profile's `build` rows), and a row of another build is left out.
+
+## What a row says
+
+A row patches one 32-bit word of the game's main at load, before its code is sealed. Every row carries the word it expects there, as the bytes
+are in the file (little-endian: `fdiv s0,s0,s1` is `0018211e`). The loader checks all rows first and writes none if one word differs, so a wrong
+row cannot half-patch a game. Offsets are `m0x<offset>` in the main image (the text at 0, as the packer's `main.patched.bin`).
+
+Where an offset comes from: disassemble the game's main (the decompressed NSO: the pack's `main.orig.bin` or `main.patched.bin`, or the update's
+ExeFS `main`) and find the site; read the expected word in `main.patched.bin`, and check that no line of the pack's `main.changed.tsv` covers it
+(the rewriter may have changed that word). A `new word` is assembled for that offset (keystone, or any AArch64 assembler).
+
+## Fill: the picture at the screen's shape (`aspect_plan`)
+
+Game settings › Display › Fill passes the screen's shape (`DM_VK_PICTURE_ASPECT=w:h`) and the loader writes each row for that shape
+(`dm/host/aspect_plan.h`). Without a row for the pack's build, Display offers no Fill.
+
+`aspect_plan  <build>  <kind>  m0x<offset>  <expected>  [<new word>]`
+
+| kind | fields | what it writes |
+|---|---|---|
+| `ratio_fmov` | 4 | an FDIV or LDR that leaves the 16:9 ratio in a float register becomes `FMOV Sd,#imm8`, the nearest of the shape (within 3.2 %) |
+| `ratio_f32` | 4 | a float 16/9 in data becomes the shape |
+| `ratio_movz`, `ratio_movk` | 4 | the two halves of the float 16/9 built in a register |
+| `width_movz`, `width_u32` | 4 | a 16:9 width (in a MOVZ, or in data) becomes the shape's width |
+| `area_width_u32`, `area_height_u32` | 4 | a width and a height that change together, about the same pixel count |
+| `nop` | 4 | a BL the shape makes needless |
+| `layout_height_bl` | 4 | a BL returning the 2D layer's 720 height becomes `MOVZ W0,#h` (taller screens only) |
+| `word` | 5 | the new word, as it is (moving instructions around to make room) |
+| `tall_word` | 5 | the new word on a screen taller than 16:9 only (else the expected word stays) |
+| `page_adrp` | 5 | an ADRP (new word: `adrp xN,#0`): its page becomes the loader's page of shape numbers |
+| `page_ldr_scale` | 5 | an `LDR St,[xN]` reading shape / (16/9): multiply a 16:9 ratio by it |
+| `page_ldr_tall` | 5 | an `LDR St,[xN]` reading tall = (16/9) / shape on a taller screen, 1 otherwise: multiply a 720 height by it |
+| `page_ldp_half` | 5 | an `LDP St1,St2,[xN]` reading 0.5, then 0.5 × tall |
+| `page_ldp_h360` | 5 | an `LDP St1,St2,[xN]` reading 0.5, then 360 × tall: half a 720 layer, taller (whatever the layout's own lyt1 frame says) |
+| `page_ldr_h360` | 5 | an `LDR St,[xN]` reading 360 × tall |
+| `tall_f32_movz` | 4 | a `MOVZ Wd,#hi,LSL #16` holding a float's top half becomes that float × tall (its MOVK of the low half: a `tall_word` NOP) |
+| `wide_f32_movz` | 4 | the same with wide = shape / (16/9) on a wider screen, 1 otherwise: a 640 half width |
+| `page_ldr_w640` | 5 | an `LDR St,[xN]` reading 640 × wide |
+| `call_ratio` | 4 | an FDIV or LDR leaving the 16:9 ratio becomes a BL to a stub reading the shape from the page (live: follows Fit / Fill, a fold, a turn) |
+| `tail_ratio` | 4 | the same where the site's next word is a RET (a B to the stub, which returns) |
+| `call_layer_h`, `call_layer_w` | 4 | a BL returning the 2D layer's 720 height (or 1280 width) becomes a BL to a stub reading it from the page (live) |
+
+The page kinds need free registers and a free word or two: look for a save of a register the function never uses, a value loaded twice, or a
+result nobody reads (the comments above each game's rows say which). The page is neutral at 16:9 (scale 1, tall 1).
+
+Examples (Breath of the Wild 1.9.0, its 2D projection 0xf72d50):
+```
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	ratio_fmov	m0x10edb0c	0018211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_adrp	m0xf72d58	fcb300f9	09000090
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d64	210c402d	210040bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldp_h360	m0xf72d68	00102c1e	2009402d
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72d7c	6388201e	4340211e
+```
+Mario Kart 8 Deluxe 4.0.1, a 2D view's half height and its MOVK:
+```
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec0c	0a73b852
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_word	m0x3cec10	0a009072	1f2003d5
+```
+Finding the sites: the 3D camera's ratio is where the game's perspective projection gets its aspect (with sead, the PerspectiveProjection field
++0xb0, set by its set/constructor functions or stored inline next to the dirty flag +0x8). The 2D layers' frame is the orthographic projection
+the layout's draw info gets (nn::ui2d DrawInfo::SetProjectionMtx), built from the layout's lyt1 size or from fixed rectangles.
+`aspect_plan_untested 1` makes Fill say the rows were not seen on a device.
+
+Live (`DM_FILL_LIVE=1`): the page is rewritten when Fit / Fill changes, the phone folds or turns (`nxhost_aspect_set`); rows that read the page
+(the `page_*` and `call_*` kinds, `tail_ratio`) follow at once, the others (`ratio_fmov`, `*_movz`) keep the shape of the start. A game that copies a
+value once (Mario Kart 8 Deluxe's 2D views) keeps it until the next start.
+
+## HUD at the edges (`hud_fill`)
+
+With taller 2D layers the HUD is right but bunched in the middle. At Prepare, or at the first start with Fill on a screen the pack has
+no overlay for (a wait screen "Preparing the HUD for this screen…": `MainActivity.launchHud`, `HudMakeUi`, `PackService` MSG_HUD; it is kept in the
+pack, stamped with the app's commit and the game version, and made again when either changes), `dm/tools/hud_fill.py` makes a RomFS overlay from the player's own
+files with the edge panes moved by (height − 720) / 2 (botw also makes each layout's lyt1 frame 1280 × height, which the 2D rows draw), and the launcher adds it when Fill's layer is within 48 lines of its height.
+
+```
+hud_fill	1152                              the layer height made (one overlay a row)
+hud_fill_engine	botw                          smo (the default), botw or mk8: how the files are laid out
+hud_fill_layout	<RomFS path> ...                  the archives
+hud_fill_force	<RomFS path>	<pane>	up|down     a pane moved whatever its place
+```
+The launcher adds the overlay only when the aspect plan in force has a row that makes the layers taller (`layout_height_bl`, `page_ldp_half`,
+`page_ldr_tall` or `tall_f32_movz`).
+
+Layer sizes. An overlay is made for a 2D layer size W × H: for a screen of shape s = w/h, below 16/9 − 0.02 the layer is
+1280 × even(720 · (16/9) / s) (taller), above 16/9 + 0.02 it is even(1280 · s / (16/9)) × 720 (wider: 20:9 is 1600 × 720), else no overlay
+(`hud_fill.layer_size`). On a wider layer the side panes move by (W − 1280) / 2 toward their side with their TX keys (smo |x| ≥ 360, botw |x| ≥ 250,
+mk8 screen |x| ≥ 0.19 W), full-screen pictures get w × W/1280 (W keys, FLPA target 8), botw's lyt1 frame becomes W × 720; a pane in a corner moves
+along y on a taller layer and along x on a wider one. A taller size makes the same bytes as a `hud_fill <H>` row did. botw and mk8 also make one decision
+for a block of siblings the rule cuts (content boxes in one quadrant, within 24 of each other): it stays when a member left is fixed (a pane at its parent's
+centre drawing at the edge, or the code-placed mini-map), else it moves as a whole. Breath of the Wild's block beside the mini-map (sensor, sound,
+temperature, time, weather) stays where the 720 frame has it, as the mini-map does, with `EnergyMeterDLC_00` and `Time_00` beside it.
+
+Which sizes Prepare makes (`scripts/pack_android.py` `hud_sizes`): each `hud_fill <H>` row (folder `hud_fill/<H>`, pack.tsv `hud_fill	<H>	hud_fill/<H>`,
+as before), then one per screen shape of the device: `PN_HUD_SHAPES="w:h,w:h,..."` when set, else `hud_shapes.txt` (a `w:h` a line, `#` comments) in the
+folder that holds the `packs` folder of the pack (`<files>/hud_shapes.txt` for `<files>/packs/<TITLE>`). Those are `hud_fill/<W>x<H>`, pack.tsv
+`hud_fill	<W>x<H>	hud_fill/<W>x<H>`. Sizes less than 48 lines (taller) or columns (wider) apart are one overlay: the profile's, else the first. A
+profile with `hud_fill_layout` rows gets the device's sizes even without a `hud_fill` row. botw takes about 30 s a size (the 33 MB Yaz0 of
+Common.sblarc compressed again); a size is made once. `hud_fill.py <romfs> --show --shape 20:9` prints what moves.
+
+## Field of view (`fov_plan`, live)
+
+With `DM_FOV_LIVE=1` (off by default: an env line `DM_FOV_LIVE=1` turns it on), Display › Field of view (100 % to ×3) changes the 3D view while the game runs: the camera code
+reads a factor from a page the slider writes (`dm/host/fov_plan.h`). 100 % is exactly the game's own.
+
+`fov_plan  <build>  <kind>  m0x<offset>  <expected>  <new word>`
+
+| kind | what it writes |
+|---|---|
+| `word` | the new word as it is |
+| `adrp` | an ADRP (new word `adrp xN,#0`): its page becomes the factor's |
+| `ldr_k` | an `LDR St,[xN]` reading k (1.0 at 100 %): multiply the field of view by it |
+| `ldr_rad` | an `LDR St,[xN]` reading k × π/180: in place of the game's own degrees-to-radians constant |
+| `clamp_fmul` | the FMUL that makes the angle in radians (new word: that FMUL) becomes a BL to a stub the loader writes after the factor page: the FMUL, then an FMIN with 170° (s31 saved on the stack, nothing else touched). Needed for a large k: at 180° or more the projection turns over |
+
+Where: the call that sets the projection's field of view (with sead, PerspectiveProjection::setFovy, which stores +0xa0 and takes sin/cos/tan of
+half of it), every frame, from the active camera. A game that converts degrees there (`ldr s?,[x?,#π/180]` then FMUL) needs only `adrp` +
+`ldr_rad` on that pair, and `clamp_fmul` on the FMUL after it. The stub is reached by a BL, so it must be within 128 MiB of the site
+(the modules and the page after them are, in the module arena). Examples:
+```
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5adf38	684700b0	08000090
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5adf3c	02fd4abd	020140bd
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	ldr_k	m0x3cc31c	1f110071	010140bd
+```
+### View height (`shift_add`)
+
+Display › View height (−50 % to +50 %, 0 is the game's) moves the 3D picture up or down without turning the camera: the projection's centre moves
+by that share of the view height (an off-centre projection, as a camera lens shift). On a Fill screen taller than 16:9 the game shows more above and
+below, and its character sits in the middle; around +15 % gives back the 16:9 framing, the character low on the screen. It shows only when the plan
+has `shift_add` rows.
+
+| kind | what it writes |
+|---|---|
+| `shift_add` | the expected word is a load of the projection's vertical offset (not PC-relative); the new word is `FADD Sd,Sd,S31` on its register. The site becomes a B to a stub after the factor page: the load, then the offset plus the slider's value (x16 and d31 saved on the stack). A B, not a BL: fine in a leaf function |
+
+With sead (all three games' engine), `PerspectiveProjection` keeps its offset at +0xb4 (x, y): `doUpdateMatrix` loads it with `ldp s4,s5,[x0,#0xb4]`
+(the row's FADD is on s5), and the screen-to-world helpers next to it `ldr s?,[x0,#0xb8]`; they all need the row, or touches and aims would be off.
+sead also recomputes a projection only when its dirty byte (+0x8) says so: `word` rows that NOP the `cbz w8` after `ldrb w8,[x0,#8]` in
+`Projection::getProjectionMatrix`, `getDeviceProjectionMatrix` and `project` make it recompute every call (a few multiplications), so the slider shows
+at once even while nothing else moves. Super Mario Odyssey 1.4.1:
+```
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967cc4	48010034	1f2003d5
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
+```
+`dm/tools/find_sead_projection.py <main>` finds these sites in another sead game (to check by hand, then write as rows).
+
+A `DM_OPTION_PATCHES` env line on the same words makes the rows fail their check: the game starts as shipped, with a [RED] line in the log.
+
+## Tests
+
+`dm/tools/tests/test_aspect_plan.py`, `test_aspect_plan_page.py` and `test_fov_plan.py` check every profile's rows (fields, kinds, a main build of
+the profile, and the loader's parser), and each kind's word. `CC=gcc` names a compiler where there is no `cc`.
