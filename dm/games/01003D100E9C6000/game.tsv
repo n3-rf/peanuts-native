@@ -61,7 +61,11 @@ fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	ldr_k	m0x383e9c	15b44239	050140bd
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea4	e00313aa	0008251e
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea8	6fa2f997	4965a852
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eac	76000034	2601271e
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb0	28008052	0058261e
+# fold13i: Fill on a taller screen keeps the 16:9 width and adds above and below (Hor+): the FMIN becomes a BL to hor_plus's stub (2 atan(tan(fov/2) x
+# (16/9)/aspect), at most 170 degrees; s1 holds the aspect there), which calls the game's tanf and atanf (PLT stubs)
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	hor_plus	m0x383eb0	28008052	00000094
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	fn_tanf	m0x1f793b0	70f400b0	70f400b0
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	fn_atanf	m0x1f79bd0	70f400b0	70f400b0
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb4	68d20939	e00313aa
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb8	75000034	6ba2f997
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ebc	28008052	76ea0479
