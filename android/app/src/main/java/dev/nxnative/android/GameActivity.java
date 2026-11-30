@@ -1295,12 +1295,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (controls != null) controls.setAspect(shape == null ? 16f / 9f : w / (float) h);
         Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));
         // PEANUTS(personal build fold13): the game read its HUD layouts at the start (a folded or unfolded screen's overlay): on a screen whose layer differs,
-        // the HUD stays drawn for the other one (stretched across a wider cover screen) until the game starts again, which makes this screen's overlay first
+        // the HUD stays drawn for the other one (stretched across a wider cover screen) until a start on this screen, with its overlay from Prepare
         Profile hp = Profile.of(titleId());
         int nowKey = HudFill.layerKey(shape), startKey = HudFill.layerKey(runShape);
         if (hp != null && hp.hudFill && nowKey != startKey && nowKey != hudToastKey) {
             hudToastKey = nowKey;
-            Toast.makeText(this, "The HUD was made for the screen of the start: restart the game to fit it to this one.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "The HUD at the edges is made for another screen: start the game on this screen (⋯ › Prepare again makes its HUD if it has none).", Toast.LENGTH_LONG).show();
         }
         return true;
     }

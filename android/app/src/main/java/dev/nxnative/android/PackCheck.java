@@ -133,7 +133,7 @@ final class PackCheck {
         byte[] packGt = null;   // the game.tsv the pack was made with (pack_android.py copies it after the rewrite): an earlier formula's key counts with it (RewriteKey)
         File gf = new File(p.dir, "game.tsv");
         try { if (gf.isFile()) packGt = Files.readAllBytes(gf.toPath()); } catch (IOException e) { packGt = null; }
-        // PEANUTS(personal build fold13): a pack without a HUD overlay is no longer out of date: a start with Fill makes the one for its screen (MainActivity.launchHud)
+        // PEANUTS(personal build fold13): a pack without a HUD overlay is not out of date: ⋯ › Prepare again makes the overlays of the screens seen, by hand
         for (String m : p.modules) {
             File kf = new File(p.dir, m + ".android.key");
             BuildCheck.Mod nso = mod(game, p.gameVersion(game), m);
