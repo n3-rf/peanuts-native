@@ -1499,8 +1499,38 @@ public final class MainActivity extends Activity {
         }
         // PEANUTS begin: an older app version's shaders that this version's tools upgrade in place (seconds, no game files: dev.peanuts.build.ShaderUpgradeUi)
         // are upgraded first, behind a short wait; then, or when there is nothing to upgrade or the upgrade cannot be made, the launch goes on as before
-        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchModShaders(g, gd, dump, pickPack))) return;
-        launchModShaders(g, gd, dump, pickPack);
+        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchHud(g, gd, dump, pickPack, p))) return;
+        launchHud(g, gd, dump, pickPack, p);
+    }
+
+    /**
+     * PEANUTS(personal build fold13): the HUD at the edges without Prepare. With Display › Fill (not stretched), a profile with hud_fill_layout rows and a pack
+     * without an overlay near this screen's layer (HudFill.overlay), or with one an earlier app or game version made (HudMakeUi.stale), it is made first behind
+     * a short wait (HudMakeUi); then launchModShaders and launchShaders, as before. The screen's landscape shape: the launcher may stand upright while the game plays across
+     */
+    private void launchHud(Game g, File gd, boolean dump, Runnable pickPack, Pack p) {
+        if (isFinishing() || isDestroyed()) return;
+        Runnable next = () -> launchModShaders(g, gd, dump, pickPack);   // then upstream's mods' shaders, then launchShaders
+        String size = hudSizeToMake(g, gd, p);
+        long version;
+        try { version = Long.parseLong(p.gameVersion(gd)); } catch (RuntimeException e) { version = -1; }
+        if (size == null || version < 0 || !dump) { next.run(); return; }   // a pack without its game files (not a dump) cannot make one: the HUD stays at the centre
+        if (dev.peanuts.build.HudMakeUi.make(this, g.titleId, new File(g.packDir), gd, version, size, next)) return;
+        next.run();
+    }
+
+    /** PEANUTS(personal build fold13): the layer size ("WxH") whose HUD overlay this start makes first, null for none (launchHud) */
+    private String hudSizeToMake(Game g, File gd, Pack p) {
+        if (!GameSettings.filling(this, g.titleId) || Prefs.stretch(this, g.titleId)) return null;
+        Profile prof = Profile.of(g.titleId);
+        if (prof == null || !prof.hudFill) return null;
+        android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+        String shape = ScreenShape.ratio(Math.max(b.width(), b.height()), Math.min(b.width(), b.height()), false);
+        int key = HudFill.layerKey(shape);
+        if (key == 0) return null;
+        File have = HudFill.overlay(p.huds, new File(g.packDir), key);
+        if (have != null && !dev.peanuts.build.HudMakeUi.stale(have, p.gameVersion(gd))) return null;
+        return key > 0 ? "1280x" + key : -key + "x720";
     }
 
     /** PEANUTS: the shaders the game's files mods bring, translated first where a mod has none for this app version yet (dev.peanuts.build.ModShadersUi); then launch's end */

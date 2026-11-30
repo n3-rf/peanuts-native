@@ -133,8 +133,7 @@ final class PackCheck {
         byte[] packGt = null;   // the game.tsv the pack was made with (pack_android.py copies it after the rewrite): an earlier formula's key counts with it (RewriteKey)
         File gf = new File(p.dir, "game.tsv");
         try { if (gf.isFile()) packGt = Files.readAllBytes(gf.toPath()); } catch (IOException e) { packGt = null; }
-        // PEANUTS(personal build fold11): a profile with hud_fill rows and a pack without them (made before HudFill) is out of date: Prepare again makes the overlay
-        if (p.huds.isEmpty() && HudFill.hasRow(t.get(gd + "game.tsv"), "hud_fill")) { android.util.Log.w("nxnative", p.titleId + ": the pack has no HUD fill overlay: ⋯ › Prepare again makes it"); return false; }
+        // PEANUTS(personal build fold13): a pack without a HUD overlay is no longer out of date: a start with Fill makes the one for its screen (MainActivity.launchHud)
         for (String m : p.modules) {
             File kf = new File(p.dir, m + ".android.key");
             BuildCheck.Mod nso = mod(game, p.gameVersion(game), m);
