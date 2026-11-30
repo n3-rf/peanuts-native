@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
     float v[7], k, rad;
     fov_values(atoi(argv[4]), &k, &rad);
     v[0] = k; v[1] = rad; v[2] = fov_shift_value(atoi(argv[5]));
-    fov_cam_values(shape, v + 3);
+    if (argc > 6 && !strcmp(argv[6], "native")) fov_cam_native(shape, v + 3); else fov_cam_values(shape, v + 3);   // fold13l
     for (unsigned i = 0; i < 7; i++) { uint32_t w; memcpy(&w, &v[i], 4); printf("%08x ", w); }
     printf("\n");
     return 0;
@@ -150,7 +150,7 @@ class CamMatrix(unittest.TestCase):
         n, a, site = int(out[0]), int(out[1]), int(out[2], 16)
         return n, a, site, [int(w, 16) for w in out[3:]]
 
-    def page(self, w, h, pct=100, shift=0): return [int(x, 16) for x in self.drv('page', str(w), str(h), str(pct), str(shift))]
+    def page(self, w, h, pct=100, shift=0, native=False): return [int(x, 16) for x in self.drv('page', str(w), str(h), str(pct), str(shift), *(['native'] if native else []))]
 
     # 1. the row's fields
     def test_parse(self):
@@ -249,6 +249,42 @@ class CamMatrix(unittest.TestCase):
                         else:
                             self.check_meaning(name, layout, mem, got, w / h, pct / 100, shift / 100)
         self.assertEqual(runs, len(cases) * 2 * len(shapes) * 5)
+
+    # fold13l: the game renders at the screen's shape (a native row and its HUD overlay): the stub takes matrices of that shape
+    @unittest.skipUnless(uc, 'optional ARM64 execution dependency: unicorn')
+    def test_native(self):
+        n = N169
+        for (w, h) in ((7, 3), (313, 282), (282, 313), (4, 3)):
+            s = w / h
+            p = self.page(w, h, 100, 0, native=True)
+            f = f32(s / n) if s < n else 1.0
+            self.assertEqual([fl(x) for x in p[3:]], [f, f, f32(s * 0.99), f32(s * 1.01)], (w, h))
+        runs = 0
+        for name, layout, kind in (('d3d', 'B', 'd3d'), ('sead', 'A', 'gl'), ('witcher-like', 'B', 'd3d')):
+            spec = row(STR_Q3, layout, 'x0', '0x1a0')
+            n_, a, site, st = self.apply(spec, STR_Q3)
+            self.assertEqual((n_, a), (1, 1))
+            for (w, h) in ((7, 3), (313, 282), (282, 313)):
+                s = w / h
+                mem = persp(55.0, s, 0.2, 2000.0, layout, kind, jitter=(0.0002, -0.0003) if kind == 'd3d' else (0.0, 0.0))
+                for pct, shift in ((100, 0), (150, 0), (100, 20), (130, -15)):
+                    page = self.page(w, h, pct, shift, native=True)
+                    got = self.run_stub(site, st, page, mem)
+                    self.assertEqual([bits(x) for x in got], [bits(x) for x in expect(mem, layout, page)], (name, w, h, pct, shift))
+                    tx0, ty0, tx, ty = 1 / abs(mem[0]), 1 / abs(mem[5]), 1 / abs(got[0]), 1 / abs(got[5])
+                    z = pct / 100
+                    if s < n:   # Vert+: the 16:9 width at the game's vertical angle, the height gained
+                        self.assertAlmostEqual(tx, ty0 * n * z, places=4, msg=(name, w, h))
+                        self.assertAlmostEqual(ty, ty0 * (n / s) * z, places=4, msg=(name, w, h))
+                    else:   # already Hor+: only the field of view
+                        self.assertAlmostEqual(ty, ty0 * z, places=5, msg=(name, w, h)); self.assertAlmostEqual(tx, tx0 * z, places=5, msg=(name, w, h))
+                    runs += 1
+                # a 16:9 matrix in native mode (another camera): left alone
+                mem169 = persp(55.0, n, 0.2, 2000.0, layout, kind)
+                if abs(s - n) > 0.05:
+                    got = self.run_stub(site, st, self.page(w, h, 150, 20, native=True), mem169)
+                    self.assertEqual([bits(x) for x in got], [bits(x) for x in mem169], (name, 'a 16:9 matrix', w, h))
+        self.assertEqual(runs, 36)
 
     def check_meaning(self, name, layout, mem, got, s, z, p, ysign=False):
         """The formulas' meaning: tan of the half angles (1 / P00, 1 / P11) Hor+ / Vert+ times z, the picture's shape s, and NDC y moved by -2p."""

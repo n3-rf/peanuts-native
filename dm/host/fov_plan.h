@@ -67,7 +67,7 @@ struct fov_row {
   uint64_t off;
   uint32_t expected, word;
   char layout;   // cam_matrix: 'A' or 'B'
-  uint8_t reg, ysign, nskip;   // Xn; ysign 1 for ysign=-; the skip= fields
+  uint8_t reg, ysign, nskip, native;   // Xn; ysign 1 for ysign=-; the skip= fields; native 1 for native (fold13l)
   uint16_t imm, skip_off[FOV_CAM_SKIPS];
   uint32_t skip_val[FOV_CAM_SKIPS];   // the float's bits
 };
@@ -201,6 +201,16 @@ static inline int fov_shift_stub(uint32_t *out, uint64_t at, uint32_t load, uint
   for (unsigned i = 19; i < FOV_STUB_WORDS; i++)
     out[i] = 0;
   return 1;
+}
+// PEANUTS(personal build fold13l): cam_matrix's page values when the game itself renders at shape s (a cam_matrix row's "native" field and a HUD overlay
+// that sets its renderer to the layer's size: The Witcher 3's rendering.ini): the band is that shape's (the matrix comes built for it), and a taller
+// shape keeps the 16:9 width and shows more above and below (P00 and P11 x s / (16/9): Vert+); a wider one is already Hor+ (x 1). The field of view
+// and View height act as at 16:9
+static inline void fov_cam_native(double shape, float v[4]) {
+  const double n = 16.0 / 9.0;
+  v[0] = v[1] = shape > 0 && shape < n ? (float)(shape / n) : 1.0f;
+  v[2] = (float)(shape * 0.99);
+  v[3] = (float)(shape * 1.01);
 }
 // cam_matrix's page values for a picture shape s = w / h (0: Fit, 16:9): ax, ay, then the 16:9 band. A wider screen keeps the vertical field of
 // view (Hor+), a taller one the 16:9 horizontal one and gains height (Vert+): the picture never zooms in
@@ -341,6 +351,10 @@ static inline int fov_cam_fields(char **f, unsigned nf, struct fov_row *r) {
   for (unsigned i = 3; i < nf; i++) {
     if (!strcmp(f[i], "ysign=-") && !r->ysign) {
       r->ysign = 1;
+      continue;
+    }
+    if (!strcmp(f[i], "native") && !r->native) {   // fold13l: the game's HUD overlay makes it render at the screen's shape (fov_cam_native)
+      r->native = 1;
       continue;
     }
     if (strncmp(f[i], "skip=", 5) || r->nskip == FOV_CAM_SKIPS || f[i][5] < '0' || f[i][5] > '9')

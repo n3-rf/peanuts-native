@@ -49,34 +49,26 @@ depth_mode	zero
 # PEANUTS(personal build fold13) begin: Fill, field of view and the HUD at the edges (dm/games/FILL-HUD-FOV.md), static analysis of main 4bc4a8a8 (30/11), not seen
 # on a device yet. CRenderCamera (REDengine 3): fov in degrees (vertical) +0x1c, aspect +0x28, zoom +0x2c, near +0x30, far +0x34; Set 0x1ec864 -> CalculateMatrices 0x1eb524.
 # The game camera: 0x383e60 builds it each frame from the camera director (fov [dir+0xa0], aspect = the viewport's width / height, zoom 1) for the world (0x37edf8).
-# Fill: that aspect from the loader's page (call_ratio on its FDIV)
-aspect_plan	4bc4a8a814fd46a4831b3aa8e689886b	call_ratio	m0x383e98	2118241e
-# Field of view, live: fov (degrees) x k, at most 170 degrees (FMUL then FMIN 170.0f as word rows: clamp_fmul's limit is in radians). Room made by moving the BL to Set
-# one word later and reading the two flag bytes +0xac/+0xad as one LDRH, stored back as one STRH at +0x274 (both callers made the camera with 0x1eb384, which
-# clears +0x274/+0x275; the flags are 0 or 1). Only this camera: the cube faces, shadows and other cameras keep theirs
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	adrp	m0x383e78	08000291	08000090
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e8c	e20308aa	02000291
+# fold13l: Fill, field of view and View height on the camera matrix (cam_matrix, dm/host/fov_plan.h), the game camera only. CalculateMatrices (0x1eb524, every
+# CRenderCamera) builds the projection at +0x180, layout B (D3D row vectors: P00 +0x180, P11 +0x194, T = m[2][1] +0x1a4 (the TAA offset y), W +0x1ac = 1.0,
+# P33 +0x1bc = 0); its last store, str s0,[x19,#0x1a4] at 0x1eb9e0, is the site. The game camera is told apart by its zoom (+0x2c): 0x383e60 makes it
+# 1.0000001 (0x3f800001, no visible change) where every other camera keeps 1.0, which skip=0x2c:1 leaves alone; its copies (frame info, SetSubpixelOffset)
+# copy the zoom and build their matrices again through the same site. Room for the zoom in 0x383e60: the two flag bytes +0xac/+0xad read as one LDRH and
+# stored back as one STRH at +0x274 after Set (both callers made the camera with 0x1eb384, which clears +0x274/+0x275; the flags are 0 or 1).
+# native: with Prepare's HUD overlay the game renders at the screen's shape (rendering.ini below): the stub then takes matrices of that shape, Vert+
+# when taller than 16:9 (the 16:9 width kept, more above and below), Hor+ as it is when wider; without the overlay, Fill on the 16:9 picture
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	cam_matrix	m0x1eb9e0	60a601bd	B	x19	0x180	skip=0x2c:1	native
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e90	16b04239	16584179
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	ldr_k	m0x383e9c	15b44239	050140bd
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea4	e00313aa	0008251e
-# fold13j View height (shift_op): the game camera keeps -2 x the share in its TAA offset y (+0x344, m[2][1] through CalculateMatrices; copies and the
-# second projection builder follow, cube faces, shadows and the UI keep 0): s7 = 2 share in a stub after LDR S3 (0x383e84), negated and stored before Set;
-# the renderer's SetSubpixelOffset (main view only, it sets +0x344 = 2y/h each frame) subtracts the share before doubling (0x1ed244). Positive: the picture down
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea8	6fa2f997	e740211e
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eac	76000034	674603bd
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	shift_op	m0x383e84	03a840bd	e72b3f1e
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	shift_op	m0x1ed244	004003bd	21383f1e
-# fold13i: Fill on a taller screen keeps the 16:9 width and adds above and below (Hor+): the FMIN becomes a BL to hor_plus's stub (2 atan(tan(fov/2) x
-# (16/9)/aspect), at most 170 degrees; s1 holds the aspect there), which calls the game's tanf and atanf (PLT stubs)
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	hor_plus	m0x383eb0	28008052	00000094
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	fn_tanf	m0x1f793b0	70f400b0	70f400b0
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	fn_atanf	m0x1f79bd0	70f400b0	70f400b0
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb4	68d20939	e00313aa
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb8	75000034	6ba2f997
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ebc	28008052	76ea0479
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e9c	15b44239	09f0a752
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea0	04102e1e	29008072
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea4	e00313aa	2401271e
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea8	6fa2f997	e00313aa
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eac	76000034	6ea2f997
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb0	28008052	76ea0479
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb4	68d20939	1f2003d5
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb8	75000034	1f2003d5
+fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ebc	28008052	1f2003d5
 fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ec0	68d60939	1f2003d5
-# REDengine has no projection offset of its own (see shift_op above); the only off-centre term is the TAA jitter (CalculateMatrices' [cam+0x344]), shared by every
-# camera (shadows, cube faces): a shift there would move them all (candidate, not used: shift_add m0x1eb9dc 604643bd 00283f1e)
 # HUD at the edges: the Scaleform HUD picks its 16:9, 4:3 or 21:9 frame from the viewport's size (hud_anchors.redswf); Prepare's overlay of rendering.ini makes the
 # port's forced 1280x720 renderer the screen's layer size (dm/tools/hud_fill_games.py w3ini): 7:3 folded is its 21:9 frame. More pixels: watch memory and speed
 # fold13j: and on a taller screen (the unfolded Fold) hud_anchors.redswf's anchors at its top and bottom edges: startup.bundle with that one entry
