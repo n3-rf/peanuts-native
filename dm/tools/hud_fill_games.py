@@ -149,7 +149,9 @@ BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00',
             'MessageTipsRunTime_00', 'MainHorse_00')   # MainScreen3D_00 (placed by code), messages and menus left on purpose
 # fold13: the mini-map is the pause map's layout shrunk into the corner by its MiniMap animation (no code names N_Cut_00 / N_Cut_01 or holds 510):
 # AppMap_00_MiniMap.bflan N_Cut_00 / N_Cut_01 TX 0 -> 510 (TY 0 -> -240), AppMapDungeon_00_MiniMap.bflan N_MiniMap_00 TX 0, 0 -> 410 (TY -216).
-# On a wider layer their keys at a side (|x| >= 250) move with the side panes; the keys at the centre (the full-screen map) stay
+# On a wider layer their keys at a side (|x| >= 250) move with the side panes, on a taller one (fold13f) their keys low (|y| >= 140) go down with the
+# bottom panes and the block beside the mini-map goes with it (the Fold showed the map high and the sensors low); the keys at the centre (the full-screen
+# map) stay
 BOTW_MAP_KEYS = {'AppMap_00': ('N_Cut_00', 'N_Cut_01'), 'AppMapDungeon_00': ('N_MiniMap_00',)}
 
 
@@ -182,7 +184,7 @@ def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
     for i in list(shift):   # a column: a visible sibling at the same x on the same side follows (the champion icons under the hearts)
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['tx'] - ps[i]['tx']) < 1 and ps[k]['vis'] and ps[k]['ty'] * shift[i] > 0: shift[k] = shift[i]
-    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks)
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False)   # fold13f: the mini-map's keys move down too (BOTW_MAP_KEYS): its block goes with it
     return shift, resize, skipped
 
 
@@ -305,7 +307,7 @@ def botw_blarc(b, size, log):
             if W != 1280: struct.pack_into(e + 'f', b, l1 + 12, float(W))
             changed += 1
         _a, t_off, s_off, t_tgt, s_tgt, t_key, s_key, t_lab, s_lab = hud_fill.AXES[ax]
-        side_keys = BOTW_MAP_KEYS.get(lay, ()) if ax == 'x' else ()   # fold13: the mini-map's keys at a side
+        side_keys = BOTW_MAP_KEYS.get(lay, ())   # fold13: the mini-map's keys at a side (fold13f: and at the bottom on a taller layer)
         if not (shift or resize or skipped or side_keys): continue
         dy_by, sh_by = {}, {}
         for i, d in sorted(shift.items()):
@@ -317,9 +319,10 @@ def botw_blarc(b, size, log):
         for t in skipped: log.append(f'  {lay}: skipped {t}')
         changed += len(shift) + len(resize)
 
-        def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, dy_by=dy_by, sh_by=sh_by, side_keys=side_keys, d=(W - 1280) / 2.0):
+        def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, dy_by=dy_by, sh_by=sh_by, side_keys=side_keys, d=((W - 1280) if ax == 'x' else (H - 720)) / 2.0,
+                  th=BOTW_XTHRESH if ax == 'x' else BOTW_THRESH):
             if tgt == t_tgt and name in dy_by: return lambda v, d=dy_by[name]: v + d
-            if tgt == t_tgt and name in side_keys: return lambda v: v + d if v >= BOTW_XTHRESH else v - d if v <= -BOTW_XTHRESH else v
+            if tgt == t_tgt and name in side_keys: return lambda v: v + d if v >= th else v - d if v <= -th else v
             if tgt == s_tgt and name in sh_by: return lambda v, k=sh_by[name]: v * k
             return None
         for n2, a2, z2 in ents:
