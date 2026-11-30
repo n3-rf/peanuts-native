@@ -91,7 +91,13 @@ int main(void) {
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,1fba00bd",bid,&p)==-1);   // X16 is the stub's page register
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,ffbb00bd",bid,&p)==-1);   // SP moves in the stub
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,6bca01bd,a5283f1e",bid,&p)==-1);   // a FADD is shift_add's
-   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,05000094,7fba00bd",bid,&p)==-1); } // a BL cannot move
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,05000094,7fba00bd",bid,&p)==-1);   // a BL cannot move
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,081d41f9,1fb800bd",bid,&p)==1);    // LDR X8,[X8] then STR S31,[X0]: fine
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,081d41f9,1fb900bd",bid,&p)==-1);   // LDR X8 would change the store's base X8
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,101d41f9,1fb800bd",bid,&p)==-1);   // LDR X16: the stub restores X16
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_set,m0x404,1f0040bd,1fb800bd",bid,&p)==-1);   // LDR S31: the stub restores Q31
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,03b840bd,a5283f1e",bid,&p)==-1);   // LDR S3 then FADD S5: another register
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_add,m0x404,0494562d,84283f1e",bid,&p)==1); }  // LDP S4,S5: FADD S4 is fine too
  // another build: no row; malformed specs
  assert(fov_plan_parse(s,"dddddddddddddddddddddddddddddddd",&p)==0 && p.n==0);
  assert(fov_plan_parse("",bid,&p)==0);
