@@ -1,6 +1,8 @@
 """PEANUTS(personal build fold12): HUD fill engines of other games (dm/tools/hud_fill_games.py, hud_fill_engine botw|mk8) on small archives made here: an
 edge pane moved with its TY keys, a centred one kept, a full-screen picture made taller, the members not edited kept byte for byte; make() choosing the engine
-from the profile's rows; and, when the extracted files and the overlays validated on a Fold are on this machine, the same bytes as those at 1152."""
+from the profile's rows; and, when the extracted files and the overlays validated on a Fold are on this machine, the same bytes as those at 1152.
+fold13: the wider layer (side panes moved along x with their TX keys, full-screen pictures made wider, botw's lyt1 W x 720), hud_fill.layer_size, and the
+blocks of siblings the rule cut (botw: the block beside the mini-map stays, with what other layouts draw beside it; a block without a fixed member moves)."""
 import struct
 import sys
 import tempfile
@@ -81,27 +83,50 @@ class Profile:   # what make() reads of a profile
     def values(self, key): return [v for k, v in self.rows if k == key]
 
 
-def botw_pack():
+def botw_part(name, layout, tx=0.0, ty=0.0, w=30.0, h=40.0):   # a botw prt1: the pane, no property, the magnify, then the layout it shows
+    return pane(b'prt1', name, tx, ty, w, h, extra=struct.pack('<I2f', 0, 1, 1) + (layout.encode() + b'\0').ljust(24, b'\0'))
+
+
+def botw_blocks_pack():
+    """fold13: MainScreen_00 with the block beside the mini-map (two gauges and a centred part whose content is by them), a block cut at the threshold
+    (P_Up_00 moves, P_Near_00 beside it does not), and Time_00, another HUD layout drawn by the first block"""
+    common = sarc([
+        ('blyt/MainScreen_00.bflyt', flyt(*kids(pane(b'pan1', 'N_All_00', 0, 0, 1280, 720), *kids(
+            pane(b'pic1', 'P_Sensor_00', 390, -240, 60, 40), pane(b'pic1', 'P_Clock_00', 340, -280, 80, 30), botw_part('Pa_W_00', 'PaW_00'),
+            pane(b'pic1', 'P_Up_00', -400, 150, 30, 40), pane(b'pic1', 'P_Near_00', -440, 110, 40, 40), pane(b'pic1', 'P_Far_00', -100, 100, 20, 20))))),
+        ('anim/MainScreen_00_In.bflan', flan(('P_Sensor_00', 1, [-240, -230]), ('P_Near_00', 1, [110]))),
+        ('blyt/PaW_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Weather_00', 360, -300, 100, 40)))),
+        ('blyt/Time_00.bflyt', flyt(*kids(pane(b'pan1', 'N_InOut_00', 0, 0), *kids(pane(b'wnd1', 'W_Base_00', 442, -294, 246, 32),
+                                                                                    pane(b'txt1', 'T_Time_00', 478, -294, 120, 28))))),
+        ('blyt/Rupee_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Rupee_00', 480, 280)))),
+    ])
+    return sarc([('Layout/Common.sblarc', hud_fill.yaz0_encode(common, b'\0\0\x10\0'))], align=0x2000)
+
+
+def botw_pack(wide=False):
     common = sarc([
         ('blyt/MainScreen_00.bflyt', flyt(*kids(pane(b'pan1', 'N_All_00', 3, -2, 1280, 720), *kids(
             pane(b'pic1', 'P_Heart_00', -500, 300), pane(b'pic1', 'P_Champ_00', -500, 100), pane(b'pic1', 'P_Mid_00', 200, 40),
             pane(b'pic1', 'P_Hidden_00', 0, -300, vis=0), pane(b'pan1', 'N_Map_00', 450, -250), *kids(pane(b'pic1', 'P_MapIcon_00', 0, 20)))))),
-        ('anim/MainScreen_00_In.bflan', flan(('P_Heart_00', 1, [300, 330]), ('P_Mid_00', 1, [40, 60]))),
+        ('anim/MainScreen_00_In.bflan', flan(('P_Heart_00', 1, [300, 330]), ('P_Mid_00', 1, [40, 60]), *([('P_Heart_00', 0, [-500, -480]), ('P_Mid_00', 0, [200])] if wide else []))),
         ('blyt/Fade_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Black_00', 0, 0, 1280, 720), pane(b'pic1', 'P_CaptureMask_00', 0, 0, 1280, 720),
                                           pane(b'pic1', 'P_Top_00', 0, 300)))),
-        ('anim/Fade_00_In.bflan', flan(('P_Black_00', 9, [720, 360]))),
+        ('anim/Fade_00_In.bflan', flan(('P_Black_00', 9, [720, 360]), *([('P_Black_00', 8, [1280, 640])] if wide else []))),
         ('blyt/PaGauge_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Full_00', 0, 0, 1280, 720)))),
     ])
     blarc = bytearray(hud_fill.yaz0_encode(common, b'\0\0\x10\0'))
     return sarc([('Actor/Before.bin', b'before' * 40), ('Layout/Common.sblarc', bytes(blarc)), ('Z/After.bin', b'after' * 33)], align=0x2000), common
 
 
-def mk8_race():
+def mk8_race(wide=False):
     view = sarc([('', flyt(*kids(pane(b'pan1', 'N_Item_00', 0, 261), *kids(pane(b'pan1', 'N_Back_00', 0, -261)), pane(b'pic1', 'P_Mid_00', 0, 40),
                               pane(b'pic1', 'P_BG_00', 0, 0, 1280, 720), part('L_Fade_00', 'cm_Fade_00', 0, 0, 1280, 720),
                               part('L_Alarm_00', 'rc_L_Alarm_00', 0, -150), part('L_Alarm_01', 'rc_L_Alarm_00', 0, 0),
-                              part('L_Other_00', 'rc_L_Other_00', 300, 0)))),
-                 ('', flan(('N_Item_00', 1, [261, 0, 261]), ('P_BG_00', 9, [720])))], named=False)
+                              part('L_Other_00', 'rc_L_Other_00', 300, 0),
+                              *([pane(b'wnd1', 'W_Bar_00', 0, 318, 880, 44), *kids(pane(b'pan1', 'N_Btn_00', -304, 0)),
+                                 pane(b'pic1', 'P_Line_00', 320, 0, 4, 720), pane(b'pan1', 'N_Left_00', -500, 0), *kids(pane(b'pic1', 'P_Back_00', 500, 0))] if wide else [])))),
+                 ('', flan(('N_Item_00', 1, [261, 0, 261]), ('P_BG_00', 9, [720]),
+                           *([('L_Other_00', 0, [300, 0]), ('P_BG_00', 8, [1280])] if wide else [])))], named=False)
     pause = sarc([('', flyt(*kids(pane(b'pic1', 'P_Top_00', 0, 300), pane(b'pic1', 'P_BG_00', 0, 0, 1280, 720))))], named=False)
     other = sarc([('', flyt(*kids(pane(b'pic1', 'P_Edge_00', 0, 300), pane(b'pic1', 'P_BG_00', 0, 0, 1280, 720))))], named=False)
     alarm = sarc([('', flyt(*kids(pane(b'pic1', 'P_A_00', 0, 0))))], named=False)
@@ -142,6 +167,49 @@ class Botw(unittest.TestCase):
         self.assertEqual(pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])['P_Heart_00']['ty'], 440.0)
         self.assertAlmostEqual(pane_map(b, ents['blyt/Fade_00.bflyt'][0])['P_Black_00']['h'], 1000.0, 3)
 
+    def test_wide(self):   # fold13: 1600 x 720 (20:9): side panes move by 160 with their TX keys, the fade gets w 1600, the frame 1600 x 720, y kept
+        pack, common = botw_pack(wide=True)
+        log = []
+        new, n = G.botw(pack, (1600, 720), log, 'P')
+        b = hud_fill.yaz0_decode(members(new)['Layout/Common.sblarc'])
+        self.assertEqual(len(b), len(common))
+        ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
+        ps = pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])
+        got = {k: (ps[k]['tx'], ps[k]['ty']) for k in ('N_All_00', 'P_Heart_00', 'P_Champ_00', 'P_Mid_00', 'P_Hidden_00', 'N_Map_00', 'P_MapIcon_00')}
+        self.assertEqual(got, {'N_All_00': (3.0, -2.0), 'P_Heart_00': (-660.0, 300.0), 'P_Champ_00': (-660.0, 100.0), 'P_Mid_00': (200.0, 40.0),
+                               'P_Hidden_00': (0.0, -300.0), 'N_Map_00': (610.0, -250.0), 'P_MapIcon_00': (0.0, 20.0)}, log)
+        self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan']), {('P_Heart_00', 1): [300.0, 330.0], ('P_Mid_00', 1): [40.0, 60.0],
+                                                                         ('P_Heart_00', 0): [-660.0, -640.0], ('P_Mid_00', 0): [200.0]})
+        ps = pane_map(b, ents['blyt/Fade_00.bflyt'][0])
+        self.assertEqual((ps['P_Black_00']['w'], ps['P_Black_00']['h'], ps['P_CaptureMask_00']['w'], ps['P_Top_00']['tx']), (1600.0, 720.0, 1280.0, 0.0))
+        self.assertEqual(keys(b, *ents['anim/Fade_00_In.bflan']), {('P_Black_00', 9): [720.0, 360.0], ('P_Black_00', 8): [1600.0, 800.0]})
+        for lay in ('MainScreen_00', 'Fade_00'): self.assertEqual(G.lyt_panes(b, ents[f'blyt/{lay}.bflyt'][0])[1], (1600.0, 720.0), lay)
+        self.assertEqual(G.lyt_panes(b, ents['blyt/PaGauge_00.bflyt'][0])[1], (1280.0, 720.0), 'parts left')
+        self.assertEqual(n, 6)   # 4 panes, 2 frames
+
+    def test_blocks(self):   # fold13: a block cut by the rule: one decision for all its members
+        pack = botw_blocks_pack()
+        for size, ax, d in ((1152, 'ty', 216.0), ((1600, 720), 'tx', 160.0)):
+            log = []
+            b = hud_fill.yaz0_decode(members(G.botw(pack, size, log, 'P')[0])['Layout/Common.sblarc'])
+            ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
+            ps = pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])
+            self.assertEqual((ps['P_Sensor_00']['ty'], ps['P_Sensor_00']['tx'], ps['P_Clock_00']['ty'], ps['P_Clock_00']['tx']), (-240.0, 390.0, -280.0, 340.0),
+                             f'{size}: the block beside the mini-map stays (the part at the centre draws by it)\n' + '\n'.join(log))
+            self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Sensor_00', 1)], [-240.0, -230.0])
+            up, near = ps['P_Up_00'], ps['P_Near_00']
+            if ax == 'ty':
+                self.assertEqual((up['ty'], near['ty'], ps['P_Far_00']['ty']), (150.0 + d, 110.0 + d, 100.0), 'the block moves as one, a pane apart stays')
+                self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Near_00', 1)], [110.0 + d])
+            else: self.assertEqual((up['tx'], near['tx'], ps['P_Far_00']['tx']), (-400.0 - d, -440.0 - d, -100.0))
+            t = pane_map(b, ents['blyt/Time_00.bflyt'][0])
+            self.assertEqual((t['W_Base_00'][ax], t['T_Time_00'][ax]), ((442.0, 478.0) if ax == 'tx' else (-294.0, -294.0)), 'another layout drawn by the block stays')
+            r = pane_map(b, ents['blyt/Rupee_00.bflyt'][0])['P_Rupee_00']
+            self.assertEqual(r[ax], (280.0 if ax == 'ty' else 480.0) + d, 'a corner away from the block moves')
+            self.assertIn(f'  MainScreen_00: block along {ax[1]}, stay: P_Sensor_00* P_Clock_00* Pa_W_00', log)
+            if ax == 'ty': self.assertIn('  MainScreen_00: block along y, move: P_Up_00* P_Near_00', log)
+            else: self.assertFalse([l for l in log if 'move:' in l], 'both beyond 250 along x: not cut')
+
     def test_make(self):
         pack, _common = botw_pack()
         with tempfile.TemporaryDirectory() as t:
@@ -153,17 +221,47 @@ class Botw(unittest.TestCase):
             g.rows.append(('hud_fill_force', ['Pack/Bootup.pack', 'N_All_00', 'up']))
             with self.assertRaises(hud_fill.Error): hud_fill.make(str(d / 'romfs'), d / 'out', g)
 
+    # fold13: the panes of the block beside the mini-map (placed by the code, it stays in the 720 frame), which the Fold's overlay had moved down
+    KEPT = {'MainScreen_00': ('Pa_Sensor_00', 'Pa_SoundGauge_00', 'Pa_TempMeter_00', 'Pa_Time_00'), 'EnergyMeterDLC_00': ('N_EnergyMeterDLC_00',),
+            'Time_00': ('W_Base_00', 'T_Time_00')}
+
     @unittest.skipUnless(BOTW_SRC.is_file() and BOTW_REF.is_file(), 'no BOTW 1.9.0 Bootup.pack and its Fold overlay here')
     def test_reference(self):
-        t = time.time(); new, _n = G.botw(BOTW_SRC.read_bytes(), 1152, [], 'Pack/Bootup.pack'); dt = time.time() - t
+        src = BOTW_SRC.read_bytes()
+        t = time.time(); log = []; new, _n = G.botw(src, 1152, log, 'Pack/Bootup.pack'); dt = time.time() - t
         ref = BOTW_REF.read_bytes()
         a, b = members(new), members(ref)
         self.assertEqual(list(a), list(b))
         for k in a:
-            if k == G.BOTW_MEMBER: self.assertEqual(hud_fill.yaz0_decode(a[k]), hud_fill.yaz0_decode(b[k]), k)
-            else: self.assertEqual(a[k], b[k], k)
-        self.assertEqual(new, ref)
-        print(f'\n  BOTW Bootup.pack at 1152: {dt:.1f} s, identical to the reference', file=sys.stderr)
+            if k != G.BOTW_MEMBER: self.assertEqual(a[k], b[k], k)
+        got, want, orig = (bytearray(hud_fill.yaz0_decode(m[G.BOTW_MEMBER])) for m in (a, b, members(src)))
+        ents = {k: (x, y) for k, x, y in G.sarc_list(want)}
+        changed = []
+        for lay, names in self.KEPT.items():   # the reference with those panes and their TY keys as in the original
+            ps, po = pane_map(want, ents[f'blyt/{lay}.bflyt'][0]), pane_map(orig, ents[f'blyt/{lay}.bflyt'][0])
+            for nm in names:
+                struct.pack_into('<f', want, ps[nm]['d'] + 40, po[nm]['ty']); changed.append(f'{lay} {nm} y {ps[nm]["ty"]:.0f} -> {po[nm]["ty"]:.0f}')
+            for k, (x, y) in ents.items():
+                if not (k.startswith(f'anim/{lay}_') and k.endswith('.bflan')): continue
+                for nm, tgt, ka, nk in hud_fill.pane_keys(bytes(want[x:y])):
+                    if tgt == 1 and nm in names: want[x + ka:x + ka + 12 * nk] = orig[x + ka:x + ka + 12 * nk]; changed.append(f'  {k} {nm} TY ({nk} keys)')
+        self.assertEqual(bytes(got), bytes(want), '\n'.join(l for l in log if 'block' in l or 'stays' in l))
+        print(f'\n  BOTW Bootup.pack at 1152: {dt:.1f} s, the reference but for the block beside the mini-map:\n    ' + '\n    '.join(changed), file=sys.stderr)
+
+
+class LayerSize(unittest.TestCase):   # fold13
+    def test_layer_size(self):
+        self.assertEqual(hud_fill.layer_size('20:9'), (1600, 720))
+        self.assertEqual(hud_fill.layer_size(20 / 9), (1600, 720))
+        self.assertEqual(hud_fill.layer_size('4:3'), (1280, 960))
+        self.assertEqual(hud_fill.layer_size('2176:1812'), (1280, 1066))
+        self.assertEqual(hud_fill.layer_size('21:9'), (1680, 720))
+        self.assertIsNone(hud_fill.layer_size('16:9'))
+        self.assertIsNone(hud_fill.layer_size('2400:1340'))   # 1.791: within 0.02
+        self.assertIsNone(hud_fill.layer_size('2400:1360'))
+        for bad in ('x', '1:0', '0:1', ''):
+            with self.assertRaises(hud_fill.Error): hud_fill.layer_size(bad)
+        self.assertEqual([hud_fill.size_name(s) for s in (1152, (1600, 720), (1280, 1066))], ['1152', '1600x720', '1280x1066'])
 
 
 class Mk8(unittest.TestCase):
@@ -194,6 +292,26 @@ class Mk8(unittest.TestCase):
         ps = pane_map(d, G.sarc_list(d)[0][1])
         self.assertAlmostEqual(ps['N_Item_00']['ty'], 401.0, 3)
         self.assertAlmostEqual(ps['P_BG_00']['h'], 1000.0, 3)
+
+    def test_wide(self):   # fold13: 1600 x 720: side panes along x (a centred window keeps its buttons), full-screen pictures wider, a divider at its fraction
+        race, files = mk8_race(wide=True)
+        log = []
+        new, n = G.mk8(race, (1600, 720), log, 'R')
+        new_m = members(new)
+        d = hud_fill.yaz0_decode(new_m['rc_RaceView_1P_00.szs']); self.assertEqual(len(d), len(files['rc_RaceView_1P_00.szs']))
+        (_a, fa, _fz), (_b, na, nz) = G.sarc_list(d)
+        ps = pane_map(d, fa)
+        self.assertEqual({k: ps[k]['tx'] for k in ('N_Item_00', 'L_Other_00', 'N_Btn_00', 'P_Line_00', 'N_Left_00', 'P_Back_00', 'L_Alarm_00')},
+                         {'N_Item_00': 0.0, 'L_Other_00': 460.0, 'N_Btn_00': -304.0, 'P_Line_00': 400.0, 'N_Left_00': -660.0, 'P_Back_00': 660.0,
+                          'L_Alarm_00': 0.0}, log)
+        self.assertEqual({k: ps[k]['ty'] for k in ('N_Item_00', 'N_Back_00')}, {'N_Item_00': 261.0, 'N_Back_00': -261.0}, 'y kept')
+        self.assertEqual((ps['P_BG_00']['w'], ps['P_BG_00']['h']), (1600.0, 720.0))
+        self.assertAlmostEqual(ps['L_Fade_00']['sx'], 1.25, 6)
+        k = keys(d, na, nz)
+        self.assertEqual((k[('L_Other_00', 0)], k[('P_BG_00', 8)], k[('N_Item_00', 1)]), ([460.0, 0.0], [1600.0], [261.0, 0.0, 261.0]), 'a key at the centre stays there')
+        ps = pane_map(hud_fill.yaz0_decode(new_m['rc_Page_RacePause.szs']), G.sarc_list(files['rc_Page_RacePause.szs'])[0][1])
+        self.assertEqual((ps['P_Top_00']['tx'], ps['P_BG_00']['w']), (0.0, 1600.0), 'a menu: its background only')
+        self.assertEqual(members(race)['rc_L_Other_00.szs'], new_m['rc_L_Other_00.szs'])
 
     def test_make(self):
         race, _files = mk8_race()

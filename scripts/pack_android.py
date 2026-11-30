@@ -1236,20 +1236,57 @@ def scene_overlays(g, romfs, out):
 
 
 # PEANUTS(personal build fold11): the HUD fill overlays (dm/tools/hud_fill.py), pack.tsv hud_fill rows
-def hud_overlays(g, romfs, out):
-    """The HUD fill overlays of a profile with hud_fill rows, from this RomFS into <out>/hud_fill/<height>/: [(height, folder in the pack)]. A failure is a [RED] line
-    and no overlay: the pack is made all the same, and Fill then shows the HUD at the centre"""
-    d = out / 'hud_fill'
-    shutil.rmtree(d, ignore_errors=True)
-    if not g.values('hud_fill'): return []
-    stage('moving the HUD to the edges of a taller screen')
+HUD_MERGE = 48   # PEANUTS(personal build fold13): two layer sizes nearer than this (lines on a taller layer, columns on a wider one) are one overlay
+
+
+def hud_shapes(out, env=None):
+    """PEANUTS(personal build fold13): the device's screen shapes ("w:h") the overlays are made for: PN_HUD_SHAPES="w:h,w:h,..." when set, else hud_shapes.txt
+    (a shape a line, # comments) in the folder that holds the packs folder of this pack (<files>/hud_shapes.txt for <files>/packs/<TITLE>), else none"""
+    env = os.environ if env is None else env
+    if env.get('PN_HUD_SHAPES') is not None: return [v.strip() for v in env['PN_HUD_SHAPES'].split(',') if v.strip()]
+    for p in Path(out).resolve().parents:
+        if p.name == 'packs':
+            f = p.parent / 'hud_shapes.txt'
+            if f.is_file(): return [l.split('#')[0].strip() for l in f.read_text(encoding='utf-8').splitlines() if l.split('#')[0].strip()]
+            break
+    return []
+
+
+def hud_sizes(g, out, env=None):
+    """PEANUTS(personal build fold13): the overlays to make: the profile's hud_fill heights (kept as heights: hud_fill/<height>, the launcher's old rows),
+    then the layer size of each screen shape (hud_fill.layer_size: (W, H), hud_fill/<W>x<H>), one of sizes nearer than HUD_MERGE kept (the profile's, else the
+    first). A shape that is not w:h is a [RED] line"""
     sys.path.insert(0, str(REPO / 'dm/tools'))
     import hud_fill
-    try: made = hud_fill.make(str(romfs), d, g)
+    sizes = list(hud_fill.heights(g))
+    for v in hud_shapes(out, env):
+        try: s = hud_fill.layer_size(v)
+        except hud_fill.Error as e: print(f'[RED] HUD fill: {e}', flush=True); continue
+        if s is None: continue
+        W, H = s
+        if any((W == 1280) == (w == 1280) and (H == 720) == (h == 720) and abs(W - w) < HUD_MERGE and abs(H - h) < HUD_MERGE
+               for w, h in map(hud_fill.size_of, sizes)): continue
+        sizes.append(s)
+    return sizes
+
+
+def hud_overlays(g, romfs, out):
+    """The HUD fill overlays of a profile with hud_fill_layout rows, from this RomFS into <out>/hud_fill/<name>/ (hud_sizes: <height> or <W>x<H>): [(name, folder
+    in the pack)]. A failure is a [RED] line and no overlay: the pack is made all the same, and Fill then shows the HUD at the centre"""
+    d = out / 'hud_fill'
+    shutil.rmtree(d, ignore_errors=True)
+    if not g.values('hud_fill_layout'): return []
+    sys.path.insert(0, str(REPO / 'dm/tools'))
+    import hud_fill
+    try:
+        sizes = hud_sizes(g, out)
+        if not sizes: return []
+        stage('moving the HUD to the edges of the screen')
+        made = hud_fill.make(str(romfs), d, g, sizes=sizes)
     except Exception as e:   # optional, as the scene overlays: hud_fill turns what it knows into Error, this is the last guard
         print(f'[RED] HUD fill overlays not made: {type(e).__name__}: {e}', flush=True)
         shutil.rmtree(d, ignore_errors=True); return []
-    return [(h, f'hud_fill/{h}') for h, _n in made]
+    return [(hud_fill.size_name(h), f'hud_fill/{hud_fill.size_name(h)}') for h, _n in made]
 
 
 # PEANUTS begin: a variant's own game data and the pack.tsv rows of complete variants (Animal Crossing: New Horizons' 60 fps speed fix, dm/games/01006F8002326000/speedfix60)

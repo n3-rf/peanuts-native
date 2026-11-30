@@ -18,7 +18,15 @@ mk8: Mario Kart 8 Deluxe 4.0.1, UI/cmn/race.sarc (an uncompressed SARC of Yaz0 l
   or not at all; panes under a Capture pane stay. Everywhere: full-screen pictures / windows (and the split-screen divider lines) get h x height/720, a
   full-screen part from another archive (cm_Fade_00) its scale Y. The TY keys of a moved pane go through the same screen rule (a key at the centre stays).
   The outer SARC is rebuilt: same header, SFAT order and names, data at 0x80 as in the original.
-Validated on a Galaxy Z Fold (layer height 1152); the rules are the height's, the lists of layouts are the games' own."""
+Validated on a Galaxy Z Fold (layer height 1152); the rules are the height's, the lists of layouts are the games' own.
+PEANUTS(personal build fold13): a layer size (W, H) in place of the height (hud_fill.layer_size). Wider (W x 720): botw moves a pane with |x| >= 250 by
+(W - 1280) / 2 toward its side (a row of siblings at the same y follows), widens the full-screen pictures that span the width and sets lyt1 W x 720; mk8 moves
+the highest pane with screen |x| >= 0.19 W (the walk goes down through null panes only), widens the full-screen pictures, scales X of a full-screen part
+from another archive, and puts a split-screen divider at its fraction of the width; TX / W / SX keys go with them. Both engines, both directions: a block
+of siblings the rule cuts (their content boxes, a part's drawn from its own layout, in one quadrant, within 24 of each other) gets one decision: it stays
+when a member left is fixed (a pane at its parent's centre whose content is at the edge, or the mini-map), else moves as a whole. botw: the block beside the
+mini-map (Pa_Sensor, Pa_SoundGauge, Pa_TempMeter, Pa_Time with Pa_Weather's content) stays, as the code-placed mini-map does, and so do panes of other HUD
+layouts in that corner beside it (EnergyMeterDLC_00, Time_00)."""
 import re
 import struct
 
@@ -50,7 +58,7 @@ def lyt_panes(b, a):
     """hud_fill.panes of the BFLYT at b[a:] with tx, vis (flag bit 0) and sx, sy, and the lyt1 size: (panes, (w, h), byte order)"""
     ps, e = hud_fill.panes(b, a)
     for p in ps:
-        p['tx'] = struct.unpack_from(e + 'f', b, p['d'] + 36)[0]; p['vis'] = b[p['d']] & 1
+        p['tx'] = struct.unpack_from(e + 'f', b, p['d'] + 36)[0]; p['vis'] = b[p['d']] & 1; p['org'] = b[p['d'] + 1]
         p['sx'], p['sy'] = struct.unpack_from(e + '2f', b, p['d'] + 60)
     nsec = struct.unpack_from(e + 'H', b, a + 16)[0]; o = a + struct.unpack_from(e + 'H', b, a + 6)[0]; wh = None
     for _ in range(nsec):
@@ -73,6 +81,58 @@ def scale_keys(b, a2, z2, e, fn_of, targets):
     return done
 
 
+def content_box(ps, kids, i, x0, y0, sub, depth=0):
+    """PEANUTS(personal build fold13): the box (x0, y0, x1, y1) of what pane i of a layout draws, from its parent's absolute position (x0, y0): its own box for
+    a picture, window or text (its origin flags), the boxes of its visible children, and for a part the content of the layout it shows (sub(pane) → (panes,
+    children) or None); None when it draws nothing visible"""
+    p = ps[i]
+    if not p['vis']: return None
+    x, y = x0 + p['tx'], y0 + p['ty']; bx = []
+    if p['kind'] in ('pic1', 'wnd1', 'txt1'):
+        ox, oy = p.get('org', 0) & 3, (p.get('org', 0) >> 2) & 3; w, h = p['w'] * p['sx'], p['h'] * p['sy']
+        cx = x + (w / 2 if ox == 1 else -w / 2 if ox == 2 else 0); cy = y + (-h / 2 if oy == 1 else h / 2 if oy == 2 else 0)
+        bx.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+    if p['kind'] == 'prt1' and depth < 3:
+        s = sub(p)
+        if s:
+            sps, skids = s
+            bx += [r for k in skids.get(skids[-1][0], []) for r in [content_box(sps, skids, k, x, y, sub, depth + 1)] if r]
+    bx += [r for k in kids.get(i, []) for r in [content_box(ps, kids, k, x, y, sub, depth)] if r]
+    if not bx: return None
+    return (min(r[0] for r in bx), min(r[1] for r in bx), max(r[2] for r in bx), max(r[3] for r in bx))
+
+
+GROUP_GAP = 24.0   # two boxes nearer than this (in x and in y) are one block
+
+
+def side_groups(members, box, moved, fixed):
+    """PEANUTS(personal build fold13): the blocks of sibling panes some of which move and some not (a block: boxes in one quadrant of the frame, each within
+    GROUP_GAP of another): [(block, 'stay' | 'move')]. A block with a fixed member left (a pane at its parent's centre whose content sits at the edge, or one
+    the code places) stays as a whole; another moves as a whole"""
+    def quad(r): return None if r is None or (r[0] < 0 < r[2]) or (r[1] < 0 < r[3]) else (r[0] > 0, r[1] > 0)
+    m = [i for i in members if quad(box(i))]
+    up = {i: i for i in m}
+
+    def top(i):
+        while up[i] != i: i = up[i]
+        return i
+    for n, i in enumerate(m):
+        for k in m[n + 1:]:
+            r, s = box(i), box(k)
+            if quad(r) == quad(s) and max(r[0], s[0]) - min(r[2], s[2]) <= GROUP_GAP and max(r[1], s[1]) - min(r[3], s[3]) <= GROUP_GAP: up[top(k)] = top(i)
+    blocks = {}
+    for i in m: blocks.setdefault(top(i), []).append(i)
+    out = []
+    for c in blocks.values():
+        n = sum(1 for i in c if i in moved)
+        if 0 < n < len(c): out.append((c, 'stay' if any(i not in moved and fixed(i) for i in c) else 'move'))
+    return out
+
+
+def anchored(p):   # placed by the code (the mini-map), or a pane at its parent's centre that holds content away from it
+    return 'MiniMap' in p['name'] or 'TvMap' in p['name'] or (abs(p['tx']) < 20 and abs(p['ty']) < 20)
+
+
 def reencode(raw, dec, what):
     new = yaz0_encode(bytes(dec), raw[8:12])
     if yaz0_decode(new) != bytes(dec): raise Error(f'{what}: the Yaz0 frame does not read back')
@@ -82,17 +142,20 @@ def reencode(raw, dec, what):
 # ---- Zelda: Breath of the Wild ----
 
 BOTW_THRESH = 140.0
+BOTW_XTHRESH = 250.0   # fold13: the sides of a wider layer (MessageTipsRunTime_00's box at 314 goes with its guide at 503, DoCommand_00 at 80 stays)
 BOTW_MEMBER = 'Layout/Common.sblarc'
 BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00', 'MainShortCut_00', 'DoCommand_00', 'Rupee_00', 'KologNum_00',
             'AkashiNum_00', 'MamoNum_00', 'Time_00', 'SousaGuide_00', 'EnergyMeterDLC_00', 'MainHardMode_00', 'WolfLinkHeartGauge_00',
             'MessageTipsRunTime_00', 'MainHorse_00')   # MainScreen3D_00 (placed by code), messages and menus left on purpose
 
 
-def botw_plan(ps, hud, dy, q):
-    """({pane: dy}, {pane: new h}, [skipped]) of one layout"""
+def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
+    """({pane: dy}, {pane: new h}, [skipped]) of one layout. sub (a part's layout, content_box): the blocks of siblings cut by the rule are made one
+    (side_groups; fold13), each listed in blocks"""
     kids = {}
     for i, p in enumerate(ps): kids.setdefault(p['parent'], []).append(i)
     shift, resize, skipped = {}, {}, []
+    stops = []
 
     def visit(i, base):
         p = ps[i]; ay = base + p['ty']; ch = kids.get(i, [])
@@ -110,46 +173,153 @@ def botw_plan(ps, hud, dy, q):
             if not p['vis']: skipped.append(f"{p['name']} y {ay:.0f} (hidden, left)"); return
             shift[i] = dy if ay > 0 else -dy
         # a pane near the centre: it and its children stay together
+        if p['vis']: stops.append(i)
     visit(kids[-1][0], 0.0)
     for i in list(shift):   # a column: a visible sibling at the same x on the same side follows (the champion icons under the hearts)
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['tx'] - ps[i]['tx']) < 1 and ps[k]['vis'] and ps[k]['ty'] * shift[i] > 0: shift[k] = shift[i]
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks)
     return shift, resize, skipped
 
 
-def botw_blarc(b, height, log):
-    """The decompressed Common SARC (a bytearray) edited in place for the layer height: number of panes changed"""
-    dy = (height - 720) / 2.0; q = height / 720.0
+def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None):
+    """PEANUTS(personal build fold13): botw_plan along x for a wider layer: ({pane: dx}, {pane: new w}, [skipped]). The same walk; a pane whose absolute |x| is
+    >= 250 (140 x 640/360) moves toward its side with its subtree, a visible sibling at the same y on the same side follows (a row); a full-screen picture or
+    window that spans the width (w >= 1216, centred) gets w x width/1280, a full-height one beside the centre (the cold edges) is a side element"""
+    kids = {}
+    for i, p in enumerate(ps): kids.setdefault(p['parent'], []).append(i)
+    shift, resize, skipped = {}, {}, []
+    stops = []
+
+    def visit(i, bx, by):
+        p = ps[i]; ax, ay = bx + p['tx'], by + p['ty']; ch = kids.get(i, [])
+        if p['kind'] in ('pic1', 'wnd1') and 700 <= p['h'] <= 1300 and p['w'] >= 400 and abs(ay) < 1 and abs(ax) < 1 and p['w'] >= 1216:
+            if 'Capture' in p['name']: skipped.append(f"{p['name']} {p['w']:.0f}x{p['h']:.0f} (capture, not resized)")
+            else: resize[i] = p['w'] * q
+            return
+        if not hud:
+            for k in ch: visit(k, ax, ay)
+            return
+        if p['kind'] == 'pan1' and abs(p['tx']) < 20 and abs(p['ty']) < 20 and ch:
+            for k in ch: visit(k, ax, ay)
+            return
+        if abs(ax) >= BOTW_XTHRESH:
+            if not p['vis']: skipped.append(f"{p['name']} x {ax:.0f} (hidden, left)"); return
+            shift[i] = dx if ax > 0 else -dx
+        if p['vis']: stops.append(i)
+    visit(kids[-1][0], 0.0, 0.0)
+    for i in list(shift):   # a row: a visible sibling at the same y on the same side follows
+        for k in kids.get(ps[i]['parent'], []):
+            if k not in shift and k not in resize and abs(ps[k]['ty'] - ps[i]['ty']) < 1 and ps[k]['vis'] and ps[k]['tx'] * shift[i] > 0: shift[k] = shift[i]
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks)
+    return shift, resize, skipped
+
+
+def botw_blocks(ps, kids, stops, shift, sub, blocks):
+    """fold13: one decision for each block of siblings the rule cut (side_groups): the block left of the mini-map (sensor, sound, temperature, time, and the
+    weather a centred part draws beside them) stays with the mini-map the code places, the champions' column moves as one"""
+    absx, absy = {}, {}
+    for i, p in enumerate(ps):
+        px, py = (absx[p['parent']], absy[p['parent']]) if p['parent'] >= 0 else (0.0, 0.0)
+        absx[i], absy[i] = px + p['tx'], py + p['ty']
+    boxes = blocks.setdefault('boxes', {})
+    for i in stops:
+        p = ps[i]; par = p['parent']
+        boxes[i] = content_box(ps, kids, i, absx.get(par, 0.0), absy.get(par, 0.0), sub)
+    by_parent = {}
+    for i in stops: by_parent.setdefault(ps[i]['parent'], []).append(i)
+    for par, mem in by_parent.items():
+        for block, what in side_groups(mem, boxes.get, shift, lambda i: anchored(ps[i])):
+            d = next(shift[i] for i in block if i in shift)   # * the panes the rule moved
+            blocks.setdefault('text', []).append(f"{what}: " + ' '.join(ps[i]['name'] + ('*' if i in shift else '') for i in block))
+            if what == 'stay': blocks.setdefault('stay', []).append(union(boxes[i] for i in block))
+            for i in block:
+                if what == 'stay': shift.pop(i, None)
+                else: shift[i] = d
+
+
+def union(rs):
+    rs = list(rs)
+    return (min(r[0] for r in rs), min(r[1] for r in rs), max(r[2] for r in rs), max(r[3] for r in rs))
+
+
+def near(r, s, gap=GROUP_GAP):
+    return max(r[0], s[0]) - min(r[2], s[2]) <= gap and max(r[1], s[1]) - min(r[3], s[3]) <= gap
+
+
+def botw_blarc(b, size, log):
+    """The decompressed Common SARC (a bytearray) edited in place for the layer size (a height, or (W, H)): number of panes changed"""
+    W, H = hud_fill.size_of(size)
     ents = sarc_list(b); changed = 0
+    blyt = {n[5:-6]: a for n, a, _z in ents if n.startswith('blyt/') and n.endswith('.bflyt')}; parts = {}
+
+    def sub(p):   # the layout a part shows: its name after the part's property table
+        cnt = struct.unpack_from('<I', b, p['d'] + 76)[0]; no = p['d'] + 88 + 40 * cnt
+        name = bytes(b[no:b.index(b'\0', no)]).decode('latin1')
+        if name not in blyt: return None
+        if name not in parts:
+            sps = lyt_panes(b, blyt[name])[0]; sk = {}
+            for k, q in enumerate(sps): sk.setdefault(q['parent'], []).append(k)
+            parts[name] = (sps, sk)
+        return parts[name]
+    plans = []; stay = {'y': [], 'x': []}   # fold13: every layout's plan first, then the blocks that stay hold the panes of other layouts beside them
     for n, a, _z in ents:
         if not (n.startswith('blyt/') and n.endswith('.bflyt')): continue
         lay = n[5:-6]
         if lay.startswith('Pa'): continue   # parts: placed by the layouts that use them
         ps, wh, e = lyt_panes(b, a)
         if wh != (1280.0, 720.0): log.append(f'  {lay}: lyt1 {wh}, left'); continue
-        # fold12: the layout's frame is the taller layer's (lyt1 1280 x height), as the Fold's working pack had it: the code draws the 2D layers
-        # 360 * tall high (aspect_plan page_ldp_h360 / page_ldr_h360), and the frame follows
-        l1 = b.index(b'lyt1', a); struct.pack_into(e + 'f', b, l1 + 16, float(height)); changed += 1
-        shift, resize, skipped = botw_plan(ps, lay in BOTW_HUD, dy, q)
+        for ax in ('y', 'x'):
+            if (H if ax == 'y' else W) == (720 if ax == 'y' else 1280): continue
+            blocks = {}
+            if ax == 'y': pl = botw_plan(ps, lay in BOTW_HUD, (H - 720) / 2.0, H / 720.0, sub, blocks)
+            else: pl = botw_plan_x(ps, lay in BOTW_HUD, (W - 1280) / 2.0, W / 1280.0, sub, blocks)
+            for t in blocks.get('text', []): log.append(f'  {lay}: block along {ax}, {t}')
+            stay[ax] += [(lay, r) for r in blocks.get('stay', [])]
+            plans.append((lay, a, ps, e, ax, pl, blocks.get('boxes', {})))
+    for lay, a, ps, e, ax, (shift, _r, _s), boxes in plans:   # a moved pane beside a block that stays (in the same corner, this layout or another) stays too
+        held = []
+        for i in sorted(shift):
+            r = boxes.get(i)
+            if not r or abs(r[0] + r[2]) / 2 < BOTW_XTHRESH or abs(r[1] + r[3]) / 2 < BOTW_THRESH: continue   # in a corner only (DoCommand_00 below the centre moves)
+            for lay2, s2 in stay[ax]:
+                if near(r, s2) and (r[0] + r[2]) * (s2[0] + s2[2]) > 0 and (r[1] + r[3]) * (s2[1] + s2[3]) > 0:
+                    log.append(f"  {lay}: {ps[i]['name']} stays beside {lay2}'s block along {ax}"); shift.pop(i); held.append(i); break
+        grew = bool(held)
+        while grew:   # and its siblings beside it (Time_00's text on its base)
+            grew = False
+            for i in sorted(shift):
+                if any(ps[j]['parent'] == ps[i]['parent'] and boxes.get(i) and boxes.get(j) and near(boxes[i], boxes[j]) for j in held):
+                    log.append(f"  {lay}: {ps[i]['name']} stays with its block along {ax}"); shift.pop(i); held.append(i); grew = True
+    done = set()
+    for lay, a, ps, e, ax, (shift, resize, skipped), _boxes in plans:
+        if a not in done:
+            # fold12: the layout's frame is the taller layer's (lyt1 1280 x height), as the Fold's working pack had it: the code draws the 2D layers
+            # 360 * tall high (aspect_plan page_ldp_h360 / page_ldr_h360), and the frame follows; fold13: W x 720 on a wider layer
+            done.add(a); l1 = b.index(b'lyt1', a)
+            if H != 720: struct.pack_into(e + 'f', b, l1 + 16, float(H))
+            if W != 1280: struct.pack_into(e + 'f', b, l1 + 12, float(W))
+            changed += 1
+        _a, t_off, s_off, t_tgt, s_tgt, t_key, s_key, t_lab, s_lab = hud_fill.AXES[ax]
         if not (shift or resize or skipped): continue
         dy_by, sh_by = {}, {}
         for i, d in sorted(shift.items()):
-            p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + 40, p['ty'] + d); dy_by[p['name']] = d
-            log.append(f"  {lay}: {p['kind']} {p['name']} y {p['ty']:.0f} -> {p['ty'] + d:.0f}")
+            p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + t_off, p[t_key] + d); dy_by[p['name']] = d
+            log.append(f"  {lay}: {p['kind']} {p['name']} {ax} {p[t_key]:.0f} -> {p[t_key] + d:.0f}")
         for i, nh in sorted(resize.items()):
-            p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + 72, nh); sh_by[p['name']] = nh / p['h']
-            log.append(f"  {lay}: {p['kind']} {p['name']} h {p['h']:.0f} -> {nh:.0f}")
+            p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + s_off, nh); sh_by[p['name']] = nh / p[s_key]
+            log.append(f"  {lay}: {p['kind']} {p['name']} {s_key} {p[s_key]:.0f} -> {nh:.0f}")
         for t in skipped: log.append(f'  {lay}: skipped {t}')
         changed += len(shift) + len(resize)
 
-        def fn_of(name, tgt):
-            if tgt == 1 and name in dy_by: return lambda v, d=dy_by[name]: v + d
-            if tgt == 9 and name in sh_by: return lambda v, k=sh_by[name]: v * k
+        def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, dy_by=dy_by, sh_by=sh_by):
+            if tgt == t_tgt and name in dy_by: return lambda v, d=dy_by[name]: v + d
+            if tgt == s_tgt and name in sh_by: return lambda v, k=sh_by[name]: v * k
             return None
         for n2, a2, z2 in ents:
             if not (n2.startswith('anim/' + lay + '_') and n2.endswith('.bflan')): continue
-            for name, tgt, old, new in scale_keys(b, a2, z2, e, fn_of, (1, 9)):
-                log.append(f"    anim {n2[5:]} {name} {'TY' if tgt == 1 else 'H'} {[round(v) for v in old]} -> {[round(v) for v in new]}")
+            for name, tgt, old, new in scale_keys(b, a2, z2, e, fn_of, (t_tgt, s_tgt)):
+                log.append(f"    anim {n2[5:]} {name} {t_lab if tgt == t_tgt else s_lab} {[round(v) for v in old]} -> {[round(v) for v in new]}")
     return changed
 
 
@@ -244,7 +414,7 @@ def mk8_screen_layouts(info):
     return scr
 
 
-def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h):
+def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h, sub=None, blocks=None):
     """({pane: TY delta}, {pane: new h}, {pane: new scale y}) of one screen-space layout; tymap gets the TY key rule of each moved pane"""
     W, H = wh
     thr, dy = MK8_THR * H, (k_h - 1) / 2 * H
@@ -260,6 +430,7 @@ def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h):
             if move_ok and abs(ab[k][1]) >= thr: cand[k] = dy if ab[k][1] > 0 else -dy
             else: walk(k)
     walk([i for i, p in enumerate(ps) if p['parent'] < 0][0])
+    if sub: mk8_blocks(ps, ab, cand, skip, sub, blocks)
     grp = {}   # siblings of one list (the same name less the _NN suffix, the same parent) move together or not at all
     for i, p in enumerate(ps): grp.setdefault((p['parent'], re.sub(r'_?\d+$', '', p['name'])), []).append(i)
     for key, mem in grp.items():
@@ -289,13 +460,87 @@ def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h):
     return moves, grows, scales
 
 
+def mk8_plan_x(fl, ps, wh, in_sarc, move_ok, dropped, txmap, k_w, sub=None, blocks=None):
+    """PEANUTS(personal build fold13): mk8_plan along x for a wider layer: ({pane: TX delta}, {pane: new w}, {pane: new scale x}). The highest pane whose
+    screen |x| is >= 0.19 W moves by sign(x) (width/1280 - 1) / 2 W with its subtree; the walk goes down through null panes only (a centred window keeps its
+    buttons: rc_Control_00); lists, Capture panes and a child back at the centre as along y. Full-screen pictures / windows (and a horizontal divider line)
+    get w x width/1280, a full-screen part from another archive its scale X"""
+    W, H = wh
+    thr, dx = MK8_THR * W, (k_w - 1) / 2 * W
+    ab = mk8_absolute(ps); pmap = dict(mk8_parts(fl))
+    skip = set()
+    for i, p in enumerate(ps):
+        if 'Capture' in p['name'] or (p['parent'] >= 0 and p['parent'] in skip): skip.add(i)
+    cand = {}; lines = {}
+
+    def walk(i):
+        for k, q in enumerate(ps):
+            if q['parent'] != i or k in skip: continue
+            if q['kind'] == 'pic1' and q['w'] * ab[k][2] <= 8 and q['h'] * ab[k][3] >= 0.95 * H:   # a split-screen divider: at the same fraction of the width
+                if abs(ab[k][0]) >= 1: lines[k] = ab[k][0] * (k_w - 1)
+            elif move_ok and abs(ab[k][0]) >= thr: cand[k] = dx if ab[k][0] > 0 else -dx
+            elif q['kind'] == 'pan1': walk(k)
+    walk([i for i, p in enumerate(ps) if p['parent'] < 0][0])
+    if sub: mk8_blocks(ps, ab, cand, skip, sub, blocks)
+    grp = {}
+    for i, p in enumerate(ps): grp.setdefault((p['parent'], re.sub(r'_?\d+$', '', p['name'])), []).append(i)
+    for key, mem in grp.items():
+        if len(mem) > 1 and any(m in cand for m in mem) and not all(m in cand for m in mem):
+            for m in mem: cand.pop(m, None)
+            dropped.append(key[1] + '*')
+    moves, grows, scales = {}, {}, {}
+
+    def fmap(i):   # a TX key of a moved pane, through the same screen rule
+        pa, psx = ab[ps[i]['parent']][0], ab[ps[i]['parent']][2]
+
+        def g(v):
+            x = pa + psx * v
+            return (x + (dx if x > 0 else -dx) - pa) / psx if abs(x) >= thr else v
+        return g
+    for i, dv in cand.items():
+        moves[i] = dv / ab[ps[i]['parent']][2]; txmap[ps[i]['name']] = fmap(i)
+        for k, q in enumerate(ps):
+            if q['parent'] == i and abs(ab[k][0]) < 1: moves[k] = -dv / ab[i][2]
+    for i, dv in lines.items(): moves[i] = dv / ab[ps[i]['parent']][2]
+    for i, p in enumerate(ps):
+        if p['parent'] < 0 or i in skip: continue
+        w_, h_ = p['w'] * ab[i][2], p['h'] * ab[i][3]
+        full = (w_ >= 0.95 * W and h_ >= 0.95 * H) or (p['kind'] == 'pic1' and h_ <= 8 and w_ >= 0.95 * W)
+        if full and abs(ab[i][0]) < 1:
+            if p['kind'] in ('pic1', 'wnd1'): grows[i] = p['w'] * k_w
+            elif p['kind'] == 'prt1' and pmap.get(p['name']) not in in_sarc: scales[i] = p['sx'] * k_w
+    return moves, grows, scales
+
+
+def mk8_blocks(ps, ab, cand, skip, sub, blocks):
+    """fold13: one decision for each block of siblings the rule cut (side_groups), as botw_blocks: the members of a parent with a moved child are its visible
+    children with no moved pane below them"""
+    kids = {}
+    for i, p in enumerate(ps): kids.setdefault(p['parent'], []).append(i)
+    below = set()
+    for i in cand:
+        k = ps[i]['parent']
+        while k >= 0: below.add(k); k = ps[k]['parent']
+    for par in {ps[i]['parent'] for i in cand}:
+        mem = [k for k in kids.get(par, []) if k not in skip and ps[k]['vis'] and (k in cand or k not in below)]
+        boxes = {k: content_box(ps, kids, k, ab[par][0], ab[par][1], sub) for k in mem}
+        for block, what in side_groups(mem, boxes.get, cand, lambda i: anchored(ps[i])):
+            d = next(cand[i] for i in block if i in cand)
+            if blocks is not None: blocks.append(f"{what}: " + ' '.join(ps[i]['name'] + ('*' if i in cand else '') for i in block))
+            for i in block:
+                if what == 'stay': cand.pop(i, None)
+                else: cand[i] = d
+
+
 TARGET = ['TX', 'TY', 'TZ', 'RX', 'RY', 'RZ', 'SX', 'SY', 'W', 'H']
+MK8_AXES = {'y': (40, 72, 64, 1, 9, 7, 'ty', 'h', 'sy'), 'x': (36, 68, 60, 0, 8, 6, 'tx', 'w', 'sx')}   # translation, size, scale: offsets, targets, keys
 
 
-def mk8(raw, height, log, what):
-    """UI/cmn/race.sarc for the layer height: (new bytes, number of panes changed)"""
+def mk8(raw, size, log, what):
+    """UI/cmn/race.sarc for the layer size (a height, or (W, H)): (new bytes, number of panes changed)"""
     if raw[:4] != b'SARC' or raw[6:8] != b'\xff\xfe': raise Error(f'{what}: not a little-endian SARC')
-    k_h = height / 720.0
+    W_, H_ = hud_fill.size_of(size)
+    k_h, k_w = H_ / 720.0, W_ / 1280.0
     hl = struct.unpack_from('<H', raw, 4)[0]; doff = struct.unpack_from('<I', raw, 12)[0]; cnt = struct.unpack_from('<H', raw, hl + 6)[0]
     nodes = [list(struct.unpack_from('<IIII', raw, hl + 12 + 16 * i)) for i in range(cnt)]
     members = sarc_list(raw)
@@ -308,7 +553,20 @@ def mk8(raw, height, log, what):
             fl = bytes(d[fls[-1][0]:fls[-1][1]]); ps, wh, _e = lyt_panes(fl, 0)
             info[n[:-4]] = (fl, ps, wh)
     scr = mk8_screen_layouts(info)
-    in_sarc = set(info)
+    in_sarc = set(info); parts = {}
+
+    def sub(p):   # the layout of a part of this archive (its panes and children), for content_box
+        ln = p.get('layout')
+        if ln not in info: return None
+        if ln not in parts:
+            sk = {}
+            for k, q in enumerate(info[ln][1]): sk.setdefault(q['parent'], []).append(k)
+            parts[ln] = (info[ln][1], sk)
+        return parts[ln]
+    for _fl, _ps, _wh in info.values():   # every part pane knows the layout it shows
+        pm = dict(mk8_parts(_fl))
+        for q in _ps:
+            if q['kind'] == 'prt1': q['layout'] = pm.get(q['name'])
     log.append(f'  screen-space layouts ({len(scr)}): ' + ' '.join(sorted(scr)))
     datas = []; changed = 0
     for i, (n, a, z) in enumerate(members):
@@ -316,33 +574,43 @@ def mk8(raw, height, log, what):
         if lay not in scr: datas.append(r); continue
         d = dec[n]; fs = [(x, y, bytes(d[x:x + 4])) for _m, x, y in sarc_list(d)]
         fx, fy = [(x, y) for x, y, m in fs if m == b'FLYT'][0]
-        fl = bytes(d[fx:fy]); ps, wh, _e = lyt_panes(fl, 0)
-        dropped = []; tymap = {}
-        moves, grows, scales = mk8_plan(fl, ps, info[lay][2], in_sarc, any(lay.startswith(m) for m in MK8_MOVE), dropped, tymap, k_h)
-        if dropped: log.append(f'  {lay}: lists left in place: ' + ' '.join(dropped))
-        if not (moves or grows or scales): datas.append(r); continue
-        dname, hname, sname = {}, {}, {}
-        for k, dv in moves.items():
-            p = ps[k]; struct.pack_into('<f', d, fx + p['d'] + 40, p['ty'] + dv); dname[p['name']] = dv
-            log.append(f"  {lay}: {p['kind']} {p['name']} y {p['ty']:.0f} -> {p['ty'] + dv:.0f}")
-        for k, nh in grows.items():
-            p = ps[k]; struct.pack_into('<f', d, fx + p['d'] + 72, nh); hname[p['name']] = nh / p['h']
-            log.append(f"  {lay}: {p['kind']} {p['name']} h {p['h']:.0f} -> {nh:.0f}")
-        for k, ns in scales.items():
-            p = ps[k]; struct.pack_into('<f', d, fx + p['d'] + 64, ns); sname[p['name']] = ns / p['sy']
-            log.append(f"  {lay}: {p['kind']} {p['name']} scale y {p['sy']:.2f} -> {ns:.2f}")
-        changed += len(moves) + len(grows) + len(scales)
+        fl = bytes(d[fx:fy]); ps = info[lay][1]   # fold13: the panes read above (each part knows its layout)
+        move_ok = any(lay.startswith(m) for m in MK8_MOVE); plans = []
+        if H_ != 720:
+            dropped = []; tmap = {}
+            blocks = []; plans.append(('y', tmap) + mk8_plan(fl, ps, info[lay][2], in_sarc, move_ok, dropped, tmap, k_h, sub, blocks))
+            for t in blocks: log.append(f'  {lay}: block along y, {t}')
+            if dropped: log.append(f'  {lay}: lists left in place: ' + ' '.join(dropped))
+        if W_ != 1280:   # fold13: the sides of a wider layer
+            dropped = []; tmap = {}
+            blocks = []; plans.append(('x', tmap) + mk8_plan_x(fl, ps, info[lay][2], in_sarc, move_ok, dropped, tmap, k_w, sub, blocks))
+            for t in blocks: log.append(f'  {lay}: block along x, {t}')
+            if dropped: log.append(f'  {lay}: lists left in place along x: ' + ' '.join(dropped))
+        if not any(mv or gr or sc for _ax, _t, mv, gr, sc in plans): datas.append(r); continue
+        for ax, tmap, moves, grows, scales in plans:
+            t_off, s_off, c_off, t_tgt, s_tgt, c_tgt, t_key, s_key, c_key = MK8_AXES[ax]
+            dname, hname, sname = {}, {}, {}
+            for k, dv in moves.items():
+                p = ps[k]; struct.pack_into('<f', d, fx + p['d'] + t_off, p[t_key] + dv); dname[p['name']] = dv
+                log.append(f"  {lay}: {p['kind']} {p['name']} {ax} {p[t_key]:.0f} -> {p[t_key] + dv:.0f}")
+            for k, nh in grows.items():
+                p = ps[k]; struct.pack_into('<f', d, fx + p['d'] + s_off, nh); hname[p['name']] = nh / p[s_key]
+                log.append(f"  {lay}: {p['kind']} {p['name']} {s_key} {p[s_key]:.0f} -> {nh:.0f}")
+            for k, ns in scales.items():
+                p = ps[k]; struct.pack_into('<f', d, fx + p['d'] + c_off, ns); sname[p['name']] = ns / p[c_key]
+                log.append(f"  {lay}: {p['kind']} {p['name']} scale {ax} {p[c_key]:.2f} -> {ns:.2f}")
+            changed += len(moves) + len(grows) + len(scales)
 
-        def fn_of(name, tgt):
-            if tgt == 1 and name in tymap: return tymap[name]
-            if tgt == 1 and name in dname: return lambda v, x=dname[name]: v + x
-            if tgt == 9 and name in hname: return lambda v, x=hname[name]: v * x
-            if tgt == 7 and name in sname: return lambda v, x=sname[name]: v * x
-            return None
-        for x, y, m in fs:
-            if m != b'FLAN': continue
-            for name, tgt, old, new in scale_keys(d, x, y, '<', fn_of, (1, 7, 9)):
-                log.append(f'    anim {name} {TARGET[tgt]} {[round(v, 2) for v in old]} -> {[round(v, 2) for v in new]}')
+            def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, c_tgt=c_tgt, tmap=tmap, dname=dname, hname=hname, sname=sname):
+                if tgt == t_tgt and name in tmap: return tmap[name]
+                if tgt == t_tgt and name in dname: return lambda v, x=dname[name]: v + x
+                if tgt == s_tgt and name in hname: return lambda v, x=hname[name]: v * x
+                if tgt == c_tgt and name in sname: return lambda v, x=sname[name]: v * x
+                return None
+            for x, y, m in fs:
+                if m != b'FLAN': continue
+                for name, tgt, old, new in scale_keys(d, x, y, '<', fn_of, (t_tgt, c_tgt, s_tgt)):
+                    log.append(f'    anim {name} {TARGET[tgt]} {[round(v, 2) for v in old]} -> {[round(v, 2) for v in new]}')
         enc = reencode(r, d, f'{what}:{n}')
         datas.append(enc)
         log.append(f'  {lay}: {len(r)} -> {len(enc)} bytes')

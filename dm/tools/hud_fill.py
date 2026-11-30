@@ -5,6 +5,11 @@ Game settings > Display > Fill on a screen taller than 16:9) draws its HUD at th
 This tool moves those elements to the edges of the taller layer: a pane away from the centre (|y| >= 140 in the 720 frame) is moved by (height - 720) / 2 toward
 its edge, with the TY keys of the same pane in every animation (BFLAN) of the archive, which would otherwise put it back; a full-screen picture (fades) is made
 the layer's height. The panes looked at are RootPane's children but Capture* (texture capture sources), and the children of an All pane at the centre.
+PEANUTS(personal build fold13): a layer size (W, H) in place of a height. Fill draws a taller screen's layers 1280 x H and a wider screen's W x 720
+(layer_size: s = w/h below 16/9 - 0.02: (1280, even(720 (16/9) / s)); above 16/9 + 0.02: (even(1280 s / (16/9)), 720); else no overlay). On a wider layer the
+same walk goes along x: a pane with |x| >= 360 in the 1280 frame moves by (W - 1280) / 2 toward its side with its TX keys, a full-screen picture gets
+w x W/1280 with its W keys; a corner pane moves along y on a taller layer and along x on a wider one. hud_fill_force (up|down) is a y rule: along x a forced
+pane is looked at as one. A taller size makes the same bytes as before.
 
 Profile rows (dm/games/README.md): hud_fill <height> (one overlay per row), hud_fill_layout <RomFS path>... (the archives, one or more a row),
 hud_fill_force <RomFS path> <pane> up|down (a child of RootPane moved whatever its place: an element that belongs with a moved one),
@@ -12,14 +17,17 @@ hud_fill_engine smo|botw|mk8 (PEANUTS(personal build fold12): the rules the file
 (dm/tools/hud_fill_games.py): Zelda: Breath of the Wild's Pack/Bootup.pack (its Layout/Common.sblarc) and Mario Kart 8 Deluxe's UI/cmn/race.sarc, each the
 file its hud_fill_layout row names; hud_fill_force is smo's only.
 Every field rewritten keeps its size: the SARC offsets stay and nothing is rebuilt; the archive is Yaz0-compressed again and checked against the edited bytes.
-The overlay is a folder that mirrors the RomFS paths (<out>/<height>/LayoutData/...), made from the player's own files at Prepare (scripts/pack_android.py,
-pack.tsv hud_fill rows) and passed by the launcher with DM_ROMFS_OVERLAY when Fill's layer height is about the overlay's (GameActivity, HudFill.java).
+The overlay is a folder that mirrors the RomFS paths (<out>/<height>/LayoutData/... for a profile row's height, <out>/<W>x<H>/... for a layer size), made
+from the player's own files at Prepare (scripts/pack_android.py hud_overlays: the profile's heights and one size per screen shape of the device, from
+PN_HUD_SHAPES or <files>/hud_shapes.txt; pack.tsv hud_fill rows) and passed by the launcher with DM_ROMFS_OVERLAY when Fill's layer is about the overlay's
+(GameActivity, HudFill.java).
 
 Usage:
   hud_fill.py <romfs> <out> [--game ID]          every overlay of the profile into <out>/<height>/
-  hud_fill.py <romfs> --show [--game ID]         what would move, nothing written
+  hud_fill.py <romfs> <out> --shape 20:9 [--size 1600x720] ...   the overlays of these screen shapes / layer sizes into <out>/<W>x<H>/
+  hud_fill.py <romfs> --show [--game ID] [--shape w:h]           what would move, nothing written
 <romfs> is a RomFS folder, a RomFS image or a .nup's <file>.nup:update/<version>/romfs (dm/tools/romfs.py). The game is --game, else DM_GAME. Exit 1 on error."""
-import argparse, os, struct, sys
+import argparse, os, struct, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,6 +36,8 @@ import romfs   # noqa: E402
 import nup   # noqa: E402
 
 THRESH = 140.0   # |y| in the 720 frame from which a pane is an edge element
+XTHRESH = 360.0   # PEANUTS(personal build fold13): |x| in the 1280 frame from which a pane is a side element (TalkMessage's Name at -348 stays with its box,
+                  # PlayGuideSkip's picture at 382 goes with its text at 582)
 PANES = (b'pan1', b'pic1', b'txt1', b'wnd1', b'bnd1', b'prt1', b'scr1', b'ali1', b'cpt1')
 
 
@@ -102,7 +112,7 @@ def sarc_entries(b, base=0):
 
 
 def panes(b, a):
-    """The panes of the BFLYT at b[a:]: dicts with kind, name, d (the pane's data offset), ty, w, h, parent (index, -1 for the root), and the byte order"""
+    """The panes of the BFLYT at b[a:]: dicts with kind, name, d (the pane's data offset), tx, ty, w, h, parent (index, -1 for the root), and the byte order"""
     if b[a:a + 4] != b'FLYT': raise Error(f'no FLYT at {a:#x}')
     e = '>' if b[a + 4:a + 6] == b'\xfe\xff' else '<'
     nsec = struct.unpack(e + 'H', b[a + 16:a + 18])[0]; o = a + struct.unpack(e + 'H', b[a + 6:a + 8])[0]
@@ -111,8 +121,8 @@ def panes(b, a):
         m = bytes(b[o:o + 4]); sz = struct.unpack(e + 'I', b[o + 4:o + 8])[0]; d = o + 8
         if m in PANES:
             name = bytes(b[d + 4:d + 28]).split(b'\0')[0].decode('latin1')
-            ty = struct.unpack(e + 'f', b[d + 40:d + 44])[0]; w, h = struct.unpack(e + '2f', b[d + 68:d + 76])
-            out.append(dict(kind=m.decode(), name=name, d=d, ty=ty, w=w, h=h, parent=stack[-1])); last = len(out) - 1
+            tx, ty = struct.unpack(e + '2f', b[d + 36:d + 44]); w, h = struct.unpack(e + '2f', b[d + 68:d + 76])
+            out.append(dict(kind=m.decode(), name=name, d=d, tx=tx, ty=ty, w=w, h=h, parent=stack[-1])); last = len(out) - 1
         elif m == b'pas1': stack.append(last)
         elif m == b'pae1': stack.pop()
         o += sz
@@ -120,7 +130,7 @@ def panes(b, a):
 
 
 def pane_keys(b):
-    """(pane, target, key offset in b, key count) of every hermite FLPA (pane SRT) curve of a BFLAN: target 1 is TY, 9 is H"""
+    """(pane, target, key offset in b, key count) of every hermite FLPA (pane SRT) curve of a BFLAN: target 0 is TX, 1 TY, 8 W, 9 H"""
     e = '>' if b[4:6] == b'\xfe\xff' else '<'
     nsec = struct.unpack(e + 'H', b[16:18])[0]; o = struct.unpack(e + 'H', b[6:8])[0]
     for _ in range(nsec):
@@ -175,12 +185,57 @@ def engine(g):
     return vs[0][0]
 
 
-def plan(ps, force):
-    """{pane index: +1 (up) or -1 (down)} and [full-screen picture indices] of one layout"""
+def even(v): return int(round(v / 2.0)) * 2
+
+
+def layer_size(shape):
+    """PEANUTS(personal build fold13): the 2D layer (W, H) Fill draws on a screen of this shape ("w:h" or w/h): (1280, H) on a taller screen, (W, 720) on a
+    wider one, None within 0.02 of 16:9 (no overlay)"""
+    try:
+        if isinstance(shape, str):
+            w, h = shape.strip().split(':'); s = float(w) / float(h)
+        else: s = float(shape)
+    except (ValueError, ZeroDivisionError): raise Error(f'screen shape {shape!r}: not w:h') from None
+    r = 16 / 9
+    if not 0.2 < s < 10: raise Error(f'screen shape {shape!r}: out of range')
+    if s < r - 0.02: return (1280, even(720 * r / s))
+    if s > r + 0.02: return (even(1280 * s / r), 720)
+    return None
+
+
+def size_of(size):
+    """(W, H) of an overlay size: a height (the profile's hud_fill rows: 1280 x height) or (W, H)"""
+    if isinstance(size, int): return (1280, size)
+    w, h = size
+    return (int(w), int(h))
+
+
+def size_name(size):
+    """The overlay's folder and pack.tsv name: <height> for a profile row's height, <W>x<H> for a layer size"""
+    return str(size) if isinstance(size, int) else '%dx%d' % size_of(size)
+
+
+# The two directions: (axis, translation offset, size offset, translation target, size target, translation key, size key, translation label, size label)
+AXES = {'y': ('y', 40, 72, 1, 9, 'ty', 'h', 'TY', 'H'), 'x': ('x', 36, 68, 0, 8, 'tx', 'w', 'TX', 'W')}
+
+
+def plan(ps, force, wide=False):
+    """{pane index: +1 (up / right) or -1 (down / left)} and [full-screen picture indices] of one layout; wide: the sides of a wider layer (else the top and bottom)"""
     kids = {}
     for i, p in enumerate(ps): kids.setdefault(p['parent'], []).append(i)
     root = kids[-1][0]; move = {}; full = []
     cands = []
+    if wide:   # PEANUTS(personal build fold13): the same walk along x; hud_fill_force (up|down) is a y rule: a forced pane is looked at as one
+        for i in kids.get(root, []):
+            p = ps[i]
+            if p['name'].startswith('Capture'): continue
+            if p['name'] == 'All' and abs(p['tx']) < XTHRESH and p['name'] not in force: cands += [(k, p['tx'], p['ty']) for k in kids.get(i, [])]
+            else: cands.append((i, 0.0, 0.0))
+        for i, bx, by in cands:
+            p = ps[i]; x, y = bx + p['tx'], by + p['ty']
+            if p['w'] >= 1280 and p['h'] >= 700 and abs(x) < 1 and abs(y) < 1 and p['kind'] in ('pic1', 'wnd1') and not p['name'].startswith('PicCaptureUse'): full.append(i)
+            elif abs(x) >= XTHRESH: move[i] = 1 if x > 0 else -1
+        return move, full
     for i in kids.get(root, []):
         p = ps[i]
         if p['name'].startswith('Capture'): continue
@@ -194,32 +249,37 @@ def plan(ps, force):
     return move, full
 
 
-def rewrite(raw, height, force, log, what):
-    """The archive (a Yaz0 .szs) with its edge panes moved for the layer height: (new bytes, number of panes changed)"""
-    dy = (height - 720) / 2.0; q = height / 720.0
+def rewrite(raw, size, force, log, what):
+    """The archive (a Yaz0 .szs) with its edge panes moved for the layer size (a height, or (W, H)): (new bytes, number of panes changed)"""
+    W, H = size_of(size)
     b = bytearray(yaz0_decode(raw)); ents = list(sarc_entries(b)); changed = 0
     for fn, a, _z in ents:
         if not fn.endswith('.bflyt'): continue
         ps, e = panes(b, a)
-        move, full = plan(ps, force)
-        ty_of, h_of = {}, {}
-        for i, s in move.items():
-            p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + 40, p['ty'] + s * dy); ty_of[p['name']] = s * dy
-            log.append(f'  {what}: {p["kind"]} {p["name"]} y {p["ty"]:.0f} -> {p["ty"] + s * dy:.0f}')
-        for i in full:
-            p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + 72, p['h'] * q); h_of[p['name']] = q
-            log.append(f'  {what}: {p["kind"]} {p["name"]} h {p["h"]:.0f} -> {p["h"] * q:.0f}')
-        changed += len(move) + len(full)
-        for fn2, a2, z2 in ents:
-            if not fn2.endswith('.bflan'): continue
-            for name, tgt, ka, nk in list(pane_keys(bytes(b[a2:z2]))):
-                if tgt == 1 and name in ty_of: f = lambda v, d=ty_of[name]: v + d
-                elif tgt == 9 and name in h_of: f = lambda v, k=h_of[name]: v * k
-                else: continue
-                for k in range(nk):
-                    at = a2 + ka + 12 * k + 4; v = struct.unpack(e + 'f', b[at:at + 4])[0]
-                    struct.pack_into(e + 'f', b, at, f(v))
-                log.append(f'    {fn2.rsplit("/", 1)[-1]}: {name} {"TY" if tgt == 1 else "H"} ({nk} keys)')
+        for ax, base in (('y', 720), ('x', 1280)):
+            if (H if ax == 'y' else W) == base: continue
+            _a, t_off, s_off, t_tgt, s_tgt, t_key, s_key, t_lab, s_lab = AXES[ax]
+            length = H if ax == 'y' else W
+            dd = (length - base) / 2.0; q = length / float(base)
+            move, full = plan(ps, force, ax == 'x')
+            t_of, s_of = {}, {}
+            for i, s in move.items():
+                p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + t_off, p[t_key] + s * dd); t_of[p['name']] = s * dd
+                log.append(f'  {what}: {p["kind"]} {p["name"]} {ax} {p[t_key]:.0f} -> {p[t_key] + s * dd:.0f}')
+            for i in full:
+                p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + s_off, p[s_key] * q); s_of[p['name']] = q
+                log.append(f'  {what}: {p["kind"]} {p["name"]} {s_key} {p[s_key]:.0f} -> {p[s_key] * q:.0f}')
+            changed += len(move) + len(full)
+            for fn2, a2, z2 in ents:
+                if not fn2.endswith('.bflan'): continue
+                for name, tgt, ka, nk in list(pane_keys(bytes(b[a2:z2]))):
+                    if tgt == t_tgt and name in t_of: f = lambda v, d=t_of[name]: v + d
+                    elif tgt == s_tgt and name in s_of: f = lambda v, k=s_of[name]: v * k
+                    else: continue
+                    for k in range(nk):
+                        at = a2 + ka + 12 * k + 4; v = struct.unpack(e + 'f', b[at:at + 4])[0]
+                        struct.pack_into(e + 'f', b, at, f(v))
+                    log.append(f'    {fn2.rsplit("/", 1)[-1]}: {name} {t_lab if tgt == t_tgt else s_lab} ({nk} keys)')
     new = yaz0_encode(bytes(b), raw[8:12])
     if yaz0_decode(new) != bytes(b): raise Error(f'{what}: the Yaz0 frame does not read back')
     return new, changed
@@ -230,10 +290,12 @@ def write_atomic(path, data):
     tmp = path.with_name(path.name + '.partial'); tmp.write_bytes(data); os.replace(tmp, path)
 
 
-def make(root, out, g, show=False):
-    """Every hud_fill overlay of the profile into <out>/<height>/<RomFS path> → [(height, files)]. Error when a layout is missing or not a layout archive"""
-    hs, ls, fo, en = heights(g), layouts(g), forces(g), engine(g)
-    if not hs or not ls: raise Error(f'{g.id}: the profile has no hud_fill or no hud_fill_layout row')
+def make(root, out, g, show=False, sizes=None):
+    """Every overlay into <out>/<name>/<RomFS path> → [(size, files)]: sizes are heights (<name> is the height) and (W, H) layer sizes (<name> W x H), the
+    profile's hud_fill heights when None. A size made twice is edited once. Error when a layout is missing or not a layout archive"""
+    ls, fo, en = layouts(g), forces(g), engine(g)
+    hs = heights(g) if sizes is None else list(sizes)
+    if not hs or not ls: raise Error(f'{g.id}: no layer size (hud_fill rows) or no hud_fill_layout row')
     if en == 'smo': edit = rewrite
     else:   # PEANUTS(personal build fold12): another game's rules (hud_fill_games.py)
         if fo: raise Error(f'{g.id}: hud_fill_force is for hud_fill_engine smo only')
@@ -243,17 +305,24 @@ def make(root, out, g, show=False):
     for p in ls:
         src = os.path.join(root, p)
         if not romfs.exists(src): raise Error(f'{src}: missing (the profile\'s hud_fill_layout names it)')
-        raws[p] = romfs.open(src, 'rb').read()
-    made = []
+        with romfs.open(src, 'rb') as f: raws[p] = f.read()
     for h in hs:
-        log = []; n = 0
+        w_, h_ = size_of(h)
+        if w_ < 1280 or h_ < 720 or (w_, h_) == (1280, 720) or max(w_, h_) > 4096 or w_ % 2 or h_ % 2:
+            raise Error(f'{g.id}: layer size {w_}x{h_}: even, wider than 1280 or taller than 720, at most 4096')
+    made = []; done = {}
+    for h in hs:
+        log = []; n = 0; t = time.time(); wh = size_of(h)
         for p in ls:
-            try: new, c = edit(raws[p], h, fo.get(p, {}), log, p)
-            except Error: raise
-            except Exception as e: raise Error(f'{p}: {type(e).__name__}: {e}') from None
-            if not show: write_atomic(Path(out) / str(h) / p, new)
+            if (wh, p) in done: new, c = done[wh, p]
+            else:
+                try: new, c = edit(raws[p], h, fo.get(p, {}), log, p)
+                except Error: raise
+                except Exception as e: raise Error(f'{p}: {type(e).__name__}: {e}') from None
+                done[wh, p] = new, c
+            if not show: write_atomic(Path(out) / size_name(h) / p, new)
             n += c
-        print(f'  {h}: {len(ls)} layouts, {n} panes' + ''.join('\n' + l for l in log), flush=True)
+        print(f'  {size_name(h)} (layer {wh[0]}x{wh[1]}): {len(ls)} layouts, {n} panes, {time.time() - t:.1f} s' + ''.join('\n' + l for l in log), flush=True)
         made.append((h, len(ls)))
     return made
 
@@ -264,13 +333,23 @@ def main():
     ap.add_argument('out', nargs='?', help='the folder the overlays go into (one folder per height)')
     ap.add_argument('--game', help='the profile (default: DM_GAME)')
     ap.add_argument('--show', action='store_true', help='print what moves and write nothing')
+    ap.add_argument('--shape', action='append', default=[], help='a screen shape w:h: the overlay of its layer size, in <out>/<W>x<H>/ (repeatable; in place of the profile\'s heights)')
+    ap.add_argument('--size', action='append', default=[], help='a layer size WxH (repeatable; in place of the profile\'s heights)')
     a = ap.parse_args()
     import game
     try:
         try: g = game.load(a.game)
         except SystemExit as e: raise Error(str(e)) from None
         if not a.show and not a.out: raise Error('no output folder (or --show)')
-        made = make(a.romfs, a.out, g, a.show)
+        sizes = None
+        if a.shape or a.size:
+            sizes = [s for s in map(layer_size, a.shape) if s]
+            for v in a.size:
+                try: w, h = (int(x) for x in v.lower().split('x'))
+                except ValueError: raise Error(f'--size {v}: not WxH') from None
+                sizes.append((w, h))
+            if not sizes: raise Error('every --shape is 16:9: no overlay')
+        made = make(a.romfs, a.out, g, a.show, sizes)
         print(f'done: {len(made)} overlays' + ('' if a.show else f' in {a.out}'))
     except (Error, OSError, nup.Error) as e: sys.exit(f'[RED] {e}')
 
