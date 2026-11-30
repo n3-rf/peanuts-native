@@ -74,7 +74,7 @@ The launcher adds the overlay only when the aspect plan in force has a row that 
 
 ## Field of view (`fov_plan`, live)
 
-With `DM_FOV_LIVE=1` (the personal build sets it), Display › Field of view (50 to 150 %) changes the 3D view while the game runs: the camera code
+With `DM_FOV_LIVE=1` (the personal build sets it), Display › Field of view (25 to 400 %) changes the 3D view while the game runs: the camera code
 reads a factor from a page the slider writes (`dm/host/fov_plan.h`). 100 % is exactly the game's own.
 
 `fov_plan  <build>  <kind>  m0x<offset>  <expected>  <new word>`
@@ -85,10 +85,12 @@ reads a factor from a page the slider writes (`dm/host/fov_plan.h`). 100 % is ex
 | `adrp` | an ADRP (new word `adrp xN,#0`): its page becomes the factor's |
 | `ldr_k` | an `LDR St,[xN]` reading k (1.0 at 100 %): multiply the field of view by it |
 | `ldr_rad` | an `LDR St,[xN]` reading k × π/180: in place of the game's own degrees-to-radians constant |
+| `clamp_fmul` | the FMUL that makes the angle in radians (new word: that FMUL) becomes a BL to a stub the loader writes after the factor page: the FMUL, then an FMIN with 170° (s31 saved on the stack, nothing else touched). Needed for a large k: at 180° or more the projection turns over |
 
 Where: the call that sets the projection's field of view (with sead, PerspectiveProjection::setFovy, which stores +0xa0 and takes sin/cos/tan of
 half of it), every frame, from the active camera. A game that converts degrees there (`ldr s?,[x?,#π/180]` then FMUL) needs only `adrp` +
-`ldr_rad` on that pair. Examples:
+`ldr_rad` on that pair, and `clamp_fmul` on the FMUL after it. The stub is reached by a BL, so it must be within 128 MiB of the site
+(the modules and the page after them are, in the module arena). Examples:
 ```
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5adf38	684700b0	08000090
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5adf3c	02fd4abd	020140bd
