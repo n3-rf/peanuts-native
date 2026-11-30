@@ -148,9 +148,10 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	word	m0x967cc4	48010034	1f2003d5
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
 ```
-fold13c: those `shift_add` rows sit in the shared doUpdateMatrix, so every perspective projection moved, the HUD's too. The profiles now
-use one `shift_set` row in the camera's own update instead (SMO `m0x73deb4` in setNearFarFovyAspect, BOTW `m0x10edae4` after the main
-projection's copy from the camera, MK8 `m0x3cc3d0` after the race view's copy) and keep the dirty-check NOPs.
+fold13c: those `shift_add` rows sit in the shared doUpdateMatrix, so every perspective projection moves. A game whose HUD is 2D (SMO, seen
+right on the Fold; BOTW) keeps them. Mario Kart 8 Deluxe draws its race HUD with a perspective projection per player (0x3ce73c), which moved
+too: it uses one `shift_set` row in the race camera's own update instead (`m0x3cc3d0`, after the race view's copy of the camera's offset).
+(SMO's would be `m0x73deb4 6bca01bd 7fba00bd` in setNearFarFovyAspect, BOTW's `m0x10edae4 76620039 7fca00bd` after 0x10eda5c's copy.)
 
 `dm/tools/find_sead_projection.py <main>` finds these sites in another sead game (to check by hand, then write as rows).
 
