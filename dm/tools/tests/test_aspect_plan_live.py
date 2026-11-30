@@ -24,7 +24,7 @@ int main(void) {
  const char *bid="b424be150a8e7d78701cbe7a439d9ebf";
  // Super Mario Odyssey's fdiv before a ret, its layers' 1280 and 720 calls, Breath of the Wild's fdiv in a function, its 2D half width,
  // Mario Kart 8 Deluxe's half width 640 and a ratio_fmov (a row that keeps the start's shape)
- const char *s="b424be150a8e7d78701cbe7a439d9ebf,tail_ratio,m0x100,0018211e;"
+ const char *s="b424be150a8e7d78701cbe7a439d9ebf,tail_ratio,m0x0f8,0018211e;"
  "b424be150a8e7d78701cbe7a439d9ebf,call_layer_w,m0x104,28700494;"
  "b424be150a8e7d78701cbe7a439d9ebf,call_layer_h,m0x108,33700494;"
  "b424be150a8e7d78701cbe7a439d9ebf,call_ratio,m0x10c,0018211e;"
@@ -33,7 +33,7 @@ int main(void) {
  "b424be150a8e7d78701cbe7a439d9ebf,wide_f32_movz,m0x118,0884b852;"
  "b424be150a8e7d78701cbe7a439d9ebf,ratio_fmov,m0x11c,0018211e";
  struct asp_plan p;assert(asp_plan_parse(s,bid,&p)==8 && asp_plan_needs_page(&p) && asp_plan_needs_code(&p));
- #define SEED memset(image,0,sizeof image);put(0x100,0x1e211800);put(0x104,0x94047028);put(0x108,0x94047033);put(0x10c,0x1e211800);put(0x110,0xf900b3fc);put(0x114,0x1e200825);put(0x118,0x52b88408);put(0x11c,0x1e211800)
+ #define SEED memset(image,0,sizeof image);put(0xf8,0x1e211800);put(0xfc,0xd65f03c0);put(0x104,0x94047028);put(0x108,0x94047033);put(0x10c,0x1e211800);put(0x110,0xf900b3fc);put(0x114,0x1e200825);put(0x118,0x52b88408);put(0x11c,0x1e211800)
  uint64_t base=0x20000000,page=0x22000000,code=0x22004000;uint32_t st[8*ASP_STUB_WORDS];
  // the page: Fit neutral, a taller and a wider shape
  uint32_t w[ASP_PAGE_WORDS];
@@ -42,26 +42,28 @@ int main(void) {
  asp_page_words(asp_shape("20:9"),w);assert(w[9]==720 && w[10]==1600 && fl(w[8])==800.0f && fl(w[11])==1.25f && fl(w[1])==1.0f);
  // a start in Fill (20:9): every row written; the stubs at code + 64 * i
  SEED;assert(asp_plan_apply_full(&p,image,sizeof image,asp_shape("20:9"),base,page,code,st)==8);
- assert(get(0x100)==(0x14000000u|(uint32_t)((code+0*64-(base+0x100))/4)));          // tail_ratio: a B
+ assert(get(0xf8)==(0x14000000u|(uint32_t)((code+0*64-(base+0xf8))/4)));          // tail_ratio: a B
  assert(get(0x10c)==(0x94000000u|(uint32_t)((code+3*64-(base+0x10c))/4)));          // call_ratio: a BL
  { uint32_t *z=st+3*ASP_STUB_WORDS;   // fdiv s0,s0,s1 ; stp d30,d31 ; str x16 ; adrp x16 ; ldp s30,s31,[x16,#24] ; fmadd s0,s0,s30,s31 ; ldr x16 ; ldp d30,d31 ; ret
-   assert(z[0]==0x1e211800 && z[1]==0x6dbe7ffe && z[2]==0xf9000bf0 && (z[3]&0x9f00001f)==0x90000010 && z[4]==0x2d437e1e && z[5]==0x1f1e7c00
-          && z[6]==0xf9400bf0 && z[7]==0x6cc27ffe && z[8]==0xd65f03c0);
+   assert(z[0]==0x1e211800 && z[1]==0xadbefffe && z[2]==0xf90013f0 && (z[3]&0x9f00001f)==0x90000010 && z[4]==0x2d437e1e && z[5]==0x1f1e7c00
+          && z[6]==0xf94013f0 && z[7]==0xacc1fffe && z[8]==0xd65f03c0);
    assert(adrp_imm(z[3])==(((uint32_t)((page>>12)-((code+3*64+12)>>12)))&0x1fffff)); }
  { uint32_t *z=st+2*ASP_STUB_WORDS;assert((z[0]&0x9f00001f)==0x90000000 && z[1]==0xb9402400 && z[2]==0xd65f03c0); }   // adrp x0 ; ldr w0,[x0,#36] ; ret
  { uint32_t *z=st+1*ASP_STUB_WORDS;assert(z[1]==0xb9402800); }                                                        // ldr w0,[x0,#40]
  assert(get(0x114)==0xbd402125 && hi_float(get(0x118))==-800.0f && (get(0x11c)&0xffe01fe0)==0x1e201000);   // ldr s5,[x9,#32] ; -640 * 1.25 ; fmov
  // a start in Fit: the live kinds written (they read the page, neutral now), the others as shipped
  SEED;assert(asp_plan_apply_full(&p,image,sizeof image,0,base,page,code,st)==8);
- assert((get(0x100)>>26)==0x05 && (get(0x10c)>>26)==0x25 && get(0x114)==0xbd402125 && get(0x118)==0x52b88408 && get(0x11c)==0x1e211800);
+ assert((get(0xf8)>>26)==0x05 && (get(0x10c)>>26)==0x25 && get(0x114)==0xbd402125 && get(0x118)==0x52b88408 && get(0x11c)==0x1e211800);
  // without a code page, or a stub beyond a branch's 128 MiB: nothing written
- SEED;assert(asp_plan_apply_full(&p,image,sizeof image,asp_shape("20:9"),base,page,0,NULL)==-4 && get(0x100)==0x1e211800);
- SEED;assert(asp_plan_apply_full(&p,image,sizeof image,asp_shape("20:9"),base,page,base+0x10000000,st)==-4 && get(0x100)==0x1e211800);
+ SEED;assert(asp_plan_apply_full(&p,image,sizeof image,asp_shape("20:9"),base,page,0,NULL)==-4 && get(0xf8)==0x1e211800);
+ SEED;assert(asp_plan_apply_full(&p,image,sizeof image,asp_shape("20:9"),base,page,base+0x10000000,st)==-4 && get(0xf8)==0x1e211800);
  // malformed: call_ratio on a word that is not an FDIV or LDR S, call_layer on a word that is not a BL, page_ldr_w640 writing no LDR S
  assert(asp_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,call_ratio,m0x100,28700494",bid,&p)==-1);
  assert(asp_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,call_layer_h,m0x100,0018211e",bid,&p)==-1);
  assert(asp_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,page_ldr_w640,m0x100,2508201e,1f2003d5",bid,&p)==-1);
  assert(asp_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,tail_ratio,m0x100,0018211e,0018211e",bid,&p)==-1);   // four fields
+ SEED;put(0xfc,0);assert(asp_plan_parse(s,bid,&p)==8 && asp_plan_apply_full(&p,image,sizeof image,asp_shape("20:9"),base,page,code,st)==-2 && get(0xf8)==0x1e211800);   // tail_ratio without its RET
+ { int k=asp_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,call_ratio,m0x100,1f18211e",bid,&p);uint32_t o;assert(k==-1 || (k==1 && !asp_word(&p.row[0],2.0,&o))); }   // call_ratio into s31: refused
  return 0;
 }'''
         with tempfile.TemporaryDirectory() as d:

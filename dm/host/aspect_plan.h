@@ -140,6 +140,8 @@ static inline int asp_word(const struct asp_row *r, double shape, uint32_t *out)
   if (r->kind == 'f') {   // an instruction that leaves the 16:9 ratio in a float register (FDIV Sd,Sn,Sm or LDR St,[Xn,#imm]) becomes FMOV Sd,#imm8
     if ((r->expected & 0xffe0fc00u) != 0x1e201800u && (r->expected & 0xffc00000u) != 0xbd400000u)
       return 0;
+    if ((r->expected & 31) >= 30)   // the stub's own s30 / s31: its restore would throw the result away
+      return 0;
     *out = 0x1e201000u | ((uint32_t)asp_fmov_imm8(shape) << 13) | (r->expected & 0x1f);
     return 1;
   }
@@ -169,6 +171,8 @@ static inline int asp_word(const struct asp_row *r, double shape, uint32_t *out)
   }
   if (r->kind == 'C' || r->kind == 'Z') {   // PEANUTS(fold13): an FDIV Sd,Sn,Sm or LDR St,[Xn,#imm]; asp_code_word sets the branch
     if ((r->expected & 0xffe0fc00u) != 0x1e201800u && (r->expected & 0xffc00000u) != 0xbd400000u)
+      return 0;
+    if ((r->expected & 31) >= 30)   // the stub's own s30 / s31: its restore would throw the result away
       return 0;
     *out = r->expected;
     return 1;
@@ -316,13 +320,13 @@ static inline int asp_code_word(const struct asp_row *r, uint64_t base, uint64_t
     if (!adrp || lo / 4 > 63)
       return 0;
     w[0] = r->expected;                                          // the instruction itself (FDIV, or LDR S unsigned offset: no PC-relative form)
-    w[1] = 0x6dbe7ffeu;                                          // stp d30, d31, [sp, #-32]!
-    w[2] = 0xf9000bf0u;                                          // str x16, [sp, #16]
+    w[1] = 0xadbefffeu;                                          // stp q30, q31, [sp, #-48]! (all 128 bits: the site is mid-function)
+    w[2] = 0xf90013f0u;                                          // str x16, [sp, #32]
     w[3] = adrp;                                                 // adrp x16, page
     w[4] = 0x2d400000u | ((lo / 4) << 15) | (31u << 10) | (16u << 5) | 30u;   // ldp s30, s31, [x16, #keep]
     w[5] = 0x1f000000u | (30u << 16) | (31u << 10) | (sd << 5) | sd;           // fmadd sd, sd, s30, s31
-    w[6] = 0xf9400bf0u;                                          // ldr x16, [sp, #16]
-    w[7] = 0x6cc27ffeu;                                          // ldp d30, d31, [sp], #32
+    w[6] = 0xf94013f0u;                                          // ldr x16, [sp, #32]
+    w[7] = 0xacc1fffeu;                                          // ldp q30, q31, [sp], #48
     w[8] = 0xd65f03c0u;                                          // ret
   } else {
     uint32_t adrp = asp_adrp(0, at, page);
@@ -372,6 +376,14 @@ static inline int asp_plan_apply_full(const struct asp_plan *plan, uint8_t *imag
     memcpy(&old, image + r->off, 4);
     if (old != r->expected)
       return -2;
+    if (r->kind == 'Z') {   // tail_ratio: the stub returns for the site, so the site's next word must be the RET
+      uint32_t next = 0;
+      if (size - r->off < 8)
+        return -1;
+      memcpy(&next, image + r->off + 4, 4);
+      if (next != 0xd65f03c0u)
+        return -2;
+    }
     if (!asp_word(r, shape > 0 ? shape : ASP_K169, &words[i]))
       return -3;
     if (shape <= 0 && !asp_live_kind(r->kind))
