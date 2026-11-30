@@ -91,6 +91,7 @@ DM_FORCE_STRICT	developer	Diagnostics			text			both
 DM_FOV_LIVE	developer	Game			text			both						
 DM_FOV_PCT	developer	Game			text			both						
 DM_FOV_PLAN	developer	Game			text			both						
+DM_FOV_SHIFT	developer	Game			text			both						
 DM_FPS	developer	Performance			text			both						
 DM_FPSLOCKER	developer	Performance			text			both						
 DM_FPSLOCKER_INTERVAL	developer	Performance			text			both						
