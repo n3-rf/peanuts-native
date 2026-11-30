@@ -747,10 +747,12 @@ final class SidePanel extends FrameLayout {
         // PEANUTS begin: Fill is kept at once and applies at the next start (the game's own shape number is set before its code is sealed: aspect_plan.h);
         // Fit and Stretch after Fill clear it. One line says when this run and the stored choice differ
         TextView fillNow = new TextView(act);
+        boolean fillLive = ga != null && ga.runFillLive();   // PEANUTS: Fill follows at once (GameActivity.fillLiveUpdate)
         Runnable fillNote = () -> {
             boolean want = canFill && GameSettings.filling(act, game());
             fillNow.setVisibility(canFill && want != fillRun ? VISIBLE : GONE);
-            fillNow.setText(want ? "Restart the game to apply Fill." : "Restart the game to leave Fill.");
+            fillNow.setText(fillLive ? (want ? "Fill applies now; the HUD at the screen's edges follows at the next start." : "Fit applies now; restart to put the HUD back as the game has it.")
+                    : want ? "Restart the game to apply Fill." : "Restart the game to leave Fill.");
         };
         fit.setOnCheckedChangeListener((g, id) -> {
             if (canFill) {
@@ -759,6 +761,7 @@ final class SidePanel extends FrameLayout {
                 fillNote.run();
             }
             send.run();
+            if (fillLive) ga.fillLiveUpdate();   // PEANUTS
         });
         // PEANUTS end
         ss.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -769,11 +772,65 @@ final class SidePanel extends FrameLayout {
         if (canFill) { box.addView(fillNow); fillNote.run(); }   // PEANUTS: Fill's restart line, under the three choices
         box.addView(sl);
         box.addView(ss);
-        if (canFill) note("Fill makes the game draw for this screen's shape, so nothing is stretched and there are no bars: from the next start."
+        if (ga != null && ga.runFov()) fovRows(ga);   // PEANUTS: Field of view, under Size
+        if (canFill) note("Fill makes the game draw for this screen's shape, so nothing is stretched and there are no bars: " + (fillLive ? "now, and when the screen folds or turns." : "from the next start.")
                 + (Profile.of(game()).aspectUntested ? " Untested on this game: it may look wrong or not start; pick Fit to go back." : ""));   // PEANUTS
         note(dev.peanuts.smooth.DevView.panel(act, live ? "Fit keeps the game's shape, Stretch fills the screen; below 100 % the picture is smaller, with black around it. Applies now, kept for this game."
                 : "Applies at the next start (this run takes no live changes: DM_CTL is off)."));   // PEANUTS: Developer view off: player words (DevView.panel)
         rows.position(box);
+    }
+
+    /** PEANUTS: Field of view, % of the game's own (fov_plan rows, dm/host/fov_plan.h): live (Native.fovSet), kept for this game (Prefs.fovPct) */
+    private void fovRows(GameActivity ga) {
+        boolean fovOn = Native.fovActive(), shiftOn = Native.shiftActive();   // a plan may drive one slider, the other, or both
+        if (shiftOn) shiftRows();
+        if (!fovOn && shiftOn) return;
+        TextView fl = new TextView(act);
+        SeekBar fs = new SeekBar(act);
+        int steps = (Prefs.FOV_MAX - Prefs.FOV_MIN) / Prefs.FOV_STEP;
+        fs.setMax(steps);
+        fs.setProgress((Prefs.fovPct(act, game()) - Prefs.FOV_MIN) / Prefs.FOV_STEP);
+        fs.setKeyProgressIncrement(1);   // the D-pad's left / right: 5 % a press
+        Runnable label = () -> { int v = Prefs.FOV_MIN + fs.getProgress() * Prefs.FOV_STEP; fl.setText("Field of view " + v + " %" + (v == 100 ? " (the game's)" : "")); };
+        label.run();
+        fs.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean user) {
+                int pct = Prefs.FOV_MIN + v * Prefs.FOV_STEP;
+                label.run();
+                Prefs.fovPct(act, game(), pct);
+                Native.fovSet(pct);
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        box.addView(fl);
+        box.addView(fs);
+        note(fovOn ? "Wider 3D view, up to 3 times the game's. Applies now, kept for this game; 100 % is the game's own."
+                : "Field of view: the game's code did not take it at this start (the log says why: an env line patching the same words?). Kept for the next start.");
+    }
+
+    /** PEANUTS: View height, % of the view height the picture moves (shift_add rows, dm/host/fov_plan.h): live (Native.shiftSet), kept for this game (Prefs.shiftPct) */
+    private void shiftRows() {
+        TextView hl = new TextView(act);
+        SeekBar hs = new SeekBar(act);
+        hs.setMax((Prefs.SHIFT_MAX - Prefs.SHIFT_MIN) / Prefs.SHIFT_STEP);
+        hs.setProgress((Prefs.shiftPct(act, game()) - Prefs.SHIFT_MIN) / Prefs.SHIFT_STEP);
+        hs.setKeyProgressIncrement(1);
+        Runnable label = () -> { int v = Prefs.SHIFT_MIN + hs.getProgress() * Prefs.SHIFT_STEP; hl.setText("View height " + (v > 0 ? "+" : "") + v + " %" + (v == 0 ? " (the game's)" : "")); };
+        label.run();
+        hs.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean user) {
+                int pct = Prefs.SHIFT_MIN + v * Prefs.SHIFT_STEP;
+                label.run();
+                Prefs.shiftPct(act, game(), pct);
+                Native.shiftSet(pct);
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        box.addView(hl);
+        box.addView(hs);
+        note("Moves the 3D picture up or down without turning the camera: above 0 the character sits lower, as on a 16:9 screen. Applies now, kept for this game.");
     }
 
     /** The game's restart options in a group (game.tsv option_group), each one radio choice like the Frame rate cap: Default, then each member; applies at the next start */

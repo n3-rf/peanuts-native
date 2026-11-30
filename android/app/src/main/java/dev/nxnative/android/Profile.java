@@ -77,6 +77,7 @@ final class Profile {
     // PEANUTS: game.tsv aspect_plan rows (build.gradle aspectPlanOf): "<main build>,<kind>,m0x<offset>,<expected word>", ';' between them.
     // The host's loader makes the game's own 16:9 number the picture's shape (dm/host/aspect_plan.h); exact main build only.
     String aspectPlan = "";
+    boolean hudFill;   // PEANUTS: game.tsv hud_fill_layout rows: a start with Fill makes the HUD overlay for its screen if the pack lacks it (MainActivity.launchHud)
     boolean aspectUntested;   // game.tsv aspect_plan_untested 1: the rows are candidates from a scan of the game's code, not seen on a device; Fill says so
     // PEANUTS: Display › Fill for a pack whose main build is mainBuild (null: not known): the host's camera patch (aspect rows) holds for every build, aspect_plan
     // rows only for the builds they name, as the game's start passes them (GameActivity). Rows for another build offered Fill that then kept 16:9 (issue #362)
@@ -84,6 +85,16 @@ final class Profile {
     boolean aspectPlanMatches(String mainBuild) {
         if (aspectPlan.isEmpty() || mainBuild == null) return true;
         for (String row : aspectPlan.split(";"))
+            if (row.startsWith(mainBuild + ",")) return true;
+        return false;
+    }
+    // PEANUTS: game.tsv fov_plan rows (build.gradle fovPlanOf): "<main build>,<kind>,m0x<offset>,<expected word>,<new word>", ';' between them.
+    // With DM_FOV_LIVE=1 the loader makes the camera read its field of view factor from a page the in-game panel's slider writes (dm/host/fov_plan.h)
+    String fovPlan = "";
+    /** Whether fov_plan rows name this main build (null: not known, false) */
+    boolean fovPlanMatches(String mainBuild) {
+        if (fovPlan.isEmpty() || mainBuild == null) return false;
+        for (String row : fovPlan.split(";"))
             if (row.startsWith(mainBuild + ",")) return true;
         return false;
     }
@@ -680,6 +691,8 @@ final class Profile {
             p.fpsRates = c.length > 42 ? c[42] : "";   // PEANUTS: the rates the engine rows hold beyond 60, 30, 20 and 15
             p.thermalCap = c.length > 43 && c[43].equals("1");   // PEANUTS: thermal_cap
             p.optionGroups = parseOptionGroups(c.length > 44 ? c[44] : "");   // PEANUTS: option groups
+            p.fovPlan = c.length > 45 ? c[45] : "";   // PEANUTS: fov_plan
+            p.hudFill = c.length > 46 && c[46].equals("1");   // PEANUTS: hud_fill_layout rows
             out.add(p);
         }
         return Collections.unmodifiableList(out);

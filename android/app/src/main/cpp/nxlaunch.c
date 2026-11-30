@@ -678,6 +678,27 @@ JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_renderSet(JNIEnv *en
 #pragma weak nxhost_drs_set
 void nxhost_drs_set(int min_pct, int max_pct);   // probe.c: Donkey Kong Bananza's dynamic resolution range, % of the window (0 = the game's own)
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_drsSet(JNIEnv *env, jclass cls, jint lo, jint hi) { (void)env; (void)cls; if (nxhost_drs_set) nxhost_drs_set(lo, hi); }
+// PEANUTS: the field of view, live from the in-game panel (Native.fovSet / fovActive)
+#pragma weak nxhost_fov_set
+void nxhost_fov_set(int pct);   // loader.c: the factor page fov_plan rows read, % of the game's own
+#pragma weak nxhost_fov_active
+int nxhost_fov_active(void);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_fovSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_fov_set) nxhost_fov_set(pct); }
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_fovActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_fov_active && nxhost_fov_active() ? JNI_TRUE : JNI_FALSE; }
+// PEANUTS: View height, live from the in-game panel (Native.shiftSet / shiftActive)
+#pragma weak nxhost_shift_set
+void nxhost_shift_set(int pct);   // loader.c: the page's shift slot shift_add rows read, % of the view height
+#pragma weak nxhost_shift_active
+int nxhost_shift_active(void);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_shiftSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_shift_set) nxhost_shift_set(pct); }
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_shiftActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_shift_active && nxhost_shift_active() ? JNI_TRUE : JNI_FALSE; }
+// PEANUTS: Fill live (Native.aspectSet)
+#pragma weak nxhost_aspect_set
+int nxhost_aspect_set(int w, int h);   // loader.c: the picture's shape and the aspect page
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_aspectSet(JNIEnv *env, jclass cls, jint w, jint h) { (void)env; (void)cls; return nxhost_aspect_set && nxhost_aspect_set(w, h) ? JNI_TRUE : JNI_FALSE; }
+#pragma weak nxhost_aspect_live
+int nxhost_aspect_live(void);   // loader.c: every aspect row of this run follows the page
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_aspectLive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_aspect_live && nxhost_aspect_live() ? JNI_TRUE : JNI_FALSE; }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
 #pragma weak nxhost_ndsr_status
 int nxhost_ndsr_status(void);   // vka_draw.c
