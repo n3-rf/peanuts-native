@@ -116,7 +116,7 @@ int main(void) {
                 if r[2]=='clamp_fmul': self.assertEqual(w&0xffe0fc00,0x1e200800,r)
                 if r[2]=='shift_add': self.assertEqual(w&0xfffffc00,0x1e3f2800,r);self.assertEqual(w&31,(w>>5)&31,r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,26)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 6, Mario Kart 8 Deluxe 4.0.1 4
+        self.assertEqual(seen,35)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 10 (4 + View height 6)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
