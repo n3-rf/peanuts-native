@@ -25,8 +25,8 @@ the highest pane with screen |x| >= 0.19 W (the walk goes down through null pane
 from another archive, and puts a split-screen divider at its fraction of the width; TX / W / SX keys go with them. Both engines, both directions: a block
 of siblings the rule cuts (their content boxes, a part's drawn from its own layout, in one quadrant, within 24 of each other) gets one decision: it stays
 when a member left is fixed (a pane at its parent's centre whose content is at the edge, or the mini-map), else moves as a whole. botw: the block beside the
-mini-map (Pa_Sensor, Pa_SoundGauge, Pa_TempMeter, Pa_Time with Pa_Weather's content) stays, as the code-placed mini-map does, and so do panes of other HUD
-layouts in that corner beside it (EnergyMeterDLC_00, Time_00)."""
+mini-map (Pa_Sensor, Pa_SoundGauge, Pa_TempMeter, Pa_Time with Pa_Weather's content) stays along y, as the mini-map does, and so do panes of other HUD
+layouts in that corner beside it (EnergyMeterDLC_00, Time_00); along x the mini-map's keys at the side move (BOTW_MAP_KEYS) and the block moves with it."""
 import re
 import struct
 
@@ -147,6 +147,10 @@ BOTW_MEMBER = 'Layout/Common.sblarc'
 BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00', 'MainShortCut_00', 'DoCommand_00', 'Rupee_00', 'KologNum_00',
             'AkashiNum_00', 'MamoNum_00', 'Time_00', 'SousaGuide_00', 'EnergyMeterDLC_00', 'MainHardMode_00', 'WolfLinkHeartGauge_00',
             'MessageTipsRunTime_00', 'MainHorse_00')   # MainScreen3D_00 (placed by code), messages and menus left on purpose
+# fold13: the mini-map is the pause map's layout shrunk into the corner by its MiniMap animation (no code names N_Cut_00 / N_Cut_01 or holds 510):
+# AppMap_00_MiniMap.bflan N_Cut_00 / N_Cut_01 TX 0 -> 510 (TY 0 -> -240), AppMapDungeon_00_MiniMap.bflan N_MiniMap_00 TX 0, 0 -> 410 (TY -216).
+# On a wider layer their keys at a side (|x| >= 250) move with the side panes; the keys at the centre (the full-screen map) stay
+BOTW_MAP_KEYS = {'AppMap_00': ('N_Cut_00', 'N_Cut_01'), 'AppMapDungeon_00': ('N_MiniMap_00',)}
 
 
 def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
@@ -211,13 +215,13 @@ def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None):
     for i in list(shift):   # a row: a visible sibling at the same y on the same side follows
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['ty'] - ps[i]['ty']) < 1 and ps[k]['vis'] and ps[k]['tx'] * shift[i] > 0: shift[k] = shift[i]
-    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks)
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False)   # the mini-map moves along x (BOTW_MAP_KEYS): its block moves as one
     return shift, resize, skipped
 
 
-def botw_blocks(ps, kids, stops, shift, sub, blocks):
+def botw_blocks(ps, kids, stops, shift, sub, blocks, held=True):
     """fold13: one decision for each block of siblings the rule cut (side_groups): the block left of the mini-map (sensor, sound, temperature, time, and the
-    weather a centred part draws beside them) stays with the mini-map the code places, the champions' column moves as one"""
+    weather a centred part draws beside them) stays with the mini-map along y (held), moves with it along x; the champions' column moves as one"""
     absx, absy = {}, {}
     for i, p in enumerate(ps):
         px, py = (absx[p['parent']], absy[p['parent']]) if p['parent'] >= 0 else (0.0, 0.0)
@@ -229,7 +233,7 @@ def botw_blocks(ps, kids, stops, shift, sub, blocks):
     by_parent = {}
     for i in stops: by_parent.setdefault(ps[i]['parent'], []).append(i)
     for par, mem in by_parent.items():
-        for block, what in side_groups(mem, boxes.get, shift, lambda i: anchored(ps[i])):
+        for block, what in side_groups(mem, boxes.get, shift, lambda i: held and anchored(ps[i])):
             d = next(shift[i] for i in block if i in shift)   # * the panes the rule moved
             blocks.setdefault('text', []).append(f"{what}: " + ' '.join(ps[i]['name'] + ('*' if i in shift else '') for i in block))
             if what == 'stay': blocks.setdefault('stay', []).append(union(boxes[i] for i in block))
@@ -301,7 +305,8 @@ def botw_blarc(b, size, log):
             if W != 1280: struct.pack_into(e + 'f', b, l1 + 12, float(W))
             changed += 1
         _a, t_off, s_off, t_tgt, s_tgt, t_key, s_key, t_lab, s_lab = hud_fill.AXES[ax]
-        if not (shift or resize or skipped): continue
+        side_keys = BOTW_MAP_KEYS.get(lay, ()) if ax == 'x' else ()   # fold13: the mini-map's keys at a side
+        if not (shift or resize or skipped or side_keys): continue
         dy_by, sh_by = {}, {}
         for i, d in sorted(shift.items()):
             p = ps[i]; struct.pack_into(e + 'f', b, p['d'] + t_off, p[t_key] + d); dy_by[p['name']] = d
@@ -312,8 +317,9 @@ def botw_blarc(b, size, log):
         for t in skipped: log.append(f'  {lay}: skipped {t}')
         changed += len(shift) + len(resize)
 
-        def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, dy_by=dy_by, sh_by=sh_by):
+        def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, dy_by=dy_by, sh_by=sh_by, side_keys=side_keys, d=(W - 1280) / 2.0):
             if tgt == t_tgt and name in dy_by: return lambda v, d=dy_by[name]: v + d
+            if tgt == t_tgt and name in side_keys: return lambda v: v + d if v >= BOTW_XTHRESH else v - d if v <= -BOTW_XTHRESH else v
             if tgt == s_tgt and name in sh_by: return lambda v, k=sh_by[name]: v * k
             return None
         for n2, a2, z2 in ents:
