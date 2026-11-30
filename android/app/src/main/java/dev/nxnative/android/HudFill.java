@@ -111,10 +111,7 @@ final class HudFill {
         catch (java.io.IOException e) { return; }
         if (lines.size() >= 8) lines = new java.util.ArrayList<>(lines.subList(lines.size() - 7, lines.size()));
         lines.add(shape);
-        try { java.nio.file.Files.write(f.toPath(), ("# the screen shapes this device has shown (HudFill.noteShape): Prepare makes a HUD overlay for each
-" + String.join("
-", lines) + "
-").getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        try { java.nio.file.Files.write(f.toPath(), ("# the screen shapes this device has shown (HudFill.noteShape): Prepare makes a HUD overlay for each\n" + String.join("\n", lines) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
         catch (java.io.IOException ignored) { /* the next screen tries again */ }
     }
 
