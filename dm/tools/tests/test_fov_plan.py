@@ -116,6 +116,14 @@ int main(void) {
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,00000094",bid,&p)==-1);   // no tanf / atanf rows
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,1f2003d5;b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,70f400b0;b424be150a8e7d78701cbe7a439d9ebf,fn_atanf,m0x610,70f400b0,70f400b0",bid,&p)==-1);   // the new word is the BL
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,1f2003d5",bid,&p)==-1); }   // nothing written at a function
+ // shift_op (fold13j): shift_add's stub without the HUD test (NOPs), FADD or FSUB, a store may move
+ { const char *c="b424be150a8e7d78701cbe7a439d9ebf,shift_op,m0x404,004003bd,21383f1e";
+   assert(fov_plan_parse(c,bid,&p)==1 && fov_plan_has_shift(&p) && fov_plan_needs_code(&p));uint32_t st[FOV_STUB_WORDS]={0};
+   memset(image,0,sizeof image);put(0x404,0xbd034000);uint64_t code=base+0x8000000;
+   assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==1 && st[0]==0xbd034000 && st[4]==0xd503201f && st[11]==0xd503201f && st[14]==0x1e3f3821);
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_op,m0x404,03a840bd,e72b3f1e",bid,&p)==1);    // FADD S7,S31,S31
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_op,m0x404,004003bd,ff2b3f1e",bid,&p)==-1);   // into S31
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,shift_op,m0x404,004003bd,2108211e",bid,&p)==-1); } // not with S31
  // another build: no row; malformed specs
  assert(fov_plan_parse(s,"dddddddddddddddddddddddddddddddd",&p)==0 && p.n==0);
  assert(fov_plan_parse("",bid,&p)==0);
@@ -142,7 +150,7 @@ int main(void) {
             seen+=len(rows)
             for r in rows:
                 self.assertEqual(len(r),6,f'{tsv}: {r}')
-                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add','shift_set','hor_plus','fn_tanf','fn_atanf'))
+                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add','shift_set','shift_op','hor_plus','fn_tanf','fn_atanf'))
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertEqual(int(r[3][3:],16)%4,0)
                 self.assertRegex(r[4],r'^[0-9a-f]{8}$');self.assertRegex(r[5],r'^[0-9a-f]{8}$')
                 w=int.from_bytes(bytes.fromhex(r[5]),'little')
@@ -152,9 +160,10 @@ int main(void) {
                 if r[2]=='shift_add': self.assertEqual(w&0xfffffc00,0x1e3f2800,r);self.assertEqual(w&31,(w>>5)&31,r)
                 if r[2]=='shift_set': self.assertEqual(w&0xffc0001f,0xbd00001f,r);self.assertNotIn((w>>5)&31,(16,17,31),r)
                 if r[2]=='hor_plus': self.assertEqual(w,0x94000000,r)
+                if r[2]=='shift_op': self.assertEqual(w&0xffffec00,0x1e3f2800,r);self.assertNotEqual(w&31,31,r)
                 if r[2] in ('fn_tanf','fn_atanf'): self.assertEqual(r[4],r[5],r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,50)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6), The Witcher 3 14 (12 + Hor+ 2)
+        self.assertEqual(seen,52)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6), The Witcher 3 16 (12 + Hor+ 2 + View height 2)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
