@@ -99,6 +99,8 @@ def botw_blocks_pack():
         ('blyt/Time_00.bflyt', flyt(*kids(pane(b'pan1', 'N_InOut_00', 0, 0), *kids(pane(b'wnd1', 'W_Base_00', 442, -294, 246, 32),
                                                                                     pane(b'txt1', 'T_Time_00', 478, -294, 120, 28))))),
         ('blyt/Rupee_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Rupee_00', 480, 280)))),
+        ('blyt/AppMap_00.bflyt', flyt(*kids(pane(b'pan1', 'N_Cut_00', 0, 0, 1500, 720), pane(b'pan1', 'N_Other_00', 0, 0)))),
+        ('anim/AppMap_00_MiniMap.bflan', flan(('N_Cut_00', 0, [0, 510]), ('N_Cut_00', 1, [0, -240]), ('N_Other_00', 0, [0, 510]))),
     ])
     return sarc([('Layout/Common.sblarc', hud_fill.yaz0_encode(common, b'\0\0\x10\0'))], align=0x2000)
 
@@ -194,8 +196,9 @@ class Botw(unittest.TestCase):
             b = hud_fill.yaz0_decode(members(G.botw(pack, size, log, 'P')[0])['Layout/Common.sblarc'])
             ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
             ps = pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])
-            self.assertEqual((ps['P_Sensor_00']['ty'], ps['P_Sensor_00']['tx'], ps['P_Clock_00']['ty'], ps['P_Clock_00']['tx']), (-240.0, 390.0, -280.0, 340.0),
-                             f'{size}: the block beside the mini-map stays (the part at the centre draws by it)\n' + '\n'.join(log))
+            dx = d if ax == 'tx' else 0.0   # fold13: the mini-map moves along x (its MiniMap keys), not along y: its block with it
+            self.assertEqual((ps['P_Sensor_00']['ty'], ps['P_Sensor_00']['tx'], ps['P_Clock_00']['ty'], ps['P_Clock_00']['tx'], ps['Pa_W_00']['tx']),
+                             (-240.0, 390.0 + dx, -280.0, 340.0 + dx, dx), f'{size}: the block beside the mini-map goes with it (the part at the centre draws by it)\n' + '\n'.join(log))
             self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Sensor_00', 1)], [-240.0, -230.0])
             up, near = ps['P_Up_00'], ps['P_Near_00']
             if ax == 'ty':
@@ -203,12 +206,15 @@ class Botw(unittest.TestCase):
                 self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Near_00', 1)], [110.0 + d])
             else: self.assertEqual((up['tx'], near['tx'], ps['P_Far_00']['tx']), (-400.0 - d, -440.0 - d, -100.0))
             t = pane_map(b, ents['blyt/Time_00.bflyt'][0])
-            self.assertEqual((t['W_Base_00'][ax], t['T_Time_00'][ax]), ((442.0, 478.0) if ax == 'tx' else (-294.0, -294.0)), 'another layout drawn by the block stays')
+            self.assertEqual((t['W_Base_00'][ax], t['T_Time_00'][ax]), ((442.0 + d, 478.0 + d) if ax == 'tx' else (-294.0, -294.0)), 'another layout drawn by the block goes with it')
+            k = keys(b, *ents['anim/AppMap_00_MiniMap.bflan'])
+            self.assertEqual((k[('N_Cut_00', 0)], k[('N_Cut_00', 1)], k[('N_Other_00', 0)]), ([0.0, 510.0 + dx], [0.0, -240.0], [0.0, 510.0]),
+                             'the mini-map: its key at the side moves along x, the full-screen map stays, another pane of AppMap_00 is left')
             r = pane_map(b, ents['blyt/Rupee_00.bflyt'][0])['P_Rupee_00']
             self.assertEqual(r[ax], (280.0 if ax == 'ty' else 480.0) + d, 'a corner away from the block moves')
-            self.assertIn(f'  MainScreen_00: block along {ax[1]}, stay: P_Sensor_00* P_Clock_00* Pa_W_00', log)
+            self.assertIn(f"  MainScreen_00: block along {ax[1]}, {'stay' if ax == 'ty' else 'move'}: P_Sensor_00* P_Clock_00* Pa_W_00", log)
             if ax == 'ty': self.assertIn('  MainScreen_00: block along y, move: P_Up_00* P_Near_00', log)
-            else: self.assertFalse([l for l in log if 'move:' in l], 'both beyond 250 along x: not cut')
+            else: self.assertFalse([l for l in log if 'P_Up_00' in l and 'block' in l], 'both beyond 250 along x: not cut')
 
     def test_make(self):
         pack, _common = botw_pack()
