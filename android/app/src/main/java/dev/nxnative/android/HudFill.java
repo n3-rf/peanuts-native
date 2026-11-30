@@ -99,9 +99,11 @@ final class HudFill {
     /** PEANUTS(personal build fold13): the screen shapes this device has shown (landscape "w:h", 16:9 left out), kept in &lt;files&gt;/hud_shapes.txt for Prepare
      *  (scripts/pack_android.py hud_overlays makes an overlay for each): a foldable's two screens once each has been seen. At most 8 lines, the newest kept */
     static final String SHAPES = "hud_shapes.txt";
-    static void noteShape(File filesDir, int widthPx, int heightPx) {
+    static void noteShape(File filesDir, int widthPx, int heightPx) { noteShape(filesDir, widthPx, heightPx, false); }
+    /** asShown (a game window whose orientation is free): an upright screen is kept upright, so an unfolded Fold held upright gets its own (taller) HUD */
+    static void noteShape(File filesDir, int widthPx, int heightPx, boolean asShown) {
         if (filesDir == null || widthPx <= 0 || heightPx <= 0) return;
-        int w = Math.max(widthPx, heightPx), h = Math.min(widthPx, heightPx);
+        int w = asShown ? widthPx : Math.max(widthPx, heightPx), h = asShown ? heightPx : Math.min(widthPx, heightPx);
         if (Math.abs((double) w / h / K169 - 1) < 0.02) return;
         int a = w, b = h; while (b != 0) { int t = a % b; a = b; b = t; }
         String shape = (w / a) + ":" + (h / a);
