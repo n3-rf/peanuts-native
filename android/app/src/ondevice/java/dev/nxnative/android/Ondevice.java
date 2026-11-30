@@ -585,7 +585,13 @@ final class Ondevice {
                 File pd = f.packDir;
                 String lp = PackCheck.shaders(pd, r.titleId);
                 boolean code = f.build != null || again && !Boolean.TRUE.equals(f.code), shaders = lp != null;
-                if (!code && !shaders) { adopt(r, pd, false, false); return; }
+                if (!code && !shaders) {
+                    // PEANUTS(personal build fold13): Prepare again on a pack whose code and shaders fit still makes its HUD at the edges again (the profile's
+                    // hud_fill_layout rows, every screen shape this device has shown): the HUD is Prepare's only, and a newer tool or profile may make it otherwise
+                    if (again && makeHuds(r, pd, hudSizes(a, r.titleId), 0, () -> adopt(r, pd, false, false))) return;
+                    adopt(r, pd, false, false);
+                    return;
+                }
                 Runnable redo = () -> adopt(r, pd, code, shaders);
                 if (start) { redo.run(); return; }
                 int delta = shaders ? deltaShaders(pd, r.titleId) : -1;
@@ -640,6 +646,33 @@ final class Ondevice {
             Ui.add(box, Ui.button(a, "Use an existing pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); a.pickPackFor(r.dump, r.titleId); }), 8);
             Ui.add(box, Ui.button(a, "Import pack…", Ui.Kind.SOFT, v -> { d[0].dismiss(); PackUi.importPick(a, a.cardFor(r.dump, r.titleId)); }), 8);
             d[0] = Ui.sheet(a, "Prepare " + prof.name + "?", box).setPositiveButton("Prepare", (x, w) -> go.run()).setNegativeButton("Cancel", null).show();
+        }
+
+        /** PEANUTS(personal build fold13): the overlay sizes ("WxH") Prepare again makes for a game with hud_fill_layout rows: the landscape shape of the screen now,
+         *  then every shape noteShape kept (a foldable's other screen, an upright one), one a layer; empty for another game */
+        java.util.List<String> hudSizes(android.app.Activity a, String titleId) {
+            java.util.List<String> out = new java.util.ArrayList<>();
+            Profile prof = Profile.of(titleId);
+            if (prof == null || !prof.hudFill) return out;
+            android.graphics.Rect b = a.getWindowManager().getCurrentWindowMetrics().getBounds();
+            java.util.List<String> shapes = new java.util.ArrayList<>();
+            shapes.add(ScreenShape.ratio(Math.max(b.width(), b.height()), Math.min(b.width(), b.height()), false));
+            shapes.addAll(HudFill.shapes(a.getExternalFilesDir(null)));
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            for (String shape : shapes) {
+                int key = HudFill.layerKey(shape);
+                if (key == 0 || !seen.add(key)) continue;
+                out.add(key > 0 ? "1280x" + key : -key + "x720");
+            }
+            return out;
+        }
+
+        /** PEANUTS(personal build fold13): the HUD overlays of sizes from i on, one job at a time (HudMakeUi, PackService), then done; false with none to make */
+        boolean makeHuds(DumpCheck.Result r, File packDir, java.util.List<String> sizes, int i, Runnable done) {
+            if (i >= sizes.size()) { if (i > 0) done.run(); return i > 0; }
+            Runnable next = () -> makeHuds(r, packDir, sizes, i + 1, done);
+            if (!dev.peanuts.build.HudMakeUi.make(a, r.titleId, packDir, r.dump, r.version, sizes.get(i), next)) next.run();
+            return true;
         }
 
         /** A pack that is already there (PackCheck): ready (a done job pointing at it, the game added to the list), or a job that redoes its code, its shaders or both */
