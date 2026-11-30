@@ -724,6 +724,13 @@ void nxhost_fov_set(int pct);   // loader.c: the factor page fov_plan rows read,
 int nxhost_fov_active(void);
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_fovSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_fov_set) nxhost_fov_set(pct); }
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_fovActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_fov_active && nxhost_fov_active() ? JNI_TRUE : JNI_FALSE; }
+// PEANUTS(personal build fold13): View height, live from the in-game panel (Native.shiftSet / shiftActive)
+#pragma weak nxhost_shift_set
+void nxhost_shift_set(int pct);   // loader.c: the page's shift slot shift_add rows read, % of the view height
+#pragma weak nxhost_shift_active
+int nxhost_shift_active(void);
+JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_shiftSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_shift_set) nxhost_shift_set(pct); }
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_shiftActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_shift_active && nxhost_shift_active() ? JNI_TRUE : JNI_FALSE; }
 // PEANUTS(personal build fold13): Fill live (Native.aspectSet)
 #pragma weak nxhost_aspect_set
 int nxhost_aspect_set(int w, int h);   // loader.c: the picture's shape and the aspect page

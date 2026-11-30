@@ -786,6 +786,9 @@ final class SidePanel extends FrameLayout {
 
     /** PEANUTS(personal build fold12): Field of view, % of the game's own (fov_plan rows, dm/host/fov_plan.h): live (Native.fovSet), kept for this game (Prefs.fovPct) */
     private void fovRows(GameActivity ga) {
+        boolean fovOn = Native.fovActive(), shiftOn = Native.shiftActive();   // fold13: a plan may drive one slider, the other, or both
+        if (shiftOn) shiftRows();
+        if (!fovOn && shiftOn) return;
         TextView fl = new TextView(act);
         SeekBar fs = new SeekBar(act);
         int steps = (Prefs.FOV_MAX - Prefs.FOV_MIN) / Prefs.FOV_STEP;
@@ -806,8 +809,32 @@ final class SidePanel extends FrameLayout {
         });
         box.addView(fl);
         box.addView(fs);
-        note(Native.fovActive() ? "Wider or narrower 3D view. Applies now, kept for this game; 100 % is the game's own."
+        note(fovOn ? "Wider 3D view, up to 3 times the game's. Applies now, kept for this game; 100 % is the game's own."
                 : "Field of view: the game's code did not take it at this start (the log says why: an env line patching the same words?). Kept for the next start.");
+    }
+
+    /** PEANUTS(personal build fold13): View height, % of the view height the picture moves (shift_add rows, dm/host/fov_plan.h): live (Native.shiftSet), kept for this game (Prefs.shiftPct) */
+    private void shiftRows() {
+        TextView hl = new TextView(act);
+        SeekBar hs = new SeekBar(act);
+        hs.setMax((Prefs.SHIFT_MAX - Prefs.SHIFT_MIN) / Prefs.SHIFT_STEP);
+        hs.setProgress((Prefs.shiftPct(act, game()) - Prefs.SHIFT_MIN) / Prefs.SHIFT_STEP);
+        hs.setKeyProgressIncrement(1);
+        Runnable label = () -> { int v = Prefs.SHIFT_MIN + hs.getProgress() * Prefs.SHIFT_STEP; hl.setText("View height " + (v > 0 ? "+" : "") + v + " %" + (v == 0 ? " (the game's)" : "")); };
+        label.run();
+        hs.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean user) {
+                int pct = Prefs.SHIFT_MIN + v * Prefs.SHIFT_STEP;
+                label.run();
+                Prefs.shiftPct(act, game(), pct);
+                Native.shiftSet(pct);
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        box.addView(hl);
+        box.addView(hs);
+        note("Moves the 3D picture up or down without turning the camera: above 0 the character sits lower, as on a 16:9 screen. Applies now, kept for this game.");
     }
 
     /** The game's restart options in a group (game.tsv option_group), each one radio choice like the Frame rate cap: Default, then each member; applies at the next start */

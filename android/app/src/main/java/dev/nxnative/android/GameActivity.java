@@ -785,7 +785,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (prof != null && aspectPlanOk && !prof.aspectPlan.isEmpty()) env.add("DM_ASPECT_PLAN=" + prof.aspectPlan);
         // PEANUTS(personal build fold12): fov_plan rows (dm/host/fov_plan.h), exact-build: the in-game panel's Field of view, live. The host takes them only with DM_FOV_LIVE=1
         fovPlanOk = prof != null && prof.fovPlanMatches(BuildCheck.builds(pack).get("main"));
-        if (fovPlanOk) { env.add("DM_FOV_PLAN=" + prof.fovPlan); env.add("DM_FOV_PCT=" + Prefs.fovPct(this, id)); }
+        if (fovPlanOk) { env.add("DM_FOV_PLAN=" + prof.fovPlan); env.add("DM_FOV_PCT=" + Prefs.fovPct(this, id)); env.add("DM_FOV_SHIFT=" + Prefs.shiftPct(this, id)); }
         runShape = null;   // PEANUTS(personal build fold11): the Fill shape passed at this start (HudFill), set below
         runFill = aspectPlanOk && variant == null && ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"));   // PEANUTS: Display > Fill at this start
         if (fpsVariantAtStart != null) {   // PEANUTS: the frame rate's variant (its code; its RomFS overlay goes in with the start's other overlays) wins over an aspect variant: one main a run

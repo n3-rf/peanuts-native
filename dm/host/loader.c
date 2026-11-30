@@ -1101,13 +1101,21 @@ static void aspect_apply_plan(module_t *m) {
 // (a [RED] line, no stop: an env line of DM_OPTION_PATCHES on the same words, for one)
 #include "fov_plan.h"
 static volatile float *g_fov_page;
+static int g_fov_has_fov, g_fov_has_shift;   // PEANUTS(personal build fold13): which sliders the plan drives
 __attribute__((visibility("default"))) void nxhost_fov_set(int pct) {
     if (!g_fov_page) return;
     float k, rad; fov_values(pct, &k, &rad);
     g_fov_page[FOV_SLOT_K / 4] = k; g_fov_page[FOV_SLOT_RAD / 4] = rad;   // aligned 32-bit stores: the game reads one value or the other, never half
     LOG("field of view: %d %%", fov_pct(pct));
 }
-__attribute__((visibility("default"))) int nxhost_fov_active(void) { return g_fov_page != NULL; }
+__attribute__((visibility("default"))) int nxhost_fov_active(void) { return g_fov_page != NULL && g_fov_has_fov; }
+// PEANUTS(personal build fold13): View height, live (shift_add rows): % of the view height the projection's centre moves
+__attribute__((visibility("default"))) void nxhost_shift_set(int pct) {
+    if (!g_fov_page || !g_fov_has_shift) return;
+    g_fov_page[FOV_SLOT_SHIFT / 4] = fov_shift_value(pct);
+    LOG("view height: %d %%", fov_shift(pct));
+}
+__attribute__((visibility("default"))) int nxhost_shift_active(void) { return g_fov_page != NULL && g_fov_has_shift; }
 static void fov_apply_plan(module_t *m) {
     if (strcmp(m->name, "main") || m->nro) return;
     const char *on = getenv("DM_FOV_LIVE"), *spec = getenv("DM_FOV_PLAN");
@@ -1120,6 +1128,8 @@ static void fov_apply_plan(module_t *m) {
     const char *pe = getenv("DM_FOV_PCT");
     int pct = fov_pct(pe ? atoi(pe) : 100);
     float k, rad; fov_values(pct, &k, &rad); page[FOV_SLOT_K / 4] = k; page[FOV_SLOT_RAD / 4] = rad;
+    const char *se = getenv("DM_FOV_SHIFT");   // fold13: View height
+    page[FOV_SLOT_SHIFT / 4] = fov_shift_value(se ? atoi(se) : 0);
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
     uint32_t *code = NULL;   // clamp_fmul rows: their stubs (FMUL, then FMIN with 170 degrees) in a code page after the factor page
     if (fov_plan_needs_code(&p) && !(code = dm_module_arena_tail(0x4000))) { LOG("[RED] field of view: no code page after the modules: the game's own field of view"); return; }
@@ -1130,8 +1140,10 @@ static void fov_apply_plan(module_t *m) {
         plat_icache_invalidate((uint8_t *)code, 0x4000);
     }
     for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
+    g_fov_has_fov = fov_plan_has_fov(&p); g_fov_has_shift = fov_plan_has_shift(&p);
     g_fov_page = page;
-    LOG("%s: field of view plan: %d words, page %p, %d %% (live from the in-game panel)", m->name, n, (void *)page, pct);
+    LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)", m->name, n, (void *)page, pct,
+        g_fov_has_fov ? "" : " (no rows)", g_fov_has_shift ? "on" : "no rows");
 }
 static void fpslocker_apply_plan(module_t *m) {
     aspect_apply_plan(m);   // PEANUTS: aspect rows, at the same pre-seal point

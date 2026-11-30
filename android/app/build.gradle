@@ -378,7 +378,7 @@ def aspectPlanOf = { String game ->
 // DM_FOV_LIVE=1 the loader makes the game's camera read its field of view factor from a page the in-game panel's slider writes (Profile.fovPlan)
 def fovPlanOf = { String game ->
     tsvRows(game, 'fov_plan').collect { c ->
-        if (c.size() != 6 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/) || !(c[5] ==~ /[0-9a-f]{8}/))
+        if (c.size() != 6 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/) || !(c[5] ==~ /[0-9a-f]{8}/))
             throw new GradleException("$game: invalid fov_plan row")
         c[1..5].join(',')
     }.join(';')
