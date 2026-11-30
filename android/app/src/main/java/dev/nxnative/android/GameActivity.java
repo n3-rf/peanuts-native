@@ -1105,7 +1105,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (modOverlay != null) env.add(modOverlay);
             String[] hudNote = {null};   // PEANUTS(personal build fold11): Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
             String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
-            String hudLine = HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote);
+            String hudLine = HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
+                    Profile.of(id) != null && java.util.Arrays.stream(Profile.of(id).fovPlan.split(";")).anyMatch(r -> r.contains(",cam_matrix,") && r.contains(",native")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
             if (hudLine != null) env.add(hudLine);
             if (hudNote[0] != null) quietNotes.add(hudNote[0]);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(game.isDirectory() ? game : game.getParentFile(), id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
