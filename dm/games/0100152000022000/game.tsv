@@ -125,6 +125,14 @@ fov_plan	158c0c7399aabd7bf83795c2ef3484c7	adrp	m0x3cc318	48bf89b9	08000090
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	ldr_k	m0x3cc31c	1f110071	010140bd
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	clamp_fmul	m0x3cc320	08319f9a	0008211e
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cc324	880e088b	05000014
+# fold13 View height: sead::Projection's getters (0x61b8a4, 0x61b91c, 0x61b9a8) recompute every call (their dirty CBZ after ldrb w8,[x19|x22,#8] a NOP),
+# and sead::PerspectiveProjection offset y (doUpdateMatrix 0x61bfa4, screen-to-world 0x61c06c, top 0x61c0e0) plus the View height slot
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x61b8b8	48010034	1f2003d5
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x61b934	48010034	1f2003d5
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x61b9c8	48010034	1f2003d5
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61bfb8	0494562d	a5283f1e
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c088	03b840bd	63283f1e
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c0f0	01b840bd	21283f1e
 # PEANUTS(personal build fold12) end
 # PEANUTS(personal build fold12) begin: HUD at the screen's edges with Fill (dm/tools/hud_fill.py, engine mk8, made at Prepare from the player's files):
 # the race HUD (UI/cmn/race.sarc) for a 1152 layer: edge panes by 0.3 x 720 per screen layout, full-screen backgrounds 1.6 high. The mini-map is placed by the code: not moved
