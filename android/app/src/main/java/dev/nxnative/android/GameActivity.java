@@ -1243,7 +1243,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private int hudToastKey = Integer.MIN_VALUE;   // PEANUTS(personal build fold13): the HUD layer the restart notice was shown for (fillLiveUpdate), once a screen
     boolean runFillLive() { return runFillLive && hostRunning && Native.aspectLive(); }   // the host says whether its rows follow (none before main is loaded)
     /** The window's shape for Prepare's HUD overlays (HudFill.noteShape) */
-    private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }
+    private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height(), !orientationFixed()); }   // fold13e: upright kept
     /** Fill's shape now: the window's, when Fill is chosen and the picture is not stretched; null otherwise */
     private String fillShapeNow() {
         String id = titleId();
