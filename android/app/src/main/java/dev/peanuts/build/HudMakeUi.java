@@ -40,10 +40,11 @@ public final class HudMakeUi {
     /** The stamp an overlay made here carries: the app's commit (its rules and profile rows) and the game version (its files) */
     public static String stamp(String version) { return dev.nxnative.android.BuildConfig.NX_COMMIT + " " + version; }
 
-    /** Whether an overlay folder made here is of another app or game version (a folder without a stamp is Prepare's: kept) */
+    /** Whether an overlay folder is of another app or game version. fold13f: a folder without a stamp (Prepare's) too: made by an older tool, it is
+     *  made again here once, beside it (its own stamped folder, which the start then prefers: HudFill.overlay takes the nearest layer) */
     public static boolean stale(File overlay, String version) {
         File f = new File(overlay, ".hud_stamp");
-        if (!f.isFile()) return false;
+        if (!f.isFile()) return true;
         try { return !new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim().equals(stamp(version)); }
         catch (java.io.IOException e) { return true; }
     }
