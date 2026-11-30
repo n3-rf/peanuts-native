@@ -119,9 +119,15 @@ local_play	tested	Mario Kart|Wireless Play|race
 # PEANUTS end
 # PEANUTS(personal build fold12) begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1
 # 0x3cc218 copies each player's camera into its race view (mgr+0x238+0xc0*i): its second getFovy call (0x3cc318..0x3cc334) only returned s0 again;
-# k is multiplied in instead, then b 0x3cc338 (mov x0,x21 ; bl setFovy). Split screen included
+# k is multiplied in instead (the FMUL a call of the stub that holds the angle under 170 degrees), then b 0x3cc338 (mov x0,x21 ; bl setFovy). Split screen included
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	adrp	m0x3cc318	48bf89b9	08000090
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	ldr_k	m0x3cc31c	1f110071	010140bd
-fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cc320	08319f9a	0008211e
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	clamp_fmul	m0x3cc320	08319f9a	0008211e
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cc324	880e088b	05000014
+# PEANUTS(personal build fold12) end
+# PEANUTS(personal build fold12) begin: HUD at the screen's edges with Fill (dm/tools/hud_fill.py, engine mk8, made at Prepare from the player's files):
+# the race HUD (UI/cmn/race.sarc) for a 1152 layer: edge panes by 0.3 x 720 per screen layout, full-screen backgrounds 1.6 high. The mini-map is placed by the code: not moved
+hud_fill	1152
+hud_fill_engine	mk8
+hud_fill_layout	UI/cmn/race.sarc
 # PEANUTS(personal build fold12) end

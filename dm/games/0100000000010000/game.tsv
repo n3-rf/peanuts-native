@@ -66,4 +66,8 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x5ae088	68470090	08000090
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x5ae08c	02fd4abd	020140bd
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	adrp	m0x7b3508	283700f0	08000090
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	ldr_rad	m0x7b350c	01fd4abd	010140bd
+# the FMULs that make the angle (degrees times k * pi / 180) become calls of a stub that also holds it under 170 degrees (clamp_fmul): up to 400 %
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	clamp_fmul	m0x5adf44	2208221e	2208221e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	clamp_fmul	m0x5ae090	2208221e	2208221e
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	clamp_fmul	m0x7b3510	0008211e	0008211e
 # PEANUTS(personal build fold12) end

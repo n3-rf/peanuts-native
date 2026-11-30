@@ -103,7 +103,7 @@ final class Prefs {
     static int pictureSize(Context c, String titleId) { return PictureFit.size(of(c).getInt(gameKey("picture_size", titleId), PictureFit.SIZE_MAX)); }
     static void pictureSize(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("picture_size", titleId), PictureFit.size(pct)).commit(); }
     /** PEANUTS(personal build fold12): the in-game panel's Field of view, % of the game's own (fov_plan rows, dm/host/fov_plan.h), kept per game; 100 by default */
-    static final int FOV_MIN = 50, FOV_MAX = 150, FOV_STEP = 5;
+    static final int FOV_MIN = 25, FOV_MAX = 400, FOV_STEP = 5;   // 400 %: the stubs hold the angle under 170 degrees (fov_plan.h clamp_fmul)
     static int fovPct(int pct) { return pct >= FOV_MIN && pct <= FOV_MAX ? Math.round(pct / (float) FOV_STEP) * FOV_STEP : 100; }
     static int fovPct(Context c, String titleId) { return fovPct(of(c).getInt(gameKey("fov_pct", titleId), 100)); }
     static void fovPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("fov_pct", titleId), fovPct(pct)).apply(); }

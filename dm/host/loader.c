@@ -1096,8 +1096,14 @@ static void fov_apply_plan(module_t *m) {
     int pct = fov_pct(pe ? atoi(pe) : 100);
     float k, rad; fov_values(pct, &k, &rad); page[FOV_SLOT_K / 4] = k; page[FOV_SLOT_RAD / 4] = rad;
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
-    n = fov_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page);
-    if (n < 0) { LOG("[RED] field of view plan for %s failed its %s check (%d); nothing written, the game's own field of view", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page reach" : "bounds", n); return; }
+    uint32_t *code = NULL;   // clamp_fmul rows: their stubs (FMUL, then FMIN with 170 degrees) in a code page after the factor page
+    if (fov_plan_needs_code(&p) && !(code = dm_module_arena_tail(0x4000))) { LOG("[RED] field of view: no code page after the modules: the game's own field of view"); return; }
+    n = fov_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
+    if (n < 0) { LOG("[RED] field of view plan for %s failed its %s check (%d); nothing written, the game's own field of view", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
+    if (code) {   // the stubs sealed: read and execute, never written again
+        if (mprotect(code, 0x4000, PROT_READ | PROT_EXEC)) die("field of view: code page permissions");
+        plat_icache_invalidate((uint8_t *)code, 0x4000);
+    }
     for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
     g_fov_page = page;
     LOG("%s: field of view plan: %d words, page %p, %d %% (live from the in-game panel)", m->name, n, (void *)page, pct);
