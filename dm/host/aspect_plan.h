@@ -9,6 +9,14 @@
 // halves of the float 16/9 built in a register become the shape's), layout_height_bl (PEANUTS personal build: a BL that returns the 2D
 // layer's 720 height becomes MOVZ W0,#h, h the height that keeps a 1280 wide layer at a shape taller than 16:9; a wider shape keeps the
 // call). All rows are checked before any is written.
+// PEANUTS(personal build fold12): kinds for a game whose camera and 2D code need more than one number changed, with a fifth field, the new word:
+// word (written for any shape), tall_word (written only for a shape taller than 16:9), and the page kinds, which make code read a float of a
+// page the loader puts after the modules (dm_module_arena_tail) and fills for the shape: page_adrp (an ADRP: its register kept, its page that
+// one), page_ldr_scale (an LDR St,[Xn]: shape / (16/9), the multiplier that turns a 16:9 ratio into the shape's), page_ldr_tall (the same:
+// (16/9) / shape for a taller shape, 1 otherwise, the height a 1280 wide layer grows by), page_ldp_half (an LDP St1,St2,[Xn]: 0.5, then
+// 0.5 * tall). And tall_f32_movz (4 fields): a MOVZ Wd,#hi,LSL #16 holding the top half of a float becomes that float times tall, its top half
+// rounded (8 significant bits: 576 stays 576); its MOVK of the low half, if any, a tall_word NOP beside it. For a shape taller than 16:9 or
+// at it, tall is 1 and the 2D kinds are neutral; scale follows any shape.
 #ifndef DM_ASPECT_PLAN_H
 #define DM_ASPECT_PLAN_H
 #include "fpslocker_plan.h"
@@ -19,9 +27,18 @@
 #define ASP_K169 (16.0 / 9.0)
 struct asp_row {
   char kind;   // 'r' ratio_f32, 'w' width_movz, 'u' width_u32, 'a' area_width_u32, 'h' area_height_u32, 'n' nop, 'f' ratio_fmov, 'l' ratio_movz, 'k' ratio_movk, 'H' layout_height_bl
+               // PEANUTS(fold12): 'W' word, 'T' tall_word, 'P' page_adrp, 'S' page_ldr_scale, 'L' page_ldr_tall, 'D' page_ldp_half, 'M' tall_f32_movz
   uint64_t off;
-  uint32_t expected;
+  uint32_t expected, word;   // word: the fifth field (W T P S L D)
 };
+// PEANUTS(fold12): the page's floats: [0] scale, [1] tall, [2] 0.5, [3] 0.5 * tall
+#define ASP_PAGE_SCALE 0
+#define ASP_PAGE_TALL 4
+#define ASP_PAGE_HALF 8
+static inline double asp_tall(double shape) { return shape < ASP_K169 - 0.02 ? ASP_K169 / shape : 1.0; }
+static inline void asp_page_values(double shape, float v[4]) {
+  v[0] = (float)(shape / ASP_K169); v[1] = (float)asp_tall(shape); v[2] = 0.5f; v[3] = (float)(0.5 * asp_tall(shape));
+}
 struct asp_plan {
   struct asp_row row[ASP_ROWS];
   unsigned n;
@@ -115,6 +132,32 @@ static inline int asp_word(const struct asp_row *r, double shape, uint32_t *out)
     *out = h == 720 ? r->expected : 0x52800000u | (h << 5);
     return 1;
   }
+  if (r->kind == 'W') {   // PEANUTS(fold12): the new word as it is
+    *out = r->word;
+    return 1;
+  }
+  if (r->kind == 'T') {   // PEANUTS(fold12): the new word for a taller shape, the expected one kept otherwise
+    *out = asp_tall(shape) > 1.0 ? r->word : r->expected;
+    return 1;
+  }
+  if (r->kind == 'P' || r->kind == 'S' || r->kind == 'L' || r->kind == 'D') {   // PEANUTS(fold12): the template; asp_page_word sets its page or slot
+    *out = r->word;
+    return 1;
+  }
+  if (r->kind == 'M') {   // PEANUTS(fold12): MOVZ Wd,#hi,LSL #16 (a float's top half) -> the float times tall, its top half rounded
+    if ((r->expected & 0xffe00000u) != 0x52a00000u)
+      return 0;
+    uint32_t bits = ((r->expected >> 5) & 0xffff) << 16;
+    float f;
+    memcpy(&f, &bits, 4);
+    if (!(fabsf(f) >= 1.0f && fabsf(f) <= 65536.0f))
+      return 0;
+    f = (float)(f * asp_tall(shape));
+    memcpy(&bits, &f, 4);
+    uint32_t hi = (bits + 0x8000u) >> 16;
+    *out = (r->expected & ~(0xffffu << 5)) | (hi << 5);
+    return 1;
+  }
   if (r->kind == 'n') {   // a call the shape makes needless (a BL), made a NOP
     if ((r->expected >> 26) != 0x25)
       return 0;
@@ -136,18 +179,20 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
   strcpy(buf, spec);
   char *save = NULL;
   for (char *line = strtok_r(buf, ";", &save); line; line = strtok_r(NULL, ";", &save)) {
-    char *f[4], *p = line;
-    for (unsigned i = 0; i < 4; i++) {
-      f[i] = p;
+    char *f[5] = {0}, *p = line;
+    unsigned nf = 0;
+    for (;;) {   // PEANUTS(fold12): four fields, or five for the kinds with a new word
+      f[nf++] = p;
       char *comma = strchr(p, ',');
-      if (i < 3) {
-        if (!comma)
-          return -1;
-        *comma = 0;
-        p = comma + 1;
-      } else if (comma)
+      if (!comma)
+        break;
+      if (nf == 5)
         return -1;
+      *comma = 0;
+      p = comma + 1;
     }
+    if (nf < 4)
+      return -1;
     if (strlen(f[0]) != 32)
       return -1;
     for (unsigned i = 0; i < 32; i++)
@@ -156,10 +201,18 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
     struct asp_row r = {0};
     r.kind = !strcmp(f[1], "ratio_f32") ? 'r' : !strcmp(f[1], "width_movz") ? 'w' : !strcmp(f[1], "width_u32") ? 'u'
              : !strcmp(f[1], "area_width_u32") ? 'a' : !strcmp(f[1], "area_height_u32") ? 'h' : !strcmp(f[1], "nop") ? 'n' : !strcmp(f[1], "ratio_fmov") ? 'f'
-             : !strcmp(f[1], "ratio_movz") ? 'l' : !strcmp(f[1], "ratio_movk") ? 'k' : !strcmp(f[1], "layout_height_bl") ? 'H' : 0;
+             : !strcmp(f[1], "ratio_movz") ? 'l' : !strcmp(f[1], "ratio_movk") ? 'k' : !strcmp(f[1], "layout_height_bl") ? 'H'
+             : !strcmp(f[1], "word") ? 'W' : !strcmp(f[1], "tall_word") ? 'T' : !strcmp(f[1], "page_adrp") ? 'P' : !strcmp(f[1], "page_ldr_scale") ? 'S'
+             : !strcmp(f[1], "page_ldr_tall") ? 'L' : !strcmp(f[1], "page_ldp_half") ? 'D' : !strcmp(f[1], "tall_f32_movz") ? 'M' : 0;   // PEANUTS(fold12)
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || !fpw_plan_word(f[3], &r.expected))
       return -1;
-    if (strchr("wnflkH", r.kind) && (r.off & 3))
+    int five = strchr("WTPSLD", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word
+    if ((nf == 5) != five || (five && !fpw_plan_word(f[4], &r.word)))
+      return -1;
+    if ((r.kind == 'P' && (r.word & 0x9f000000u) != 0x90000000u) || ((r.kind == 'S' || r.kind == 'L') && (r.word & 0xffc00000u) != 0xbd400000u)
+        || (r.kind == 'D' && (r.word & 0xffc00000u) != 0x2d400000u))   // ADRP, LDR St,[Xn,#imm], LDP St1,St2,[Xn,#imm] (signed offset)
+      return -1;
+    if (strchr("wnflkHWTPSLDM", r.kind) && (r.off & 3))
       return -1;
     uint32_t probe;
     if (!asp_word(&r, 21.0 / 9.0, &probe))   // the expected word must be one the kind takes, whatever the build
@@ -173,9 +226,36 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
   *out = plan;
   return (int)plan.n;
 }
-// Writes every row's word for the shape: the count, -1 (a site outside the image), -2 (a word that is not the expected one) or
-// -3 (a width the shape cannot take). Nothing is written unless every row passes.
-static inline int asp_plan_apply(const struct asp_plan *plan, uint8_t *image, uint64_t size, double shape) {
+// PEANUTS(fold12): whether the plan has page rows (the loader then gives it a page)
+static inline int asp_plan_needs_page(const struct asp_plan *plan) {
+  for (unsigned i = 0; i < plan->n; i++)
+    if (strchr("PSLD", plan->row[i].kind))
+      return 1;
+  return 0;
+}
+// PEANUTS(fold12): a page row's word for an image at `base` and the page at `page`: 0 when an ADRP cannot reach it
+static inline int asp_page_word(const struct asp_row *r, uint64_t base, uint64_t page, uint32_t *out) {
+  if (r->kind == 'P') {
+    int64_t d = (int64_t)(page >> 12) - (int64_t)((base + r->off) >> 12);
+    if (d < -(1 << 20) || d >= (1 << 20))
+      return 0;
+    uint32_t imm = (uint32_t)d & 0x1fffff;
+    *out = (r->word & 0x9f00001fu) | ((imm & 3) << 29) | ((imm >> 2) << 5);
+    return 1;
+  }
+  unsigned slot = (unsigned)(page & 0xfff) + (r->kind == 'S' ? ASP_PAGE_SCALE : r->kind == 'L' ? ASP_PAGE_TALL : ASP_PAGE_HALF);
+  if (r->kind == 'D') {
+    if (slot / 4 > 63)
+      return 0;
+    *out = (r->word & ~(0x7fu << 15)) | ((slot / 4) << 15);   // LDP: a signed imm7 of words
+  } else
+    *out = (r->word & ~(0xfffu << 10)) | ((slot / 4) << 10);
+  return 1;
+}
+// Writes every row's word for the shape: the count, -1 (a site outside the image), -2 (a word that is not the expected one),
+// -3 (a width the shape cannot take) or -4 (a page row without a page, or out of an ADRP's reach). Nothing is written unless every row passes.
+// PEANUTS(fold12): base is the image's address and page the loader's page (0, 0 without page rows)
+static inline int asp_plan_apply_page(const struct asp_plan *plan, uint8_t *image, uint64_t size, double shape, uint64_t base, uint64_t page) {
   uint32_t words[ASP_ROWS];
   for (unsigned i = 0; i < plan->n; i++) {
     const struct asp_row *r = &plan->row[i];
@@ -187,9 +267,14 @@ static inline int asp_plan_apply(const struct asp_plan *plan, uint8_t *image, ui
       return -2;
     if (!asp_word(r, shape, &words[i]))
       return -3;
+    if (strchr("PSLD", r->kind) && (!page || !asp_page_word(r, base, page, &words[i])))
+      return -4;
   }
   for (unsigned i = 0; i < plan->n; i++)
     memcpy(image + plan->row[i].off, &words[i], 4);
   return (int)plan->n;
+}
+static inline int asp_plan_apply(const struct asp_plan *plan, uint8_t *image, uint64_t size, double shape) {
+  return asp_plan_apply_page(plan, image, size, shape, 0, 0);
 }
 #endif
