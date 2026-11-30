@@ -254,7 +254,7 @@ static inline int fov_plan_has_fov(const struct fov_plan *plan) {
   return 0;
 }
 // The word a row writes, for an image at address `base`, the factor page at `page` (4 KiB aligned at least) and the stubs at `code` (row i's at
-// code + 32 * i; 0 without clamp_fmul rows): 0 when an ADRP or a BL cannot reach its target
+// code + 4 * FOV_STUB_WORDS * i; 0 without clamp_fmul rows): 0 when an ADRP or a BL cannot reach its target
 static inline int fov_word(const struct fov_row *r, unsigned i, uint64_t base, uint64_t page, uint64_t code, uint32_t *out) {
   if (r->kind == 'w') {
     *out = r->word;
