@@ -773,11 +773,38 @@ final class SidePanel extends FrameLayout {
         if (canFill) { box.addView(fillNow); fillNote.run(); }   // PEANUTS: Fill's restart line, under the three choices
         box.addView(sl);
         box.addView(ss);
+        if (ga != null && ga.runFov()) fovRows(ga);   // PEANUTS(personal build fold12): Field of view, under Size
         if (canFill) note("Fill makes the game draw for this screen's shape, so nothing is stretched and there are no bars: from the next start."
                 + (Profile.of(game()).aspectUntested ? " Untested on this game: it may look wrong or not start; pick Fit to go back." : ""));   // PEANUTS
         note(dev.peanuts.smooth.DevView.panel(act, live ? "Fit keeps the game's shape, Stretch fills the screen; below 100 % the picture is smaller, with black around it. Applies now, kept for this game."
                 : "Applies at the next start (this run takes no live changes: DM_CTL is off)."));   // PEANUTS: Developer view off: player words (DevView.panel)
         rows.position(box);
+    }
+
+    /** PEANUTS(personal build fold12): Field of view, % of the game's own (fov_plan rows, dm/host/fov_plan.h): live (Native.fovSet), kept for this game (Prefs.fovPct) */
+    private void fovRows(GameActivity ga) {
+        TextView fl = new TextView(act);
+        SeekBar fs = new SeekBar(act);
+        int steps = (Prefs.FOV_MAX - Prefs.FOV_MIN) / Prefs.FOV_STEP;
+        fs.setMax(steps);
+        fs.setProgress((Prefs.fovPct(act, game()) - Prefs.FOV_MIN) / Prefs.FOV_STEP);
+        fs.setKeyProgressIncrement(1);   // the D-pad's left / right: 5 % a press
+        Runnable label = () -> { int v = Prefs.FOV_MIN + fs.getProgress() * Prefs.FOV_STEP; fl.setText("Field of view " + v + " %" + (v == 100 ? " (the game's)" : "")); };
+        label.run();
+        fs.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean user) {
+                int pct = Prefs.FOV_MIN + v * Prefs.FOV_STEP;
+                label.run();
+                Prefs.fovPct(act, game(), pct);
+                Native.fovSet(pct);
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        box.addView(fl);
+        box.addView(fs);
+        note(Native.fovActive() ? "Wider or narrower 3D view. Applies now, kept for this game; 100 % is the game's own."
+                : "Field of view: the game's code did not take it at this start (the log says why: an env line patching the same words?). Kept for the next start.");
     }
 
     /** The game's restart options in a group (game.tsv option_group), each one radio choice like the Frame rate cap: Default, then each member; applies at the next start */

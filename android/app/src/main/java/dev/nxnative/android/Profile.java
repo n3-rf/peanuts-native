@@ -87,6 +87,16 @@ final class Profile {
             if (row.startsWith(mainBuild + ",")) return true;
         return false;
     }
+    // PEANUTS(personal build fold12): game.tsv fov_plan rows (build.gradle fovPlanOf): "<main build>,<kind>,m0x<offset>,<expected word>,<new word>", ';' between them.
+    // With DM_FOV_LIVE=1 the loader makes the camera read its field of view factor from a page the in-game panel's slider writes (dm/host/fov_plan.h)
+    String fovPlan = "";
+    /** Whether fov_plan rows name this main build (null: not known, false) */
+    boolean fovPlanMatches(String mainBuild) {
+        if (fovPlan.isEmpty() || mainBuild == null) return false;
+        for (String row : fovPlan.split(";"))
+            if (row.startsWith(mainBuild + ",")) return true;
+        return false;
+    }
     // PEANUTS: the ordinary FPSLocker code plan requires a matching main build.
     boolean fpsLockerPlanMatches(String mainBuild) {
         if (fpsLockerPlan.isEmpty() || mainBuild == null) return true;
@@ -680,6 +690,7 @@ final class Profile {
             p.fpsRates = c.length > 42 ? c[42] : "";   // PEANUTS: the rates the engine rows hold beyond 60, 30, 20 and 15
             p.thermalCap = c.length > 43 && c[43].equals("1");   // PEANUTS: thermal_cap
             p.optionGroups = parseOptionGroups(c.length > 44 ? c[44] : "");   // PEANUTS: option groups
+            p.fovPlan = c.length > 45 ? c[45] : "";   // PEANUTS(personal build fold12): fov_plan
             out.add(p);
         }
         return Collections.unmodifiableList(out);
