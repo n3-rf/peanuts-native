@@ -1240,6 +1240,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // DM_FILL_LIVE=1 (FoldBuild) and an aspect plan went in; the HUD overlay (HudFill) is chosen at the start only: a game reads its layouts once
     private static boolean runFillLive;
     private static String runLiveShape;   // the shape the host has now, null for 16:9 (Fit)
+    private int hudToastKey;   // PEANUTS(personal build fold13): the HUD layer the restart notice was shown for (fillLiveUpdate), once a screen
     boolean runFillLive() { return runFillLive && hostRunning && Native.aspectLive(); }   // the host says whether its rows follow (none before main is loaded)
     /** The window's shape for Prepare's HUD overlays (HudFill.noteShape) */
     private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }
@@ -1261,6 +1262,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         runLiveShape = shape;
         if (controls != null) controls.setAspect(shape == null ? 16f / 9f : w / (float) h);
         Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));
+        // PEANUTS(personal build fold13): the game read its HUD layouts at the start (a folded or unfolded screen's overlay): on a screen whose layer differs,
+        // the HUD stays drawn for the other one (stretched across a wider cover screen) until the game starts again, which makes this screen's overlay first
+        Profile hp = Profile.of(titleId());
+        int nowKey = HudFill.layerKey(shape), startKey = HudFill.layerKey(runShape);
+        if (hp != null && hp.hudFill && nowKey != startKey && nowKey != hudToastKey) {
+            hudToastKey = nowKey;
+            Toast.makeText(this, "The HUD was made for the screen of the start: restart the game to fit it to this one.", Toast.LENGTH_LONG).show();
+        }
         return true;
     }
     int runPictureSize() { return runPictureSize; }
