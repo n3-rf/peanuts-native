@@ -215,4 +215,7 @@ hud_keys	AppMap_00 N_Cut_00 N_Cut_01
 hud_keys	AppMapDungeon_00 N_MiniMap_00
 hud_hold	MiniMap TvMap
 hud_edge_at	140 250
+# fold13u: the quick-select menus (MainShortCut_00: weapons, shields, bows, runes with R / L / up) show a frozen picture of the game behind them
+# (P_Capture_00 / P_Capture_01, 1280x720 at the centre): made the layer's size as the other full-screen pictures (the Fold showed it squeezed in a band)
+hud_capture	MainShortCut_00
 # PEANUTS(personal build fold12) end
