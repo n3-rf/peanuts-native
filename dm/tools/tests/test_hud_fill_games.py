@@ -180,7 +180,7 @@ class Botw(unittest.TestCase):
     def test_wide(self):   # fold13: 1600 x 720 (20:9): side panes move by 160 with their TX keys, the fade gets w 1600, the frame 1600 x 720, y kept
         pack, common = botw_pack(wide=True)
         log = []
-        new, n = G.botw(pack, (1600, 720), log, 'P')
+        new, n = G.botw(pack, (1600, 720), log, 'P', BR)
         b = hud_fill.yaz0_decode(members(new)['Layout/Common.sblarc'])
         self.assertEqual(len(b), len(common))
         ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
@@ -316,7 +316,7 @@ class Mk8(unittest.TestCase):
     def test_wide(self):   # fold13: 1600 x 720: side panes along x (a centred window keeps its buttons), full-screen pictures wider, a divider at its fraction
         race, files = mk8_race(wide=True)
         log = []
-        new, n = G.mk8(race, (1600, 720), log, 'R')
+        new, n = G.mk8(race, (1600, 720), log, 'R', MR)
         new_m = members(new)
         d = hud_fill.yaz0_decode(new_m['rc_RaceView_1P_00.szs']); self.assertEqual(len(d), len(files['rc_RaceView_1P_00.szs']))
         (_a, fa, _fz), (_b, na, nz) = G.sarc_list(d)
@@ -349,7 +349,7 @@ class Mk8(unittest.TestCase):
 
     @unittest.skipUnless(MK8_SRC.is_file() and MK8_REF.is_file(), 'no MK8DX 4.0.1 race.sarc and its Fold overlay here')
     def test_reference(self):
-        t = time.time(); new, _n = G.mk8(MK8_SRC.read_bytes(), 1152, [], 'UI/cmn/race.sarc'); dt = time.time() - t
+        t = time.time(); new, _n = G.mk8(MK8_SRC.read_bytes(), 1152, [], 'UI/cmn/race.sarc', MR); dt = time.time() - t
         with zipfile.ZipFile(MK8_REF) as z: ref = z.read('atmosphere/contents/0100152000022000/romfs/UI/cmn/race.sarc')
         a, b = members(new), members(ref)
         self.assertEqual(list(a), list(b))
@@ -386,7 +386,8 @@ class Rules(unittest.TestCase):   # fold13u
         self.assertTrue(hud_fill.Rules().is_edge('anything'))
 
     def test_bad_rows(self):
-        for rows in ([('hud_keys', ['AppMap_00'])], [('hud_edge_at', ['400', '250'])], [('hud_edge_at', ['x'])],
+        for rows in ([('hud_keys', ['AppMap_00'])], [('hud_edge_at', ['400', '250'])], [('hud_edge_at', ['x'])], [('hud_edge', [''])],
+                     [('hud_edge_at', ['140', '250', '3'])], [('hud_edge_at', ['140', '250']), ('hud_edge_at', ['150', '250'])],
                      [('hud_fill_member', ['a']), ('hud_fill_member', ['b'])]):
             with self.assertRaises(hud_fill.Error): hud_fill.rules(Profile(rows))
 
