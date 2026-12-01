@@ -200,6 +200,15 @@ loader drops them). sead games: the site is the projection updater's `strh w8,[X
 m0x967ce4 / m0x967d68 / m0x967e00, Mario Kart 8 Deluxe 4.0.1 m0x61b8d8 / m0x61b954 / m0x61b9e8. Culling built from the camera's own fov and aspect
 may pop objects at the new top and bottom edges.
 
+fold13x: the matrix alone was not enough. Breath of the Wild's lighting and shadows follow its projection's own fovy and tan, not the matrix:
+with `fill` rows the shadows slid and showed where nothing cast them. Keep width is now made at the camera's angle with `fovy_keep` rows
+(`fov_plan <build> fovy_keep m0x<site> <expected BL or B> s<n>`, plus the game's `fn_tanf` and `fn_atanf` PLT rows): the call that hands the game
+camera's vertical angle in radians (after the Field of view rows) to its sead projection becomes a call to a stub that gives it
+2 atan(tan(a/2) x (16/9) / s) on a screen taller than 16:9 (FOV_SLOT_KEEP, 1 otherwise: the angle bit for bit), so everything the game derives
+from the projection agrees, as with the Field of view slider. Sites: Breath of the Wild 1.9.0 m0x10edadc (bl setFovy, s0), Super Mario Odyssey
+m0x5adf58 / m0x5ae098 (b / bl al's set(near, far, fovy, aspect), s2) and m0x7b3518 (bl setFovy wrapper, s0), Mario Kart 8 Deluxe 4.0.1
+m0x3cc33c (bl setFovy, s0). `fill` cam_matrix rows still parse, but no profile uses them.
+
 Pitfalls. The stub edits the matrix in place: the site must be where the matrix is made each frame (the producer), not a reader of a matrix nobody
 rewrites, or a field of view would be applied again each frame (Fill alone is caught by the 16:9 band). Whatever the game derives from the matrix
 (view × projection, its inverse for lighting, the previous frame's for motion vectors, culling planes) must be computed after the site; culling built

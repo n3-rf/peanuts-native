@@ -199,8 +199,12 @@ fov_plan	cd57b23fa4bbad65803d9788c01821ee	clamp_fmul	m0x10edad8	807640bd	0008211
 fov_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xeb447c	68020034	1f2003d5
 fov_plan	cd57b23fa4bbad65803d9788c01821ee	shift_add	m0xeb4a58	0494562d	a5283f1e
 fov_plan	cd57b23fa4bbad65803d9788c01821ee	shift_add	m0xeb4b30	03b840bd	63283f1e
-# fold13v: Fill keep width (Display › Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel): the projection updater just after doUpdateMatrix, matrix at +0xc of the sead::Projection, Vert+ on a screen taller than 16:9; the perspective HUD (near 1, far 10000) left alone
-fov_plan	cd57b23fa4bbad65803d9788c01821ee	cam_matrix	m0xeb4498	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
+# fold13x: Fill keep width (Display > Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel) at the camera's own angle: the call that hands the
+# game camera's vertical field of view (radians, after the Field of view rows) to its sead projection gets 2 atan(tan(a/2) x (16/9) / shape) on a
+# screen taller than 16:9, so its lighting and shadows agree (fold13v scaled the matrix alone: shadows slid). The game's tanf and atanf (PLT)
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	fovy_keep	m0x10edadc	6f1bf797	s0
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	fn_tanf	m0x159ff60	d03e00b0	d03e00b0
+fov_plan	cd57b23fa4bbad65803d9788c01821ee	fn_atanf	m0x15a0070	d03e0090	d03e0090
 # PEANUTS(personal build fold12) end
 # PEANUTS(personal build fold12) begin: HUD at the screen's edges with Fill (dm/tools/hud_fill.py, engine botw, made at Prepare from the player's files):
 # the HUD layouts of Layout/Common.sblarc (in Pack/Bootup.pack) for a 1152 layer: the pack rebuilt with it, its other files as they are. The mini-map is placed by the code: not moved

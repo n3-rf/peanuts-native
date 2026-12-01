@@ -23,6 +23,12 @@
 //            aspect) into 2 atan(tan(s0 / 2) * max(1, (16/9) / s1)), at most 170 degrees, keeping x1-x3 and s1-s4. The new word is 94000000 (a BL, made by the
 //            loader). It calls the game's own tanf and atanf, named by an fn_tanf and an fn_atanf row (their address in main, the expected word their first:
 //            nothing is written there)
+//   fovy_keep (fold13x) Fill keep width at the source: the site is the BL (or tail B) that hands the camera's vertical field of view in radians to
+//            its projection (sead's setFovy), held in S<n> (the row's last field, s0..s7). It becomes a BL / B to a stub that turns S<n> into
+//            2 atan(f tan(S<n> / 2)) (at most 170 degrees), f the page's FOV_SLOT_KEEP (16/9 over the screen's shape on a taller screen with keep width
+//            on, else 1: then S<n> is left bit for bit), keeping x0-x8 and q0-q7, then branches to the call's own target. The camera itself then has the
+//            wider angle, so whatever the game derives from its fovy, tan or matrix (deferred lighting, shadow cascades, culling) agrees, as with the Field
+//            of view rows, which it follows (one angle: theirs first). It calls the game's tanf and atanf (an fn_tanf and an fn_atanf row)
 //   shift_set  View height on one projection only (fold13c): the expected word is a load or store that is not PC-relative, run first in the stub
 //            as for shift_add; the new word an STR S31,[Xn,#imm] (32-bit float, unsigned offset, n not 16 nor SP), which writes the slider's share
 //            in place of the FADD. Put it in the game camera's own update, after the game wrote its projection's offset y (+0xb8 in sead), with
@@ -61,9 +67,10 @@
 #define FOV_SLOT_CAM_LO 20   // read with one LDP: LO, then HI
 #define FOV_SLOT_CAM_HI 24
 #define FOV_CAM_SKIPS 2
+#define FOV_SLOT_KEEP 28   // fold13x: fovy_keep's factor f on tan of half the vertical angle (1: off)
 #define FOV_RET 0xd65f03c0u
 struct fov_row {
-  char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add, 'S' shift_set, 'O' shift_op, 'H' hor_plus, 'T' fn_tanf, 'A' fn_atanf, 'm' cam_matrix
+  char kind;   // 'w' word, 'p' adrp, 'k' ldr_k, 'r' ldr_rad, 'c' clamp_fmul, 's' shift_add, 'S' shift_set, 'O' shift_op, 'H' hor_plus, 'T' fn_tanf, 'A' fn_atanf, 'm' cam_matrix, 'V' fovy_keep
   uint64_t off;
   uint32_t expected, word;
   char layout;   // cam_matrix: 'A' or 'B'
@@ -427,12 +434,16 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
       if (!strchr("0123456789abcdef", f[0][i]))
         return -1;
     struct fov_row r = {0};
-    r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : !strcmp(f[1], "shift_set") ? 'S' : !strcmp(f[1], "shift_op") ? 'O' : !strcmp(f[1], "hor_plus") ? 'H' : !strcmp(f[1], "fn_tanf") ? 'T' : !strcmp(f[1], "fn_atanf") ? 'A' : !strcmp(f[1], "cam_matrix") ? 'm' : 0;
+    r.kind = !strcmp(f[1], "word") ? 'w' : !strcmp(f[1], "adrp") ? 'p' : !strcmp(f[1], "ldr_k") ? 'k' : !strcmp(f[1], "ldr_rad") ? 'r' : !strcmp(f[1], "clamp_fmul") ? 'c' : !strcmp(f[1], "shift_add") ? 's' : !strcmp(f[1], "shift_set") ? 'S' : !strcmp(f[1], "shift_op") ? 'O' : !strcmp(f[1], "hor_plus") ? 'H' : !strcmp(f[1], "fn_tanf") ? 'T' : !strcmp(f[1], "fn_atanf") ? 'A' : !strcmp(f[1], "cam_matrix") ? 'm' : !strcmp(f[1], "fovy_keep") ? 'V' : 0;
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || (r.off & 3) || !fpw_plan_word(f[3], &r.expected))
       return -1;
     if (r.kind == 'm') {
       if (nf < 7 || !fov_cam_fields(f + 4, nf - 4, &r))
         return -1;
+    } else if (r.kind == 'V') {   // fold13x: "s<n>", the register that holds the angle; the site a BL or a B
+      if (nf != 5 || f[4][0] != 's' || f[4][1] < '0' || f[4][1] > '7' || f[4][2] || (r.expected & 0x7c000000u) != 0x14000000u)
+        return -1;
+      r.reg = (uint8_t)(f[4][1] - '0');
     } else if (nf != 5 || !fpw_plan_word(f[4], &r.word))
       return -1;
     if ((r.kind == 'p' && !fov_is_adrp(r.word)) || (strchr("kr", r.kind) && !fov_is_ldr_s(r.word)) || (r.kind == 'c' && (!fov_is_fmul_s(r.word) || (r.word & 31) == 31)) ||
@@ -447,7 +458,7 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
     }
   }
   int h = 0, t = 0, a = 0;
-  for (unsigned i = 0; i < plan.n; i++) { h += plan.row[i].kind == 'H'; t += plan.row[i].kind == 'T'; a += plan.row[i].kind == 'A'; }
+  for (unsigned i = 0; i < plan.n; i++) { h += plan.row[i].kind == 'H' || plan.row[i].kind == 'V'; t += plan.row[i].kind == 'T'; a += plan.row[i].kind == 'A'; }
   if (h && (t != 1 || a != 1))   // fold13i: a hor_plus row calls the game's tanf and atanf: one row each
     return -1;
   *out = plan;
@@ -456,10 +467,19 @@ static inline int fov_plan_parse(const char *spec, const char *build, struct fov
 // Whether the plan has clamp_fmul, shift_add or shift_set rows (the loader then writes their stubs in a code page)
 static inline int fov_plan_needs_code(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (plan->row[i].kind == 'c' || plan->row[i].kind == 'H' || plan->row[i].kind == 'm' || fov_kind_shift(plan->row[i].kind))
+    if (plan->row[i].kind == 'c' || plan->row[i].kind == 'H' || plan->row[i].kind == 'm' || plan->row[i].kind == 'V' || fov_kind_shift(plan->row[i].kind))
       return 1;
   return 0;
 }
+// fold13x: whether the plan has Fill keep width rows (fovy_keep, or cam_matrix rows with the fill field)
+static inline int fov_plan_has_keep(const struct fov_plan *plan) {
+  for (unsigned i = 0; i < plan->n; i++)
+    if (plan->row[i].kind == 'V' || (plan->row[i].kind == 'm' && plan->row[i].fill))
+      return 1;
+  return 0;
+}
+// fold13x: fovy_keep's factor for a picture shape s (0: Fit) with keep width on or off
+static inline float fov_keep_factor(double shape, int on) { return on && shape > 0 && shape < 16.0 / 9.0 ? (float)(16.0 / 9.0 / shape) : 1.0f; }
 // Whether the plan has cam_matrix rows (Fill then follows nxhost_aspect_set through the page)
 static inline int fov_plan_has_cam(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
@@ -528,6 +548,66 @@ static inline int fov_hor_stub(uint32_t *out, uint64_t at, uint64_t tanf, uint64
     out[i] = 0;
   return 1;
 }
+// fold13x: fovy_keep's stub at `at` for row r at `site` (its call's target from the expected word): 0 when a BL to tanf / atanf, the ADRP or the B
+// to the target cannot reach
+static inline int fov_keep_stub(uint32_t *out, uint64_t at, const struct fov_row *r, uint64_t site, uint64_t page, uint64_t tanf, uint64_t atanf) {
+  uint32_t w[FOV_STUB_WORDS] = {0};
+  unsigned i = 0, out1, lit, n = r->reg, pl = (unsigned)(page & 0xfff);
+  int64_t imm = (int64_t)(r->expected & 0x3ffffffu);
+  if (imm & (1 << 25))
+    imm -= 1 << 26;
+  uint64_t target = site + (uint64_t)(imm * 4);
+  if (!tanf || !atanf || n > 7)
+    return 0;
+  w[i++] = 0xa9800000u | (100u << 15) | (30u << 10) | (31u << 5) | 29;   // stp x29, x30, [sp, #-224]!
+  w[i++] = 0x910003fdu;   // mov x29, sp
+  for (unsigned k = 0; k < 4; k++)   // stp x0..x7 at sp+16..
+    w[i++] = 0xa9000000u | ((2u + 2 * k) << 15) | ((2 * k + 1) << 10) | (31u << 5) | (2 * k);
+  w[i++] = 0xf9000000u | (10u << 10) | (31u << 5) | 8;   // str x8, [sp, #80]
+  for (unsigned k = 0; k < 4; k++)   // stp q0..q7 at sp+96..
+    w[i++] = 0xad000000u | ((6u + 2 * k) << 15) | ((2 * k + 1) << 10) | (31u << 5) | (2 * k);
+  if (!(w[i] = fov_adrp(16, at + 4 * i, page)))   // adrp x16, page
+    return 0;
+  i++;
+  w[i++] = fov_ldr_s(1, 16, pl + FOV_SLOT_KEEP);   // f
+  w[i++] = fov_str_s(1, 31, 88);
+  w[i++] = 0x1e2e1002u;   // fmov s2, #1.0
+  w[i++] = FOV_FCMP(1u, 2u);
+  out1 = i, w[i++] = 0x54000000u;   // b.eq out: f 1 leaves the angle as it is
+  w[i++] = fov_ldr_s(0, 31, 96 + 16 * n);   // s0 = the saved S<n> (s1, s2 are scratch above)
+  w[i++] = 0x1e2c1002u;   // fmov s2, #0.5
+  w[i++] = fov_fp(FOV_FMUL, 0, 0, 2);
+  int64_t d = ((int64_t)tanf - (int64_t)(at + 4 * i)) / 4;
+  if (d < -(1 << 25) || d >= (1 << 25))
+    return 0;
+  w[i++] = 0x94000000u | ((uint32_t)d & 0x3ffffffu);   // bl tanf
+  w[i++] = fov_ldr_s(1, 31, 88);
+  w[i++] = fov_fp(FOV_FMUL, 0, 0, 1);
+  d = ((int64_t)atanf - (int64_t)(at + 4 * i)) / 4;
+  if (d < -(1 << 25) || d >= (1 << 25))
+    return 0;
+  w[i++] = 0x94000000u | ((uint32_t)d & 0x3ffffffu);   // bl atanf
+  w[i++] = fov_fp(0x1e202800u, 0, 0, 0);   // fadd s0, s0, s0
+  lit = i, w[i++] = 0x1c000001u;   // ldr s1, =170 degrees
+  w[i++] = 0x1e205800u | (1u << 16);   // fmin s0, s0, s1
+  w[i++] = fov_str_s(0, 31, 96 + 16 * n);   // into the saved q<n>
+  w[out1] |= ((uint32_t)(i - out1) & 0x7ffff) << 5;   // out:
+  for (unsigned k = 0; k < 4; k++)
+    w[i++] = 0xad400000u | ((6u + 2 * k) << 15) | ((2 * k + 1) << 10) | (31u << 5) | (2 * k);
+  w[i++] = 0xf9400000u | (10u << 10) | (31u << 5) | 8;   // ldr x8, [sp, #80]
+  for (unsigned k = 0; k < 4; k++)
+    w[i++] = 0xa9400000u | ((2u + 2 * k) << 15) | ((2 * k + 1) << 10) | (31u << 5) | (2 * k);
+  w[i++] = 0xa8c00000u | (28u << 15) | (30u << 10) | (31u << 5) | 29;   // ldp x29, x30, [sp], #224
+  d = ((int64_t)target - (int64_t)(at + 4 * i)) / 4;
+  if (d < -(1 << 25) || d >= (1 << 25))
+    return 0;
+  w[i++] = 0x14000000u | ((uint32_t)d & 0x3ffffffu);   // b the call's target (x30 is the caller's)
+  w[lit] |= ((uint32_t)(i - lit) & 0x7ffff) << 5;
+  float mx = FOV_MAX_RAD;
+  memcpy(&w[i++], &mx, 4);
+  memcpy(out, w, sizeof w);
+  return 1;
+}
 // The word a row writes, for an image at address `base`, the factor page at `page` (4 KiB aligned at least) and the stubs at `code` (row i's at
 // code + 4 * FOV_STUB_WORDS * i; 0 without stub rows): 0 when an ADRP or a BL cannot reach its target
 static inline int fov_word(const struct fov_row *r, unsigned i, uint64_t base, uint64_t page, uint64_t code, uint32_t *out) {
@@ -547,13 +627,13 @@ static inline int fov_word(const struct fov_row *r, unsigned i, uint64_t base, u
     *out = r->expected;
     return 1;
   }
-  if (r->kind == 'c' || r->kind == 'H' || r->kind == 'm' || fov_kind_shift(r->kind)) {
+  if (r->kind == 'c' || r->kind == 'H' || r->kind == 'm' || r->kind == 'V' || fov_kind_shift(r->kind)) {
     if (!code)
       return 0;
     int64_t d = ((int64_t)(code + 4 * FOV_STUB_WORDS * i) - (int64_t)(base + r->off)) / 4;
     if (d < -(1 << 25) || d >= (1 << 25))
       return 0;
-    *out = (r->kind == 'c' || r->kind == 'H' ? 0x94000000u : 0x14000000u) | ((uint32_t)d & 0x3ffffffu);   // clamp_fmul, hor_plus: BL (the stub returns); shift_*, cam_matrix: B (the stub branches back or returns)
+    *out = (r->kind == 'c' || r->kind == 'H' ? 0x94000000u : r->kind == 'V' ? (r->expected & 0xfc000000u) : 0x14000000u) | ((uint32_t)d & 0x3ffffffu);   // fovy_keep: a BL stays a BL, a B a B   // clamp_fmul, hor_plus: BL (the stub returns); shift_*, cam_matrix: B (the stub branches back or returns)
     if (r->kind == 'm') {
       uint32_t tmp[FOV_STUB_WORDS];
       if (!fov_cam_stub(tmp, code + 4 * FOV_STUB_WORDS * i, r, base + r->off, page))
@@ -587,6 +667,8 @@ static inline int fov_plan_apply(const struct fov_plan *plan, uint8_t *image, ui
     uint32_t tmp[FOV_STUB_WORDS];   // fold13i: hor_plus's calls to the game's tanf / atanf reach
     if (r->kind == 'H' && !fov_hor_stub(tmp, code + 4 * FOV_STUB_WORDS * i, fov_fn(plan, 'T', base), fov_fn(plan, 'A', base)))
       return -3;
+    if (r->kind == 'V' && !fov_keep_stub(tmp, code + 4 * FOV_STUB_WORDS * i, r, base + r->off, page, fov_fn(plan, 'T', base), fov_fn(plan, 'A', base)))
+      return -3;
   }
   for (unsigned i = 0; i < plan->n; i++) {
     memcpy(image + plan->row[i].off, &words[i], 4);
@@ -594,6 +676,8 @@ static inline int fov_plan_apply(const struct fov_plan *plan, uint8_t *image, ui
       fov_stub(stubs + FOV_STUB_WORDS * i, plan->row[i].word);
     if (plan->row[i].kind == 'H' && stubs)
       fov_hor_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, fov_fn(plan, 'T', base), fov_fn(plan, 'A', base));
+    if (plan->row[i].kind == 'V' && stubs)
+      fov_keep_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, &plan->row[i], base + plan->row[i].off, page, fov_fn(plan, 'T', base), fov_fn(plan, 'A', base));
     if (fov_kind_shift(plan->row[i].kind) && stubs)
       fov_shift_stub(stubs + FOV_STUB_WORDS * i, code + 4 * FOV_STUB_WORDS * i, plan->row[i].expected, plan->row[i].word, base + plan->row[i].off, page, plan->row[i].kind == 'O');
     if (plan->row[i].kind == 'm' && stubs)

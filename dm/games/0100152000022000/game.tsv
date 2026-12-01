@@ -141,10 +141,12 @@ fov_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x61b9c8	48010034	1f2003d5
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61bfb8	0494562d	a5283f1e
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c088	03b840bd	63283f1e
 fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c0f0	01b840bd	21283f1e
-# fold13v: Fill keep width (Display › Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel): the projection updater just after doUpdateMatrix, matrix at +0xc of the sead::Projection, Vert+ on a screen taller than 16:9; the perspective HUD (near 1, far 10000) left alone
-fov_plan	158c0c7399aabd7bf83795c2ef3484c7	cam_matrix	m0x61b8d8	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
-fov_plan	158c0c7399aabd7bf83795c2ef3484c7	cam_matrix	m0x61b954	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
-fov_plan	158c0c7399aabd7bf83795c2ef3484c7	cam_matrix	m0x61b9e8	c8120079	A	x22	0xc	fill	skip=0x98:1	skip=0x9c:10000
+# fold13x: Fill keep width (Display > Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel) at the camera's own angle: the call that hands the
+# game camera's vertical field of view (radians, after the Field of view rows) to its sead projection gets 2 atan(tan(a/2) x (16/9) / shape) on a
+# screen taller than 16:9, so its lighting and shadows agree (fold13v scaled the matrix alone: shadows slid). The game's tanf and atanf (PLT)
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	fovy_keep	m0x3cc33c	a53e0994	s0
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	fn_tanf	m0xb52c00	303d00d0	303d00d0
+fov_plan	158c0c7399aabd7bf83795c2ef3484c7	fn_atanf	m0xb52c50	303d00d0	303d00d0
 # PEANUTS(personal build fold12) end
 # PEANUTS(personal build fold12) begin: HUD at the screen's edges with Fill (dm/tools/hud_fill.py, engine mk8, made at Prepare from the player's files):
 # the race HUD (UI/cmn/race.sarc) for a 1152 layer: edge panes by 0.3 x 720 per screen layout, full-screen backgrounds 1.6 high. The mini-map is placed by the code from Common/Mush/UI.bin (fold13: its

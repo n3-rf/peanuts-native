@@ -1112,6 +1112,7 @@ static int g_fov_has_fov, g_fov_has_shift;   // PEANUTS: which sliders the plan 
 // PEANUTS: cam_matrix rows read Fill's ax and ay from the same page (fov_cam_values); nxhost_aspect_set writes them while the game runs
 static int g_cam_native;   // PEANUTS(personal build fold13l): the game renders at the HUD overlay's shape (cam_matrix native): the band stays the start's
 static int g_cam_fill, g_cam_keepw;   // PEANUTS(personal build fold13v): the plan's cam_matrix rows are "fill" rows (Fill keep width), and keep width is on
+static int g_keep_v;   // PEANUTS(personal build fold13x): the plan has fovy_keep rows (Fill keep width at the camera's angle: FOV_SLOT_KEEP)
 static double g_cam_shape;   // the shape the page was last written for (0: Fit)
 static void cam_page_set(const float v[4]) {   // the four numbers, each an aligned 32-bit store; a frame may mix old and new once
     for (unsigned i = 0; i < 4; i++) { uint32_t b; memcpy(&b, &v[i], 4); __atomic_store_n((volatile uint32_t *)&g_fov_page[FOV_SLOT_CAM_AX / 4 + i], b, __ATOMIC_RELAXED); }
@@ -1120,19 +1121,23 @@ static void cam_aspect_set(double shape) {
     if (!g_fov_page || g_cam_native) return;
     g_cam_shape = shape;
     float v[4];
-    if (g_cam_fill) { fov_cam_keep(shape, g_cam_keepw, v); cam_page_set(v); return; }   // fold13v: the band follows the shape too
+    if (g_cam_fill || g_keep_v) {   // fold13v: the band follows the shape too; fold13x: and the angle's factor
+        if (g_cam_fill) { fov_cam_keep(shape, g_cam_keepw, v); cam_page_set(v); }
+        if (g_keep_v) { float f = fov_keep_factor(shape, g_cam_keepw); uint32_t b; memcpy(&b, &f, 4); __atomic_store_n((volatile uint32_t *)&g_fov_page[FOV_SLOT_KEEP / 4], b, __ATOMIC_RELAXED); }
+        return;
+    }
     fov_cam_values(shape, v);
     g_fov_page[FOV_SLOT_CAM_AX / 4] = v[0]; g_fov_page[FOV_SLOT_CAM_AY / 4] = v[1];
 }
 // PEANUTS(personal build fold13v): Fill keep width on or off while the game runs (the in-game panel's Fill · width): 0 when this run has no fill rows
 __attribute__((visibility("default"))) int nxhost_keep_width_set(int on) {
-    if (!g_fov_page || !g_cam_fill) return 0;
+    if (!g_fov_page || (!g_cam_fill && !g_keep_v)) return 0;
     g_cam_keepw = on != 0;
-    float v[4]; fov_cam_keep(g_cam_shape, g_cam_keepw, v); cam_page_set(v);
+    cam_aspect_set(g_cam_shape);   // the page for the shape it was last given
     LOG("Fill keep width: %s", g_cam_keepw ? "on (the 16:9 width kept, more above and below on a taller screen)" : "off");
     return 1;
 }
-__attribute__((visibility("default"))) int nxhost_keep_width_active(void) { return g_fov_page != NULL && g_cam_fill; }
+__attribute__((visibility("default"))) int nxhost_keep_width_active(void) { return g_fov_page != NULL && (g_cam_fill || g_keep_v); }
 __attribute__((visibility("default"))) void nxhost_fov_set(int pct) {
     if (!g_fov_page || !g_fov_has_fov) return;   // PEANUTS: a page of cam_matrix rows alone (no DM_FOV_LIVE=1) keeps 100 %
     float k, rad; fov_values(pct, &k, &rad);
@@ -1164,7 +1169,8 @@ static void fov_apply_plan(module_t *m) {
         int cam = 0; for (unsigned i = 0; i < p.n; i++) cam |= p.row[i].kind == 'm' && !p.row[i].fill;   // fold13v: a fill row needs no word row
         // fold13u (review): and the word rows of a plan with cam_matrix rows: they serve the matrix (The Witcher 3's marks its game camera's zoom, which the
         // row's skip field reads; without them every camera is skipped and Fill does nothing)
-        for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm' || (cam && p.row[i].kind == 'w')) p.row[k++] = p.row[i];
+        int keepv = 0; for (unsigned i = 0; i < p.n; i++) keepv |= p.row[i].kind == 'V';   // fold13x: fovy_keep rows and the tanf / atanf rows they call
+        for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm' || (cam && p.row[i].kind == 'w') || (keepv && strchr("VTA", p.row[i].kind))) p.row[k++] = p.row[i];
         p.n = k; n = (int)k;
         if (!n || (!shape && !fill_live)) return;
     }
@@ -1177,17 +1183,21 @@ static void fov_apply_plan(module_t *m) {
     const char *se = fov_live ? getenv("DM_FOV_SHIFT") : NULL;   // View height
     page[FOV_SLOT_SHIFT / 4] = fov_shift_value(se ? atoi(se) : 0);
     { float v[4]; fov_cam_values(shape, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }   // PEANUTS: cam_matrix: Fill's start shape and the 16:9 band
+    page[FOV_SLOT_KEEP / 4] = 1.0f;   // PEANUTS(personal build fold13x): fovy_keep off until below
     {   // PEANUTS(personal build fold13v): "fill" rows (Fill keep width, DM_FILL_KEEP_WIDTH=1 at the start, then nxhost_keep_width_set): the camera has the
         // screen's shape from the aspect rows; a plan mixing them with other cam_matrix rows would share the page's numbers: the fill rows are left out
         int fill = 0, other = 0; for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm') { if (p.row[i].fill) fill = 1; else other = 1; }
         if (fill && other) {
             unsigned k = 0; for (unsigned i = 0; i < p.n; i++) if (!(p.row[i].kind == 'm' && p.row[i].fill)) p.row[k++] = p.row[i];
             p.n = k; LOG("[RED] camera plan: fill rows beside other cam_matrix rows: the fill rows left out");
-        } else if (fill) {
+        }
+        int keepv = 0; for (unsigned i = 0; i < p.n; i++) keepv |= p.row[i].kind == 'V';
+        if ((fill && !other) || keepv) {
             const char *kw = getenv("DM_FILL_KEEP_WIDTH");
-            g_cam_fill = 1; g_cam_keepw = kw && !strcmp(kw, "1"); g_cam_shape = shape;
-            float v[4]; fov_cam_keep(shape, g_cam_keepw, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v);
-            LOG("%s: camera matrix: Fill keep width %s", m->name, g_cam_keepw ? "on" : "off (the rows wait for the panel's Fill · width)");
+            g_cam_fill = fill && !other; g_keep_v = keepv; g_cam_keepw = kw && !strcmp(kw, "1"); g_cam_shape = shape;
+            if (g_cam_fill) { float v[4]; fov_cam_keep(shape, g_cam_keepw, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }
+            if (g_keep_v) page[FOV_SLOT_KEEP / 4] = fov_keep_factor(shape, g_cam_keepw);
+            LOG("%s: %s: Fill keep width %s", m->name, g_keep_v ? "camera angle (fovy_keep)" : "camera matrix", g_cam_keepw ? "on" : "off (the rows wait for the panel's Fill · width)");
         }
     }
     {   // PEANUTS(personal build fold13l): a cam_matrix row marked native and a HUD overlay (.../hud_fill/<W>x<H> or .../hud_fill/<H>, 1280 wide): the game renders
@@ -1216,7 +1226,7 @@ static void fov_apply_plan(module_t *m) {
     for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
     g_fov_has_fov = fov_live && fov_plan_has_fov(&p); g_fov_has_shift = fov_live && fov_plan_has_shift(&p);   // PEANUTS: no sliders without DM_FOV_LIVE=1
     g_fov_page = page;
-    g_cam_live = fov_plan_has_cam(&p) && fill_live && !g_cam_native && (!g_cam_fill || g_asp_live);   // fold13v: fill rows follow only a camera whose aspect rows do
+    g_cam_live = (fov_plan_has_cam(&p) || g_keep_v) && fill_live && !g_cam_native && ((!g_cam_fill && !g_keep_v) || g_asp_live);   // fold13v: fill rows follow only a camera whose aspect rows do
         // (Mario Kart 8 Deluxe's keep the start's shape: following would stretch the picture)   // PEANUTS: with DM_FILL_LIVE=1, Fill follows the screen through the page (nxhost_aspect_live);
         // fold13u (review): not a native row's: the game renders at its start shape, and a picture that followed a fold or a turn would stretch that frame
     LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)%s", m->name, n, (void *)page, pct,

@@ -151,9 +151,13 @@ int main(void) {
             for r in rows:
                 if r[2]=='cam_matrix': continue   # its own fields: test_cam_matrix.py
                 self.assertEqual(len(r),6,f'{tsv}: {r}')
-                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add','shift_set','shift_op','hor_plus','fn_tanf','fn_atanf'))
+                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('word','adrp','ldr_k','ldr_rad','clamp_fmul','shift_add','shift_set','shift_op','hor_plus','fn_tanf','fn_atanf','fovy_keep'))
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertEqual(int(r[3][3:],16)%4,0)
-                self.assertRegex(r[4],r'^[0-9a-f]{8}$');self.assertRegex(r[5],r'^[0-9a-f]{8}$')
+                self.assertRegex(r[4],r'^[0-9a-f]{8}$')
+                if r[2]=='fovy_keep':   # fold13x: the site a BL or a B, the angle's register
+                    self.assertRegex(r[5],r'^s[0-7]$');self.assertEqual(int.from_bytes(bytes.fromhex(r[4]),'little')&0x7c000000,0x14000000,r)
+                    self.assertTrue(any(x[2]=='fn_tanf' and x[1]==r[1] for x in rows) and any(x[2]=='fn_atanf' and x[1]==r[1] for x in rows),r); continue
+                self.assertRegex(r[5],r'^[0-9a-f]{8}$')
                 w=int.from_bytes(bytes.fromhex(r[5]),'little')
                 if r[2]=='adrp': self.assertEqual(w&0x9f000000,0x90000000,r)
                 if r[2] in ('ldr_k','ldr_rad'): self.assertEqual(w&0xffc00000,0xbd400000,r)
@@ -164,7 +168,7 @@ int main(void) {
                 if r[2]=='shift_op': self.assertEqual(w&0xffffec00,0x1e3f2800,r);self.assertNotEqual(w&31,31,r)
                 if r[2] in ('fn_tanf','fn_atanf'): self.assertEqual(r[4],r[5],r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,45)   # fold13v: + Stray 2 (cam_matrix, bConstrainAspectRatio word); + 7 cam_matrix fill rows (Super Mario Odyssey 3, Breath of the Wild 1, Mario Kart 8 Deluxe 3); Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
+        self.assertEqual(seen,49)   # fold13x: the 7 cam_matrix fill rows become 5 fovy_keep rows and their 6 fn_tanf / fn_atanf rows; fold13v: + Stray 2 (cam_matrix, bConstrainAspectRatio word); + 7 cam_matrix fill rows (Super Mario Odyssey 3, Breath of the Wild 1, Mario Kart 8 Deluxe 3); Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
