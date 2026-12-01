@@ -1137,14 +1137,17 @@ static void fov_apply_plan(module_t *m) {
     if (!spec || !*spec) return;
     struct fov_plan p; int n = fov_plan_parse(spec, m->build_id, &p);
     if (n < 0) { LOG("[RED] field of view plan is malformed: the game's own field of view"); return; }
-    // PEANUTS: cam_matrix rows also carry Fill: without DM_FOV_LIVE=1 they alone are written (field of view 100 %, View height 0), when a shape
+    // PEANUTS: cam_matrix rows also carry Fill: without DM_FOV_LIVE=1 they alone (and the plan's word rows, fold13u) are written (field of view 100 %, View height 0), when a shape
     // is asked (DM_VK_PICTURE_ASPECT) or Fill is live (DM_FILL_LIVE=1); the other rows wait for DM_FOV_LIVE=1 as before
     const char *fl = getenv("DM_FILL_LIVE");
     double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
     int fill_live = fl && !strcmp(fl, "1");
     if (!fov_live) {
         unsigned k = 0;
-        for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm') p.row[k++] = p.row[i];
+        int cam = 0; for (unsigned i = 0; i < p.n; i++) cam |= p.row[i].kind == 'm';
+        // fold13u (review): and the word rows of a plan with cam_matrix rows: they serve the matrix (The Witcher 3's marks its game camera's zoom, which the
+        // row's skip field reads; without them every camera is skipped and Fill does nothing)
+        for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm' || (cam && p.row[i].kind == 'w')) p.row[k++] = p.row[i];
         p.n = k; n = (int)k;
         if (!n || (!shape && !fill_live)) return;
     }
@@ -1183,7 +1186,8 @@ static void fov_apply_plan(module_t *m) {
     for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
     g_fov_has_fov = fov_live && fov_plan_has_fov(&p); g_fov_has_shift = fov_live && fov_plan_has_shift(&p);   // PEANUTS: no sliders without DM_FOV_LIVE=1
     g_fov_page = page;
-    g_cam_live = fov_plan_has_cam(&p) && fill_live;   // PEANUTS: with DM_FILL_LIVE=1, Fill follows the screen through the page (nxhost_aspect_live)
+    g_cam_live = fov_plan_has_cam(&p) && fill_live && !g_cam_native;   // PEANUTS: with DM_FILL_LIVE=1, Fill follows the screen through the page (nxhost_aspect_live);
+        // fold13u (review): not a native row's: the game renders at its start shape, and a picture that followed a fold or a turn would stretch that frame
     LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)%s", m->name, n, (void *)page, pct,
         g_fov_has_fov ? "" : " (no rows)", g_fov_has_shift ? "on" : "no rows", fov_plan_has_cam(&p) ? (g_cam_live ? "; camera matrix Fill live" : "; camera matrix Fill at the start's shape") : "");
 }

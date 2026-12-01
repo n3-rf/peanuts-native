@@ -369,7 +369,13 @@ static inline int fov_cam_fields(char **f, unsigned nf, struct fov_row *r) {
     r->skip_off[r->nskip] = (uint16_t)off;
     memcpy(&r->skip_val[r->nskip++], &val, 4);
   }
-  return r->expected == FOV_RET || fov_movable(r->expected);
+  // fold13u (review): the moved word runs before the stub reads Xn: it must neither load into Xn nor write back to it (an epilogue's LDP x19,x20 would
+  // send the stub's matrix reads and writes elsewhere)
+  uint32_t e = r->expected;
+  if (e != FOV_RET && ((fov_ls_writeback(e) && ((e >> 5) & 31) == r->reg) ||
+                       (fov_ls_may_load(e) && !fov_ls_vector(e) && ((e & 31) == r->reg || (fov_ls_pair(e) && ((e >> 10) & 31) == r->reg)))))
+    return 0;
+  return e == FOV_RET || fov_movable(e);
 }
 // The rows of `build` (their count), or -1 on a malformed spec. A row of another build is checked for form and left out.
 static inline int fov_plan_parse(const char *spec, const char *build, struct fov_plan *out) {
