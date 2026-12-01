@@ -16,6 +16,13 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'dm/tools')); sys.path.insert(0, str(REPO / 'dm/games'))
 import hud_fill   # noqa: E402
 import hud_fill_games as G   # noqa: E402
+import game   # noqa: E402
+
+# fold13u: the rules each engine reads from its game's profile (hud_edge, hud_keys, hud_hold, hud_edge_at, hud_fill_member rows), as the engines get them at Prepare
+RULE_KEYS = ('hud_edge', 'hud_keys', 'hud_hold', 'hud_edge_at', 'hud_fill_member')
+BOTW_G, MK8_G = game.Game(REPO / 'dm/games/01007EF00011E000'), game.Game(REPO / 'dm/games/0100152000022000')
+BR, MR = hud_fill.rules(BOTW_G), hud_fill.rules(MK8_G)
+BOTW_ROWS, MK8_ROWS = ([(k, v) for k, v in g.rows if k in RULE_KEYS] for g in (BOTW_G, MK8_G))
 
 WORK = REPO.parent   # the folders the two engines were first written in (tmp-botw-fill2, tmp-mk8-fill2), next to the repository on the build machine
 BOTW_SRC, BOTW_REF = WORK / 'tmp-botw-fill2/romfs/Pack/Bootup.pack', WORK / 'tmp-botw-fill2/mod-lyt1/romfs/Pack/Bootup.pack'   # fold12: the pack seen right with the 2D code rows (lyt1 1280x1152)
@@ -141,7 +148,7 @@ class Botw(unittest.TestCase):
     def test_pack(self):
         pack, common = botw_pack()
         log = []
-        new, n = G.botw(pack, 1152, log, 'Pack/Bootup.pack')
+        new, n = G.botw(pack, 1152, log, 'Pack/Bootup.pack', BR)
         old_m, new_m = members(pack), members(new)
         self.assertEqual(list(old_m), list(new_m))
         for k in ('Actor/Before.bin', 'Z/After.bin'): self.assertEqual(old_m[k], new_m[k], k)
@@ -165,7 +172,7 @@ class Botw(unittest.TestCase):
 
     def test_height(self):   # another layer height: the offset is (h - 720) / 2, the full-screen height h
         pack, _common = botw_pack()
-        b = hud_fill.yaz0_decode(members(G.botw(pack, 1000, [], 'P')[0])['Layout/Common.sblarc'])
+        b = hud_fill.yaz0_decode(members(G.botw(pack, 1000, [], 'P', BR)[0])['Layout/Common.sblarc'])
         ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
         self.assertEqual(pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])['P_Heart_00']['ty'], 440.0)
         self.assertAlmostEqual(pane_map(b, ents['blyt/Fade_00.bflyt'][0])['P_Black_00']['h'], 1000.0, 3)
@@ -194,7 +201,7 @@ class Botw(unittest.TestCase):
         pack = botw_blocks_pack()
         for size, ax, d in ((1152, 'ty', 216.0), ((1600, 720), 'tx', 160.0)):
             log = []
-            b = hud_fill.yaz0_decode(members(G.botw(pack, size, log, 'P')[0])['Layout/Common.sblarc'])
+            b = hud_fill.yaz0_decode(members(G.botw(pack, size, log, 'P', BR)[0])['Layout/Common.sblarc'])
             ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
             ps = pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])
             dx, dy = (d, 0.0) if ax == 'tx' else (0.0, d)   # fold13t: the block goes with the mini-map, along x and along y
@@ -222,9 +229,9 @@ class Botw(unittest.TestCase):
         pack, _common = botw_pack()
         with tempfile.TemporaryDirectory() as t:
             d = Path(t); (d / 'romfs/Pack').mkdir(parents=True); (d / 'romfs/Pack/Bootup.pack').write_bytes(pack)
-            g = Profile([('hud_fill', ['1152']), ('hud_fill_engine', ['botw']), ('hud_fill_layout', ['Pack/Bootup.pack'])])
+            g = Profile([('hud_fill', ['1152']), ('hud_fill_engine', ['botw']), ('hud_fill_layout', ['Pack/Bootup.pack']), *BOTW_ROWS])
             self.assertEqual(hud_fill.make(str(d / 'romfs'), d / 'out', g), [(1152, 1)])
-            self.assertEqual((d / 'out/1152/Pack/Bootup.pack').read_bytes(), G.botw(pack, 1152, [], 'P')[0])
+            self.assertEqual((d / 'out/1152/Pack/Bootup.pack').read_bytes(), G.botw(pack, 1152, [], 'P', BR)[0])
             self.assertEqual(sorted(p.name for p in (d / 'out/1152/Pack').iterdir()), ['Bootup.pack'], 'no .partial left')
             g.rows.append(('hud_fill_force', ['Pack/Bootup.pack', 'N_All_00', 'up']))
             with self.assertRaises(hud_fill.Error): hud_fill.make(str(d / 'romfs'), d / 'out', g)
@@ -236,7 +243,7 @@ class Botw(unittest.TestCase):
     @unittest.skipUnless(BOTW_SRC.is_file() and BOTW_REF.is_file(), 'no BOTW 1.9.0 Bootup.pack and its Fold overlay here')
     def test_reference(self):
         src = BOTW_SRC.read_bytes()
-        t = time.time(); log = []; new, _n = G.botw(src, 1152, log, 'Pack/Bootup.pack'); dt = time.time() - t
+        t = time.time(); log = []; new, _n = G.botw(src, 1152, log, 'Pack/Bootup.pack', BR); dt = time.time() - t
         ref = BOTW_REF.read_bytes()
         a, b = members(new), members(ref)
         self.assertEqual(list(a), list(b))
@@ -281,7 +288,7 @@ class Mk8(unittest.TestCase):
     def test_race(self):
         race, files = mk8_race()
         log = []
-        new, n = G.mk8(race, 1152, log, 'UI/cmn/race.sarc')
+        new, n = G.mk8(race, 1152, log, 'UI/cmn/race.sarc', MR)
         old_m, new_m = members(race), members(new)
         self.assertEqual(list(old_m), list(new_m))
         for k in ('rc_L_Other_00.szs', 'rc_L_Alarm_00.szs'): self.assertEqual(old_m[k], new_m[k], k + ': not screen space, kept')
@@ -301,7 +308,7 @@ class Mk8(unittest.TestCase):
 
     def test_height(self):   # 1000: the projection shows 720 x 1000/720, edge panes move by 140
         race, _files = mk8_race()
-        d = hud_fill.yaz0_decode(members(G.mk8(race, 1000, [], 'R')[0])['rc_RaceView_1P_00.szs'])
+        d = hud_fill.yaz0_decode(members(G.mk8(race, 1000, [], 'R', MR)[0])['rc_RaceView_1P_00.szs'])
         ps = pane_map(d, G.sarc_list(d)[0][1])
         self.assertAlmostEqual(ps['N_Item_00']['ty'], 401.0, 3)
         self.assertAlmostEqual(ps['P_BG_00']['h'], 1000.0, 3)
@@ -330,9 +337,9 @@ class Mk8(unittest.TestCase):
         race, _files = mk8_race()
         with tempfile.TemporaryDirectory() as t:
             d = Path(t); (d / 'romfs/UI/cmn').mkdir(parents=True); (d / 'romfs/UI/cmn/race.sarc').write_bytes(race)
-            g = Profile([('hud_fill', ['1152']), ('hud_fill_engine', ['mk8']), ('hud_fill_layout', ['UI/cmn/race.sarc'])])
+            g = Profile([('hud_fill', ['1152']), ('hud_fill_engine', ['mk8']), ('hud_fill_layout', ['UI/cmn/race.sarc']), *MK8_ROWS])
             self.assertEqual(hud_fill.make(str(d / 'romfs'), d / 'out', g), [(1152, 1)])
-            self.assertEqual((d / 'out/1152/UI/cmn/race.sarc').read_bytes(), G.mk8(race, 1152, [], 'R')[0])
+            self.assertEqual((d / 'out/1152/UI/cmn/race.sarc').read_bytes(), G.mk8(race, 1152, [], 'R', MR)[0])
 
     def test_engine_rows(self):
         self.assertEqual(hud_fill.engine(Profile([])), 'smo')
@@ -350,6 +357,34 @@ class Mk8(unittest.TestCase):
         self.assertEqual(new, ref)
         print(f'\n  MK8 race.sarc at 1152: {dt:.1f} s, identical to the reference', file=sys.stderr)
 
+
+
+class Rules(unittest.TestCase):   # fold13u
+    def test_profiles_hold_what_the_code_had(self):
+        """The two profiles' rows say what the engines had in code before fold13u: same layouts, keys, held names, thresholds and pack member"""
+        self.assertEqual(sorted(BR.edge), sorted(G.BOTW_HUD))
+        self.assertEqual(BR.keys, G.BOTW_MAP_KEYS)
+        self.assertEqual(set(BR.hold), {'MiniMap', 'TvMap'}); self.assertEqual(BR.at, (G.BOTW_THRESH, G.BOTW_XTHRESH)); self.assertEqual(BR.member, G.BOTW_MEMBER)
+        self.assertEqual(sorted(e.rstrip('*') for e in MR.edge), sorted(G.MK8_MOVE)); self.assertTrue(all(e.endswith('*') for e in MR.edge))
+        self.assertEqual(set(MR.hold), {'MiniMap', 'TvMap'}); self.assertEqual((MR.at[0] / 720, MR.at[1] / 1280), (G.MK8_THR, G.MK8_THR))
+
+    def test_is_edge(self):
+        r = hud_fill.Rules(edge=['A_00', 'rc_B*'])
+        self.assertTrue(r.is_edge('A_00')); self.assertFalse(r.is_edge('A_001')); self.assertTrue(r.is_edge('rc_B_1P')); self.assertFalse(r.is_edge('rc_C'))
+        self.assertTrue(hud_fill.Rules().is_edge('anything'))
+
+    def test_bad_rows(self):
+        for rows in ([('hud_keys', ['AppMap_00'])], [('hud_edge_at', ['400', '250'])], [('hud_edge_at', ['x'])],
+                     [('hud_fill_member', ['a']), ('hud_fill_member', ['b'])]):
+            with self.assertRaises(hud_fill.Error): hud_fill.rules(Profile(rows))
+
+    def test_pack_member_found(self):
+        """Without a hud_fill_member row the pack's one layout archive is edited; two of them and no row is an error"""
+        pack, _c = botw_pack()
+        r = hud_fill.Rules(BR.edge, BR.keys, BR.hold, BR.at, None)
+        self.assertEqual(G.botw(pack, 1152, [], 'P', r)[0], G.botw(pack, 1152, [], 'P', BR)[0])
+        two = sarc([(n, members(pack)[n]) for n in members(pack)] + [('Layout/Other.sblarc', members(pack)['Layout/Common.sblarc'])], align=0x2000)
+        with self.assertRaises(hud_fill.Error): G.botw(two, 1152, [], 'P', r)
 
 if __name__ == '__main__':
     unittest.main()

@@ -205,4 +205,14 @@ fov_plan	cd57b23fa4bbad65803d9788c01821ee	shift_add	m0xeb4b30	03b840bd	63283f1e
 hud_fill	1152
 hud_fill_engine	botw
 hud_fill_layout	Pack/Bootup.pack
+# fold13u: what the botw engine reads of this game, from the profile and no longer from code (dm/tools/hud_fill.py Rules): the HUD layouts whose edge panes
+# move (the others get their full-screen pictures only: menus, the pause map), the mini-map's panes whose animation keys at an edge move (the mini-map is
+# the pause map shrunk into a corner by its MiniMap animation), the panes the game's code places (a block beside them stays with them), and the pack's layout archive
+hud_fill_member	Layout/Common.sblarc
+hud_edge	MainScreen_00 MainScreenMS_00 MainScreenHeartIchigekiDLC_00 MainShortCut_00 DoCommand_00 Rupee_00 KologNum_00 AkashiNum_00 MamoNum_00
+hud_edge	Time_00 SousaGuide_00 EnergyMeterDLC_00 MainHardMode_00 WolfLinkHeartGauge_00 MessageTipsRunTime_00 MainHorse_00 Message_00 MessageSp_00
+hud_keys	AppMap_00 N_Cut_00 N_Cut_01
+hud_keys	AppMapDungeon_00 N_MiniMap_00
+hud_hold	MiniMap TvMap
+hud_edge_at	140 250
 # PEANUTS(personal build fold12) end

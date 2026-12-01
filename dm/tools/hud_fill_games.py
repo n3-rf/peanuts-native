@@ -132,8 +132,8 @@ def side_groups(members, box, moved, fixed):
     return out
 
 
-def anchored(p):   # placed by the code (the mini-map), or a pane at its parent's centre that holds content away from it
-    return 'MiniMap' in p['name'] or 'TvMap' in p['name'] or (abs(p['tx']) < 20 and abs(p['ty']) < 20)
+def anchored(p, hold=()):   # placed by the code (the mini-map: the profile's hud_hold rows), or a pane at its parent's centre that holds content away from it
+    return any(h in p['name'] for h in hold) or (abs(p['tx']) < 20 and abs(p['ty']) < 20)
 
 
 def reencode(raw, dec, what):
@@ -144,8 +144,10 @@ def reencode(raw, dec, what):
 
 # ---- Zelda: Breath of the Wild ----
 
-BOTW_THRESH = 140.0
+BOTW_THRESH = 140.0   # fold13u: the engine's default; a profile's hud_edge_at row sets its own
 BOTW_XTHRESH = 250.0   # fold13: the sides of a wider layer (MessageTipsRunTime_00's box at 314 goes with its guide at 503, DoCommand_00 at 80 stays)
+# fold13u: what follows is Breath of the Wild's, and now lives in its profile (game.tsv hud_edge, hud_keys, hud_hold, hud_fill_member rows); kept here as the
+# record of what those rows were made from and for the tests that check the two are the same
 BOTW_MEMBER = 'Layout/Common.sblarc'
 BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00', 'MainShortCut_00', 'DoCommand_00', 'Rupee_00', 'KologNum_00',
             'AkashiNum_00', 'MamoNum_00', 'Time_00', 'SousaGuide_00', 'EnergyMeterDLC_00', 'MainHardMode_00', 'WolfLinkHeartGauge_00',
@@ -158,7 +160,7 @@ BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00',
 BOTW_MAP_KEYS = {'AppMap_00': ('N_Cut_00', 'N_Cut_01'), 'AppMapDungeon_00': ('N_MiniMap_00',)}
 
 
-def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
+def botw_plan(ps, hud, dy, q, sub=None, blocks=None, th=BOTW_THRESH, hold=()):
     """({pane: dy}, {pane: new h}, [skipped]) of one layout. sub (a part's layout, content_box): the blocks of siblings cut by the rule are made one
     (side_groups; fold13), each listed in blocks"""
     kids = {}
@@ -178,7 +180,7 @@ def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
         if p['kind'] == 'pan1' and abs(p['tx']) < 20 and abs(p['ty']) < 20 and ch:   # a null pane at about its parent's centre: look inside
             for k in ch: visit(k, ay)
             return
-        if abs(ay) >= BOTW_THRESH:
+        if abs(ay) >= th:
             if not p['vis']: skipped.append(f"{p['name']} y {ay:.0f} (hidden, left)"); return
             shift[i] = dy if ay > 0 else -dy
         # a pane near the centre: it and its children stay together
@@ -187,11 +189,11 @@ def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
     for i in list(shift):   # a column: a visible sibling at the same x on the same side follows (the champion icons under the hearts)
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['tx'] - ps[i]['tx']) < 1 and ps[k]['vis'] and ps[k]['ty'] * shift[i] > 0: shift[k] = shift[i]
-    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False)   # fold13t: the block moves with the mini-map (its keys moved, BOTW_MAP_KEYS)
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False, hold=hold)   # fold13t: the block moves with the mini-map (its keys moved, hud_keys)
     return shift, resize, skipped
 
 
-def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None):
+def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None, th=BOTW_XTHRESH, hold=()):
     """PEANUTS(personal build fold13): botw_plan along x for a wider layer: ({pane: dx}, {pane: new w}, [skipped]). The same walk; a pane whose absolute |x| is
     >= 250 (140 x 640/360) moves toward its side with its subtree, a visible sibling at the same y on the same side follows (a row); a full-screen picture or
     window that spans the width (w >= 1216, centred) gets w x width/1280, a full-height one beside the centre (the cold edges) is a side element"""
@@ -212,7 +214,7 @@ def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None):
         if p['kind'] == 'pan1' and abs(p['tx']) < 20 and abs(p['ty']) < 20 and ch:
             for k in ch: visit(k, ax, ay)
             return
-        if abs(ax) >= BOTW_XTHRESH:
+        if abs(ax) >= th:
             if not p['vis']: skipped.append(f"{p['name']} x {ax:.0f} (hidden, left)"); return
             shift[i] = dx if ax > 0 else -dx
         if p['vis']: stops.append(i)
@@ -220,11 +222,11 @@ def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None):
     for i in list(shift):   # a row: a visible sibling at the same y on the same side follows
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['ty'] - ps[i]['ty']) < 1 and ps[k]['vis'] and ps[k]['tx'] * shift[i] > 0: shift[k] = shift[i]
-    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False)   # fold13t: as along y
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False, hold=hold)   # fold13t: as along y
     return shift, resize, skipped
 
 
-def botw_blocks(ps, kids, stops, shift, sub, blocks, held=True):
+def botw_blocks(ps, kids, stops, shift, sub, blocks, held=True, hold=()):
     """fold13: one decision for each block of siblings the rule cut (side_groups): the block left of the mini-map (sensor, sound, temperature, time, and the
     weather a centred part draws beside them) stays with the mini-map along y (held), moves with it along x; the champions' column moves as one"""
     absx, absy = {}, {}
@@ -238,7 +240,7 @@ def botw_blocks(ps, kids, stops, shift, sub, blocks, held=True):
     by_parent = {}
     for i in stops: by_parent.setdefault(ps[i]['parent'], []).append(i)
     for par, mem in by_parent.items():
-        for block, what in side_groups(mem, boxes.get, shift, lambda i: held and anchored(ps[i])):
+        for block, what in side_groups(mem, boxes.get, shift, lambda i: held and anchored(ps[i], hold)):
             d = next(shift[i] for i in block if i in shift)   # * the panes the rule moved
             blocks.setdefault('text', []).append(f"{what}: " + ' '.join(ps[i]['name'] + ('*' if i in shift else '') for i in block))
             if what == 'stay': blocks.setdefault('stay', []).append(union(boxes[i] for i in block))
@@ -256,9 +258,12 @@ def near(r, s, gap=GROUP_GAP):
     return max(r[0], s[0]) - min(r[2], s[2]) <= gap and max(r[1], s[1]) - min(r[3], s[3]) <= gap
 
 
-def botw_blarc(b, size, log):
-    """The decompressed Common SARC (a bytearray) edited in place for the layer size (a height, or (W, H)): number of panes changed"""
+def botw_blarc(b, size, log, r=None):
+    """The decompressed Common SARC (a bytearray) edited in place for the layer size (a height, or (W, H)) and the profile's rules (hud_fill.Rules): number
+    of panes changed"""
     W, H = hud_fill.size_of(size)
+    r = r or hud_fill.Rules()
+    TH, XTH = r.at or (BOTW_THRESH, BOTW_XTHRESH)
     ents = sarc_list(b); changed = 0
     blyt = {n[5:-6]: a for n, a, _z in ents if n.startswith('blyt/') and n.endswith('.bflyt')}; parts = {}
 
@@ -281,18 +286,18 @@ def botw_blarc(b, size, log):
         for ax in ('y', 'x'):
             if (H if ax == 'y' else W) == (720 if ax == 'y' else 1280): continue
             blocks = {}
-            if ax == 'y': pl = botw_plan(ps, lay in BOTW_HUD, (H - 720) / 2.0, H / 720.0, sub, blocks)
-            else: pl = botw_plan_x(ps, lay in BOTW_HUD, (W - 1280) / 2.0, W / 1280.0, sub, blocks)
+            if ax == 'y': pl = botw_plan(ps, r.is_edge(lay), (H - 720) / 2.0, H / 720.0, sub, blocks, TH, r.hold)
+            else: pl = botw_plan_x(ps, r.is_edge(lay), (W - 1280) / 2.0, W / 1280.0, sub, blocks, XTH, r.hold)
             for t in blocks.get('text', []): log.append(f'  {lay}: block along {ax}, {t}')
             stay[ax] += [(lay, r) for r in blocks.get('stay', [])]
             plans.append((lay, a, ps, e, ax, pl, blocks.get('boxes', {})))
     for lay, a, ps, e, ax, (shift, _r, _s), boxes in plans:   # a moved pane beside a block that stays (in the same corner, this layout or another) stays too
         held = []
         for i in sorted(shift):
-            r = boxes.get(i)
-            if not r or abs(r[0] + r[2]) / 2 < BOTW_XTHRESH or abs(r[1] + r[3]) / 2 < BOTW_THRESH: continue   # in a corner only (DoCommand_00 below the centre moves)
+            bx = boxes.get(i)
+            if not bx or abs(bx[0] + bx[2]) / 2 < XTH or abs(bx[1] + bx[3]) / 2 < TH: continue   # in a corner only (DoCommand_00 below the centre moves)
             for lay2, s2 in stay[ax]:
-                if near(r, s2) and (r[0] + r[2]) * (s2[0] + s2[2]) > 0 and (r[1] + r[3]) * (s2[1] + s2[3]) > 0:
+                if near(bx, s2) and (bx[0] + bx[2]) * (s2[0] + s2[2]) > 0 and (bx[1] + bx[3]) * (s2[1] + s2[3]) > 0:
                     log.append(f"  {lay}: {ps[i]['name']} stays beside {lay2}'s block along {ax}"); shift.pop(i); held.append(i); break
         grew = bool(held)
         while grew:   # and its siblings beside it (Time_00's text on its base)
@@ -312,7 +317,7 @@ def botw_blarc(b, size, log):
         _a, t_off, s_off, t_tgt, s_tgt, t_key, s_key, t_lab, s_lab = hud_fill.AXES[ax]
         # fold13t: the mini-map's keys at the edge move (fold13r had stopped it: N_Cut_00 / N_Cut_01 are ScissorOn panes, whose scissor the game computed in
         # the 1280x720 frame buffer and not in the taller projection, so a window below y -360 was skipped; the aspect_plan rows of sub_f66f0c fix that)
-        side_keys = BOTW_MAP_KEYS.get(lay, ())
+        side_keys = r.keys.get(lay, ())
         if not (shift or resize or skipped or side_keys): continue
         dy_by, sh_by = {}, {}
         for i, d in sorted(shift.items()):
@@ -325,7 +330,7 @@ def botw_blarc(b, size, log):
         changed += len(shift) + len(resize)
 
         def fn_of(name, tgt, t_tgt=t_tgt, s_tgt=s_tgt, dy_by=dy_by, sh_by=sh_by, side_keys=side_keys, d=((W - 1280) if ax == 'x' else (H - 720)) / 2.0,
-                  th=BOTW_XTHRESH if ax == 'x' else BOTW_THRESH):
+                  th=XTH if ax == 'x' else TH):
             if tgt == t_tgt and name in dy_by: return lambda v, d=dy_by[name]: v + d
             if tgt == t_tgt and name in side_keys: return lambda v: v + d if v >= th else v - d if v <= -th else v
             if tgt == s_tgt and name in sh_by: return lambda v, k=sh_by[name]: v * k
@@ -362,24 +367,43 @@ def repack(d, name, new):
     return bytes(out)
 
 
-def botw(raw, height, log, what):
-    """Pack/Bootup.pack (or Common.sblarc itself, a Yaz0 file) for the layer height: (new bytes, number of panes changed)"""
+def layout_members(raw):
+    """fold13u: the members of a pack that are Yaz0 layout archives (a SARC with blyt/ files)"""
+    out = []
+    for nm, a, z in sarc_list(raw):
+        if raw[a:a + 4] != b'Yaz0': continue
+        try: d = yaz0_decode(raw[a:z])
+        except Exception: continue
+        if d[:4] == b'SARC' and any(n.startswith('blyt/') for n, _x, _y in sarc_list(d)): out.append(nm)
+    return out
+
+
+def botw(raw, height, log, what, r=None):
+    """A pack (an uncompressed SARC, Breath of the Wild's Pack/Bootup.pack) or a layout archive itself (a Yaz0 file) for the layer height: (new bytes, number
+    of panes changed). The pack's layout archive: the profile's hud_fill_member row, else its one Yaz0 member with layouts (fold13u)"""
+    r = r or hud_fill.Rules()
     if raw[:4] == b'Yaz0':
-        b = bytearray(yaz0_decode(raw)); n = botw_blarc(b, height, log)
+        b = bytearray(yaz0_decode(raw)); n = botw_blarc(b, height, log, r)
         return reencode(raw, b, what), n
     ents = {nm: (a, z) for nm, a, z in sarc_list(raw)}
-    if BOTW_MEMBER not in ents: raise Error(f'{what}: no {BOTW_MEMBER} in it')
-    a, z = ents[BOTW_MEMBER]; inner = raw[a:z]
-    b = bytearray(yaz0_decode(inner)); n = botw_blarc(b, height, log)
-    new = reencode(inner, b, what + ':' + BOTW_MEMBER)
-    out = repack(raw, BOTW_MEMBER, new)
-    log.append(f'  {BOTW_MEMBER}: {len(inner)} -> {len(new)} bytes, {what} {len(raw)} -> {len(out)} bytes')
+    member = r.member
+    if member is None:
+        ls = layout_members(raw)
+        if len(ls) != 1: raise Error(f'{what}: {len(ls)} layout archives in it ({" ".join(ls[:6])}): name one with a hud_fill_member row')
+        member = ls[0]
+    if member not in ents: raise Error(f'{what}: no {member} in it')
+    a, z = ents[member]; inner = raw[a:z]
+    b = bytearray(yaz0_decode(inner)); n = botw_blarc(b, height, log, r)
+    new = reencode(inner, b, what + ':' + member)
+    out = repack(raw, member, new)
+    log.append(f'  {member}: {len(inner)} -> {len(new)} bytes, {what} {len(raw)} -> {len(out)} bytes')
     return out, n
 
 
 # ---- Mario Kart 8 Deluxe ----
 
-MK8_THR = 0.19
+MK8_THR = 0.19   # fold13u: the engine's default (a fraction of the layout's size; a profile's hud_edge_at row sets its own, in the 1280x720 frame)
+# fold13u: Mario Kart 8 Deluxe's own list, now in its profile (hud_edge rows); kept as the record and for the tests
 MK8_MOVE = ('rc_RaceView_', 'rc_L_Timer_00', 'rc_Highlight_00', 'rc_Control_00', 'rc_L_WatchGameLiveText_00', 'rc_Intro_00',
             'rc_L_RaceInfo_00', 'rc_TitleSceneWait_00', 'rc_L_RTGO_00', 'rc_L_RTFinish_00')   # the race HUD; pause menus and results get their backgrounds only
 
@@ -428,10 +452,10 @@ def mk8_screen_layouts(info):
     return scr
 
 
-def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h, sub=None, blocks=None):
+def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h, sub=None, blocks=None, frac=MK8_THR, hold=()):
     """({pane: TY delta}, {pane: new h}, {pane: new scale y}) of one screen-space layout; tymap gets the TY key rule of each moved pane"""
     W, H = wh
-    thr, dy = MK8_THR * H, (k_h - 1) / 2 * H
+    thr, dy = frac * H, (k_h - 1) / 2 * H
     ab = mk8_absolute(ps); pmap = dict(mk8_parts(fl))
     skip = set()   # panes under a Capture pane: left as they are
     for i, p in enumerate(ps):
@@ -444,7 +468,7 @@ def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h, sub=None, blocks
             if move_ok and abs(ab[k][1]) >= thr: cand[k] = dy if ab[k][1] > 0 else -dy
             else: walk(k)
     walk([i for i, p in enumerate(ps) if p['parent'] < 0][0])
-    if sub: mk8_blocks(ps, ab, cand, skip, sub, blocks)
+    if sub: mk8_blocks(ps, ab, cand, skip, sub, blocks, hold)
     grp = {}   # siblings of one list (the same name less the _NN suffix, the same parent) move together or not at all
     for i, p in enumerate(ps): grp.setdefault((p['parent'], re.sub(r'_?\d+$', '', p['name'])), []).append(i)
     for key, mem in grp.items():
@@ -474,13 +498,13 @@ def mk8_plan(fl, ps, wh, in_sarc, move_ok, dropped, tymap, k_h, sub=None, blocks
     return moves, grows, scales
 
 
-def mk8_plan_x(fl, ps, wh, in_sarc, move_ok, dropped, txmap, k_w, sub=None, blocks=None):
+def mk8_plan_x(fl, ps, wh, in_sarc, move_ok, dropped, txmap, k_w, sub=None, blocks=None, frac=MK8_THR, hold=()):
     """PEANUTS(personal build fold13): mk8_plan along x for a wider layer: ({pane: TX delta}, {pane: new w}, {pane: new scale x}). The highest pane whose
     screen |x| is >= 0.19 W moves by sign(x) (width/1280 - 1) / 2 W with its subtree; the walk goes down through null panes only (a centred window keeps its
     buttons: rc_Control_00); lists, Capture panes and a child back at the centre as along y. Full-screen pictures / windows (and a horizontal divider line)
     get w x width/1280, a full-screen part from another archive its scale X"""
     W, H = wh
-    thr, dx = MK8_THR * W, (k_w - 1) / 2 * W
+    thr, dx = frac * W, (k_w - 1) / 2 * W
     ab = mk8_absolute(ps); pmap = dict(mk8_parts(fl))
     skip = set()
     for i, p in enumerate(ps):
@@ -495,7 +519,7 @@ def mk8_plan_x(fl, ps, wh, in_sarc, move_ok, dropped, txmap, k_w, sub=None, bloc
             elif move_ok and abs(ab[k][0]) >= thr: cand[k] = dx if ab[k][0] > 0 else -dx
             elif q['kind'] == 'pan1': walk(k)
     walk([i for i, p in enumerate(ps) if p['parent'] < 0][0])
-    if sub: mk8_blocks(ps, ab, cand, skip, sub, blocks)
+    if sub: mk8_blocks(ps, ab, cand, skip, sub, blocks, hold)
     grp = {}
     for i, p in enumerate(ps): grp.setdefault((p['parent'], re.sub(r'_?\d+$', '', p['name'])), []).append(i)
     for key, mem in grp.items():
@@ -526,7 +550,7 @@ def mk8_plan_x(fl, ps, wh, in_sarc, move_ok, dropped, txmap, k_w, sub=None, bloc
     return moves, grows, scales
 
 
-def mk8_blocks(ps, ab, cand, skip, sub, blocks):
+def mk8_blocks(ps, ab, cand, skip, sub, blocks, hold=()):
     """fold13: one decision for each block of siblings the rule cut (side_groups), as botw_blocks: the members of a parent with a moved child are its visible
     children with no moved pane below them"""
     kids = {}
@@ -538,7 +562,7 @@ def mk8_blocks(ps, ab, cand, skip, sub, blocks):
     for par in {ps[i]['parent'] for i in cand}:
         mem = [k for k in kids.get(par, []) if k not in skip and ps[k]['vis'] and (k in cand or k not in below)]
         boxes = {k: content_box(ps, kids, k, ab[par][0], ab[par][1], sub) for k in mem}
-        for block, what in side_groups(mem, boxes.get, cand, lambda i: anchored(ps[i])):
+        for block, what in side_groups(mem, boxes.get, cand, lambda i: anchored(ps[i], hold)):
             d = next(cand[i] for i in block if i in cand)
             if blocks is not None: blocks.append(f"{what}: " + ' '.join(ps[i]['name'] + ('*' if i in cand else '') for i in block))
             for i in block:
@@ -550,7 +574,7 @@ TARGET = ['TX', 'TY', 'TZ', 'RX', 'RY', 'RZ', 'SX', 'SY', 'W', 'H']
 MK8_AXES = {'y': (40, 72, 64, 1, 9, 7, 'ty', 'h', 'sy'), 'x': (36, 68, 60, 0, 8, 6, 'tx', 'w', 'sx')}   # translation, size, scale: offsets, targets, keys
 
 
-def mk8_minimap(raw, size, log, what):
+def mk8_minimap(raw, size, log, what, r=None):
     """PEANUTS(personal build fold13): Common/Mush/UI.bin, the mini-map's place. Its MMIU table (course x 11 screen modes, 20 bytes: scale, x, y, icon scale,
     alpha) is what the race pages copy to rc_TvMap_00's RootPane each race (0x533368 -> 0x532c54 / 0x532c74 setScale / setTranslate, also 0x53646c and
     0x54cb44); L_TVMap, its part in rc_RaceView_Cmn_00, stays at (0,0). A map at the right side (x >= 0.19 x 1280: 1P (455,-40) / (455,-190), battle 1P
@@ -569,7 +593,7 @@ def mk8_minimap(raw, size, log, what):
         for k in range(cols * rows):
             o = base + 20 * k
             x, y = struct.unpack_from('<ff', raw, o + 4)
-            if x < MK8_THR * 1280 or abs(y) > 360: continue
+            if x < ((r.at[1] / 1280) if r and r.at else MK8_THR) * 1280 or abs(y) > 360: continue
             struct.pack_into('<ff', out, o + 4, x + dx, y - dy if y < 0 else y + dy); changed += 1
         log.append(f'  {what}: mini-map MMIU {rows} courses x {cols} modes: {changed} side maps by ({dx:+.0f}, {-dy:+.0f})')
     return bytes(out), changed
@@ -577,9 +601,12 @@ def mk8_minimap(raw, size, log, what):
 
 
 
-def mk8(raw, size, log, what):
-    """UI/cmn/race.sarc for the layer size (a height, or (W, H)): (new bytes, number of panes changed); fold13: Common/Mush/UI.bin, mk8_minimap"""
-    if raw[:4] == b'IUIU': return mk8_minimap(raw, size, log, what)
+def mk8(raw, size, log, what, ru=None):
+    """A SARC of Yaz0 layout archives (Mario Kart 8 Deluxe's UI/cmn/race.sarc) for the layer size (a height, or (W, H)) and the profile's rules
+    (hud_fill.Rules): (new bytes, number of panes changed); fold13: Common/Mush/UI.bin, mk8_minimap"""
+    ru = ru or hud_fill.Rules()
+    fy_, fx_ = ((ru.at[0] / 720), (ru.at[1] / 1280)) if ru.at else (MK8_THR, MK8_THR)
+    if raw[:4] == b'IUIU': return mk8_minimap(raw, size, log, what, ru)
     if raw[:4] != b'SARC' or raw[6:8] != b'\xff\xfe': raise Error(f'{what}: not a little-endian SARC')
     W_, H_ = hud_fill.size_of(size)
     k_h, k_w = H_ / 720.0, W_ / 1280.0
@@ -617,15 +644,15 @@ def mk8(raw, size, log, what):
         d = dec[n]; fs = [(x, y, bytes(d[x:x + 4])) for _m, x, y in sarc_list(d)]
         fx, fy = [(x, y) for x, y, m in fs if m == b'FLYT'][0]
         fl = bytes(d[fx:fy]); ps = info[lay][1]   # fold13: the panes read above (each part knows its layout)
-        move_ok = any(lay.startswith(m) for m in MK8_MOVE); plans = []
+        move_ok = ru.is_edge(lay); plans = []
         if H_ != 720:
             dropped = []; tmap = {}
-            blocks = []; plans.append(('y', tmap) + mk8_plan(fl, ps, info[lay][2], in_sarc, move_ok, dropped, tmap, k_h, sub, blocks))
+            blocks = []; plans.append(('y', tmap) + mk8_plan(fl, ps, info[lay][2], in_sarc, move_ok, dropped, tmap, k_h, sub, blocks, fy_, ru.hold))
             for t in blocks: log.append(f'  {lay}: block along y, {t}')
             if dropped: log.append(f'  {lay}: lists left in place: ' + ' '.join(dropped))
         if W_ != 1280:   # fold13: the sides of a wider layer
             dropped = []; tmap = {}
-            blocks = []; plans.append(('x', tmap) + mk8_plan_x(fl, ps, info[lay][2], in_sarc, move_ok, dropped, tmap, k_w, sub, blocks))
+            blocks = []; plans.append(('x', tmap) + mk8_plan_x(fl, ps, info[lay][2], in_sarc, move_ok, dropped, tmap, k_w, sub, blocks, fx_, ru.hold))
             for t in blocks: log.append(f'  {lay}: block along x, {t}')
             if dropped: log.append(f'  {lay}: lists left in place along x: ' + ' '.join(dropped))
         if not any(mv or gr or sc for _ax, _t, mv, gr, sc in plans): datas.append(r); continue
@@ -679,7 +706,7 @@ W3_KEYS = (('Resolution="1280x720"', 'Resolution="{w}x{h}"'), ('ForcedRendererRe
            ('ForcedRendererResolutionHeight = 720', 'ForcedRendererResolutionHeight = {h}'))
 
 
-def w3ini(raw, size, log, what):
+def w3ini(raw, size, log, what, r=None):
     """bin/config/platform/nx/rendering.ini for the layer size (a height, or (W, H)): (new bytes, number of keys changed)"""
     W_, H_ = hud_fill.size_of(size)
     # fold13o: 1280x1154 crashed at the start (main+0x85b210 read null after an allocation); 800x720 (inside 1280x720) ran but looked poor.
@@ -694,7 +721,7 @@ def w3ini(raw, size, log, what):
     return t.encode('utf-8'), len(W3_KEYS)
 
 
-def w3(raw, size, log, what):
+def w3(raw, size, log, what, r=None):
     """PEANUTS(personal build fold13): hud_fill_engine w3: rendering.ini (the renderer at the layer's size: w3ini) and content/content0/bundles/startup.bundle
     (hud_anchors' anchors at the top and bottom edges of a taller layer, rewritten in place: dm/tools/hud_w3.py). A wider layer keeps the bundle as it is
     (the HUD's own 21:9 frame does it): the same bytes come back, and hud_fill.make writes nothing for them"""
