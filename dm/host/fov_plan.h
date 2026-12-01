@@ -68,6 +68,7 @@ struct fov_row {
   uint32_t expected, word;
   char layout;   // cam_matrix: 'A' or 'B'
   uint8_t reg, ysign, nskip, native;   // Xn; ysign 1 for ysign=-; the skip= fields; native 1 for native (fold13l)
+  uint8_t fill;   // fold13v: "fill": Fill keep width only (fov_cam_keep), the field of view and View height left to the plan's other rows
   uint16_t imm, skip_off[FOV_CAM_SKIPS];
   uint32_t skip_val[FOV_CAM_SKIPS];   // the float's bits
 };
@@ -214,6 +215,16 @@ static inline void fov_cam_native(double shape, float v[4]) {
 }
 // cam_matrix's page values for a picture shape s = w / h (0: Fit, 16:9): ax, ay, then the 16:9 band. A wider screen keeps the vertical field of
 // view (Hor+), a taller one the 16:9 horizontal one and gains height (Vert+): the picture never zooms in
+// fold13v: Fill keep width (a cam_matrix row's "fill" field). The game's aspect_plan rows already give its camera the screen's shape s (it keeps the
+// vertical field of view: on a screen taller than 16:9 the sides are cut, Hor-); with keep width on, the stub takes matrices of shape s and scales
+// P00 and P11 by s / (16/9): the 16:9 width is back and more shows above and below (Vert+). A wider screen is already Hor+ (x 1). Off, or at Fit
+// (s 0: the camera at 16:9), the band is empty and the stub leaves every matrix as the game made it
+static inline void fov_cam_keep(double shape, int on, float v[4]) {
+  if (on && shape > 0)
+    fov_cam_native(shape, v);
+  else
+    v[0] = v[1] = 1.0f, v[2] = v[3] = 0.0f;
+}
 static inline void fov_cam_values(double shape, float v[4]) {
   const double n = 16.0 / 9.0;
   v[0] = shape > n ? (float)(n / shape) : 1.0f;
@@ -278,22 +289,26 @@ static inline int fov_cam_stub(uint32_t *out, uint64_t at, const struct fov_row 
   }
   for (unsigned k = 0; k < nnext; k++)
     w[nexts[k]] |= ((uint32_t)(i - nexts[k]) & 0x7ffff) << 5;
-  w[i++] = fov_ldr_s(29, 16, pl + FOV_SLOT_K);   // z
-  for (unsigned k = 0; k < 2; k++) {   // P00 *= ax / z, P11 *= ay / z
+  if (!r->fill)
+    w[i++] = fov_ldr_s(29, 16, pl + FOV_SLOT_K);   // z
+  for (unsigned k = 0; k < 2; k++) {   // P00 *= ax / z, P11 *= ay / z (a fill row: ax, ay alone)
     w[i++] = fov_ldr_s(31, 16, pl + (k ? FOV_SLOT_CAM_AY : FOV_SLOT_CAM_AX));
-    w[i++] = fov_fp(FOV_FDIV, 31, 31, 29);
+    if (!r->fill)
+      w[i++] = fov_fp(FOV_FDIV, 31, 31, 29);
     w[i++] = fov_ldr_s(30, 17, k ? 20 : 0);
     w[i++] = fov_fp(FOV_FMUL, 30, 30, 31);
     w[i++] = fov_str_s(30, 17, k ? 20 : 0);
   }
-  w[i++] = fov_ldr_s(31, 16, pl + FOV_SLOT_SHIFT);   // p
-  w[i++] = FOV_FCMP0(31);
-  outs[nout++] = i, w[i++] = 0x54000000u;   // b.eq out: 0 leaves T as it is, bit for bit
-  w[i++] = fov_fp(0x1e202800u, 31, 31, 31);   // fadd s31, s31, s31: 2p, the NDC being 2 high
-  w[i++] = fov_ldr_s(30, 17, W);
-  w[i++] = fov_ldr_s(29, 17, T);
-  w[i++] = (r->ysign ? 0x1f000000u : 0x1f008000u) | (30u << 16) | (29u << 10) | (31u << 5) | 29;   // fmsub (ysign=-: fmadd) s29, s31, s30, s29: T -/+ 2p W
-  w[i++] = fov_str_s(29, 17, T);
+  if (!r->fill) {   // a fill row leaves View height to the plan's shift rows
+    w[i++] = fov_ldr_s(31, 16, pl + FOV_SLOT_SHIFT);   // p
+    w[i++] = FOV_FCMP0(31);
+    outs[nout++] = i, w[i++] = 0x54000000u;   // b.eq out: 0 leaves T as it is, bit for bit
+    w[i++] = fov_fp(0x1e202800u, 31, 31, 31);   // fadd s31, s31, s31: 2p, the NDC being 2 high
+    w[i++] = fov_ldr_s(30, 17, W);
+    w[i++] = fov_ldr_s(29, 17, T);
+    w[i++] = (r->ysign ? 0x1f000000u : 0x1f008000u) | (30u << 16) | (29u << 10) | (31u << 5) | 29;   // fmsub (ysign=-: fmadd) s29, s31, s30, s29: T -/+ 2p W
+    w[i++] = fov_str_s(29, 17, T);
+  }
   for (unsigned k = 0; k < nout; k++)   // out:
     w[outs[k]] |= ((uint32_t)(i - outs[k]) & 0x7ffff) << 5;
   w[i++] = 0x3dc013fdu;   // ldr q29, [sp, #64]
@@ -355,6 +370,10 @@ static inline int fov_cam_fields(char **f, unsigned nf, struct fov_row *r) {
     }
     if (!strcmp(f[i], "native") && !r->native) {   // fold13l: the game's HUD overlay makes it render at the screen's shape (fov_cam_native)
       r->native = 1;
+      continue;
+    }
+    if (!strcmp(f[i], "fill") && !r->fill) {   // fold13v: Fill keep width (fov_cam_keep)
+      r->fill = 1;
       continue;
     }
     if (strncmp(f[i], "skip=", 5) || r->nskip == FOV_CAM_SKIPS || f[i][5] < '0' || f[i][5] > '9')
@@ -451,14 +470,14 @@ static inline int fov_plan_has_cam(const struct fov_plan *plan) {
 // Whether the plan has shift_add or shift_set rows (the in-game panel then shows View height)
 static inline int fov_plan_has_shift(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (fov_kind_shift(plan->row[i].kind) || plan->row[i].kind == 'm')
+    if (fov_kind_shift(plan->row[i].kind) || (plan->row[i].kind == 'm' && !plan->row[i].fill))
       return 1;
   return 0;
 }
 // Whether the plan changes the field of view (adrp/ldr/clamp/cam_matrix rows; word rows alone do not)
 static inline int fov_plan_has_fov(const struct fov_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (strchr("krcHm", plan->row[i].kind))
+    if (strchr("krcHm", plan->row[i].kind) && !(plan->row[i].kind == 'm' && plan->row[i].fill))
       return 1;
   return 0;
 }

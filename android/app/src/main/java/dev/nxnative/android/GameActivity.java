@@ -809,6 +809,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             boolean keepsStart = Profile.of(id) != null && !Profile.of(id).aspectPlanLive(BuildCheck.builds(pack).get("main"));
             String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed() || keepsStart);
             if (shape != null) env.add("DM_VK_PICTURE_ASPECT=" + shape);
+            if (GameSettings.keepingWidth(this, id)) env.add("DM_FILL_KEEP_WIDTH=1");   // PEANUTS(personal build fold13v): Fill keep width (loader.c, cam_matrix fill rows)
             runShape = shape;   // PEANUTS(personal build fold11): HudFill
             shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() || keepsStart ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape));
         }

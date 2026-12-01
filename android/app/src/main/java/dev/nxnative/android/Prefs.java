@@ -107,6 +107,9 @@ final class Prefs {
     static int fovPct(int pct) { return pct >= FOV_MIN && pct <= FOV_MAX ? Math.round(pct / (float) FOV_STEP) * FOV_STEP : 100; }
     static int fovPct(Context c, String titleId) { return fovPct(of(c).getInt(gameKey("fov_pct", titleId), 100)); }
     static void fovPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("fov_pct", titleId), fovPct(pct)).apply(); }
+    /** PEANUTS(personal build fold13v): Display › Fill · keep width (cam_matrix "fill" rows): kept for this game, with Fill */
+    static boolean fillKeepWidth(Context c, String titleId) { return of(c).getBoolean(gameKey("fill_keep_width", titleId), false); }
+    static void fillKeepWidth(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("fill_keep_width", titleId), on).commit(); }
     /** PEANUTS(personal build fold13): the in-game panel's View height, % of the view height the picture moves (shift_add rows, dm/host/fov_plan.h), kept per game; 0 by default */
     static final int SHIFT_MIN = -50, SHIFT_MAX = 50, SHIFT_STEP = 5;
     static int shiftPct(int pct) { return pct >= SHIFT_MIN && pct <= SHIFT_MAX ? Math.round(pct / (float) SHIFT_STEP) * SHIFT_STEP : 0; }

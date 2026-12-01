@@ -764,11 +764,17 @@ final class GameSettings {
             return null;   // no pack yet, or not readable: Fill is offered as the profile has it
         }
     }
-    static String displayLabel(android.content.Context a, String id) { return filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
-    /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
+    static String displayLabel(android.content.Context a, String id) { return keepingWidth(a, id) ? "Fill, keep width" : filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
+    // PEANUTS(personal build fold13v): Display › Fill, keep width: Fill, and on a screen taller than 16:9 the camera keeps the 16:9 width and shows more above
+    // and below (cam_matrix "fill" rows, DM_FILL_KEEP_WIDTH=1) instead of cutting the sides. Offered when the profile has such rows for the pack's main build
+    static final String KEEP_WIDTH_NAME = "Fill, keep width (as Fill; on a taller screen the 16:9 width is kept and more shows above and below)";
+    static boolean keepWidthable(android.content.Context a, String id) { Profile p = Profile.of(id); return p != null && fillable(a, id) && p.keepWidthMatches(mainBuild(a, id)); }
+    static boolean keepingWidth(android.content.Context a, String id) { return filling(a, id) && Prefs.fillKeepWidth(a, id) && keepWidthable(a, id); }
+    /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only), 3 Fill keep width (fold13v). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
     static void setDisplay(android.content.Context a, String id, int w) {
         Prefs.stretch(a, id, w == 1);
-        if (w == 2) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
+        Prefs.fillKeepWidth(a, id, w == 3);   // PEANUTS(personal build fold13v)
+        if (w == 2 || w == 3) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
         else if (filling(a, id)) Prefs.aspect(a, id, null);   // Fit or Stretch after Fill: the game as shipped again
     }
     // PEANUTS end
@@ -776,7 +782,8 @@ final class GameSettings {
         boolean fill = fillable(Profile.of(g.titleId), mainBuild(g));   // PEANUTS: a third choice for a game that can fill (this pack's build, #362)
         boolean guess = fill && Profile.of(g.titleId).aspectUntested;   // PEANUTS: rows nobody has seen on a device (game.tsv aspect_plan_untested)
         String[] names = fill ? new String[] {Prefs.DISPLAY_NAMES[0], Prefs.DISPLAY_NAMES[1], FILL_NAME + (guess ? ". Untested on this game: it may look wrong or not start; pick Fit to go back" : "")} : Prefs.DISPLAY_NAMES;   // PEANUTS
-        new PadFocus.Builder(a).setTitle("Display · " + g.name).setSingleChoiceItems(names, filling(a, g.titleId) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, (x, w) -> {   // PEANUTS: names, Fill
+        if (fill && keepWidthable(a, g.titleId)) { names = java.util.Arrays.copyOf(names, 4); names[3] = KEEP_WIDTH_NAME; }   // PEANUTS(personal build fold13v)
+        new PadFocus.Builder(a).setTitle("Display · " + g.name).setSingleChoiceItems(names, keepingWidth(a, g.titleId) ? 3 : filling(a, g.titleId) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, (x, w) -> {   // PEANUTS: names, Fill, keep width
             setDisplay(a, g.titleId, w);   // PEANUTS: setDisplay (Fill)
             x.dismiss();
             done.run();

@@ -164,7 +164,7 @@ One row per game drives all three settings from the 4x4 float projection matrix 
 REDengine, an in-house one). It is a `fov_plan` row, so it goes in with the other camera rows, and it carries Fill too: with it, Display offers Fill
 (`Profile.camMatrixMatches`) and no `aspect_plan` row is needed for the 3D view.
 
-`fov_plan  <build>  cam_matrix  m0x<site>  <expected>  A|B  x<n>  <offset>  [ysign=-]  [skip=<off>:<float>]  [skip=...]`
+`fov_plan  <build>  cam_matrix  m0x<site>  <expected>  A|B  x<n>  <offset>  [ysign=-]  [native]  [fill]  [skip=<off>:<float>]  [skip=...]`
 
 - `site`: a word just after the matrix's last store, while `x<n>` still holds the object (the matrix is at `x<n> + offset`). It must be a load or
   store that is not PC-relative (the last `str`/`stp`/`st1` of the matrix itself is the best site: it runs first in the stub), or the function's `ret`.
@@ -188,6 +188,17 @@ The page: the factor page of the other rows, with Fill's ax and ay (`FOV_SLOT_CA
 with `DM_FILL_LIVE=1`, by `nxhost_aspect_set` on a fold, a turn or Fit / Fill) and the 16:9 band. With `DM_FOV_LIVE=1` the Field of view and View height
 sliders show (the row counts as both); without it, the plan's `cam_matrix` rows alone are written (100 %, 0) when the game starts with a Fill shape
 or with Fill live, so Fill works on its own.
+
+`fill` (fold13v): Fill keep width, beside a game's `aspect_plan` rows. Those give the 3D camera the screen's shape s and keep its vertical field
+of view, so on a screen taller than 16:9 (the Fold unfolded) the sides are cut (Hor-). A `fill` row takes matrices of shape s (the band follows s)
+and, with keep width on, scales P00 and P11 by s / (16/9): the 16:9 width is back and more shows above and below (Vert+); a wider screen is already
+Hor+ and stays as it is. It never applies the field of view or View height (the plan's own rows do: one source each), and it needs no `word` row.
+Keep width is Display › Fill, keep width (`DM_FILL_KEEP_WIDTH=1` at the start) or the in-game panel's Fill · width (live, `nxhost_keep_width_set`);
+off, or at Fit, the band is empty and every matrix is left as the game made it. Fill rows are not mixed with other `cam_matrix` rows in one plan (the
+loader drops them). sead games: the site is the projection updater's `strh w8,[Xn,#8]` just after the virtual doUpdateMatrix (`ldr x8,[x8,#0x58]`;
+`blr x8`), the matrix at Xn+0xc, `skip=0x98:1 skip=0x9c:10000` for the perspective HUD: Breath of the Wild 1.9.0 m0xeb4498, Super Mario Odyssey
+m0x967ce4 / m0x967d68 / m0x967e00, Mario Kart 8 Deluxe 4.0.1 m0x61b8d8 / m0x61b954 / m0x61b9e8. Culling built from the camera's own fov and aspect
+may pop objects at the new top and bottom edges.
 
 Pitfalls. The stub edits the matrix in place: the site must be where the matrix is made each frame (the producer), not a reader of a matrix nobody
 rewrites, or a field of view would be applied again each frame (Fill alone is caught by the 16:9 band). Whatever the game derives from the matrix

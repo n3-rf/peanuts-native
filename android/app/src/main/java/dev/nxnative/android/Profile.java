@@ -121,6 +121,13 @@ final class Profile {
             if (row.contains(",cam_matrix,") && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;
         return false;
     }
+    /** PEANUTS(personal build fold13v): whether cam_matrix rows with the "fill" field (Fill keep width) name this main build (null: not known, any such row) */
+    boolean keepWidthMatches(String mainBuild) {
+        if (fovPlan.isEmpty()) return false;
+        for (String row : fovPlan.split(";"))
+            if (row.contains(",cam_matrix,") && java.util.Arrays.asList(row.split(",")).contains("fill") && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;
+        return false;
+    }
     /** Whether fov_plan rows name this main build (null: not known, false) */
     boolean fovPlanMatches(String mainBuild) {
         if (fovPlan.isEmpty() || mainBuild == null) return false;
