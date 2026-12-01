@@ -1106,7 +1106,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String[] hudNote = {null};   // PEANUTS(personal build fold11): Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
             String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
             String hudLine = HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
-                    Profile.of(id) != null && java.util.Arrays.stream(Profile.of(id).fovPlan.split(";")).anyMatch(r -> r.contains(",cam_matrix,") && r.contains(",native")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
+                    nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
             if (hudLine != null) env.add(hudLine);
             if (hudNote[0] != null) quietNotes.add(hudNote[0]);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(game.isDirectory() ? game : game.getParentFile(), id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
@@ -1236,7 +1236,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static boolean runFill;   // PEANUTS: this run started with Display > Fill (the screen's own shape asked of the game), for the in-game panel's restart line
     boolean runFill() { return runFill; }   // PEANUTS
     private static boolean fovPlanOk;   // PEANUTS: settingsEnv passed fov_plan rows for this pack's main build
-    private static boolean camPlanOk;   // PEANUTS: and they have cam_matrix rows (the host follows Fill through them: nxhost_aspect_live)
+    private static boolean camPlanOk;
+    /** PEANUTS(personal build fold13u, review): a native cam_matrix row of this main build (an unknown build: none, as the host gets no plan for it then) */
+    static boolean nativeCam(Profile prof, String main) {
+        if (prof == null || main == null || prof.fovPlan.isEmpty()) return false;
+        for (String r : prof.fovPlan.split(";")) if (r.startsWith(main + ",") && r.contains(",cam_matrix,") && r.contains(",native")) return true;
+        return false;
+    }   // PEANUTS: and they have cam_matrix rows (the host follows Fill through them: nxhost_aspect_live)
     private static boolean runFov;   // PEANUTS: this run passed fov_plan rows with DM_FOV_LIVE=1 (the host says whether they applied: Native.fovActive)
     boolean runFov() { return runFov; }
     // PEANUTS(personal build fold13): Fill live. The host's aspect page follows Fill and the window's shape (Native.aspectSet, loader.c nxhost_aspect_set) when

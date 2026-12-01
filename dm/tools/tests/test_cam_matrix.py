@@ -155,7 +155,8 @@ class CamMatrix(unittest.TestCase):
     # 1. the row's fields
     def test_parse(self):
         ok = [row(STR_Q3), row(RET, 'B', 'x19', '64'), row(STR_Q3, 'A', 'x30', '0', 'ysign=-'), row(STR_Q3, 'A', 'x8', '0x1a0', 'skip=0xa0:1', 'skip=164:10000'),
-              row(STR_Q3, 'B', 'x15', '4092', 'skip=0:-2.5e1'), row(0xad000c02), row(0xbd001a3d)]
+              row(STR_Q3, 'B', 'x15', '4092', 'skip=0:-2.5e1'), row(0xad000c02), row(0xbd001a3d),
+              row(0xa94153f3, 'B', 'x21'), row(0xf84107f3, 'B', 'x0')]   # fold13u: a load or write-back of another register
         for s in ok:
             self.assertEqual(self.parse(s), 1, s)
             self.assertEqual(self.parse(s, 'd' * 32), 0, s)   # a row of another build: checked, left out
@@ -166,7 +167,8 @@ class CamMatrix(unittest.TestCase):
                row(STR_Q3, 'A', 'x0', '0x1a0', 'skip=0xa0:nan'), row(STR_Q3, 'A', 'x0', '0x1a0', 'skip=0xa0:inf'), row(STR_Q3, 'A', 'x0', '0x1a0', 'skip=0xa0:1x'),
                row(STR_Q3, 'A', 'x0', '0x1a0', 'skip=0:1', 'skip=4:1', 'skip=8:1'), row(STR_Q3, 'A', 'x0', '0x1a0', 'skip=16384:1'),
                ','.join([BID, 'cam_matrix', 'm0x1000', le(STR_Q3), 'A', 'x0']),   # the offset missing
-               row(0x94000005), row(0x90000008), row(0x36000048), row(0x58000040), row(0x1e211800), row(0xd65f0200), row(0xd61f0100)]   # BL, ADRP, TBZ, LDR literal, FDIV, RET x16, BR
+               row(0x94000005), row(0x90000008), row(0x36000048), row(0x58000040), row(0x1e211800), row(0xd65f0200), row(0xd61f0100),   # BL, ADRP, TBZ, LDR literal, FDIV, RET x16, BR
+               row(0xf9400400), row(0xa94153f3, 'B', 'x19'), row(0xa94153f3, 'B', 'x20'), row(0xf84107f3, 'B', 'x19')]   # fold13u: the moved word changes Xn (a load into it, a write-back)
         for s in bad:
             self.assertEqual(self.parse(s), -1, s)
         self.assertEqual(self.parse(','.join([BID, 'cam_matrix', 'm0x1002', le(STR_Q3), 'A', 'x0', '0'])), -1)   # word aligned
