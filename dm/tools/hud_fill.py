@@ -201,7 +201,11 @@ class Rules:
 
 def rules(g):
     """PEANUTS(personal build fold13u): the profile's Rules (hud_edge, hud_keys, hud_hold, hud_edge_at, hud_fill_member, hud_capture rows)"""
-    edge = [n for v in g.values('hud_edge') for n in ' '.join(v).split()] or None
+    edge = None
+    for v in g.values('hud_edge'):
+        v = ' '.join(v).split()
+        if not v: raise Error(f'{g.id}: an empty hud_edge row: name the layouts (no row: every layout)')
+        edge = (edge or []) + v
     keys = {}
     for v in g.values('hud_keys'):
         v = ' '.join(v).split()
@@ -209,13 +213,16 @@ def rules(g):
         keys[v[0]] = keys.get(v[0], ()) + tuple(v[1:])
     hold = tuple(n for v in g.values('hud_hold') for n in ' '.join(v).split())
     at = None
+    if len(g.values('hud_edge_at')) > 1: raise Error(f'{g.id}: several hud_edge_at rows: one row')
     for v in g.values('hud_edge_at'):
         v = ' '.join(v).split()
+        if len(v) != 2: raise Error(f'{g.id}: hud_edge_at row {v}: <y> <x> in the 1280x720 frame')
         try: at = (float(v[0]), float(v[1]))
         except (IndexError, ValueError): raise Error(f'{g.id}: hud_edge_at row {v}: <y> <x> in the 1280x720 frame') from None
         if not (0 < at[0] < 360 and 0 < at[1] < 640): raise Error(f'{g.id}: hud_edge_at {v}: 0 < y < 360, 0 < x < 640')
     ms = [' '.join(v).strip() for v in g.values('hud_fill_member')]
     if len(ms) > 1: raise Error(f'{g.id}: hud_fill_member rows {ms}: one row')
+    if any(not ' '.join(v).split() for v in g.values('hud_capture') + g.values('hud_hold')): raise Error(f'{g.id}: an empty hud_capture or hud_hold row')
     capture = tuple(n for v in g.values('hud_capture') for n in ' '.join(v).split())
     return Rules(edge, keys, hold, at, ms[0] if ms else None, capture)
 
