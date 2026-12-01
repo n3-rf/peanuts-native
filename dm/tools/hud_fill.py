@@ -13,8 +13,7 @@ pane is looked at as one. A taller size makes the same bytes as before.
 
 Profile rows (dm/games/README.md): hud_fill <height> (one overlay per row), hud_fill_layout <RomFS path>... (the archives, one or more a row),
 hud_fill_force <RomFS path> <pane> up|down (a child of RootPane moved whatever its place: an element that belongs with a moved one),
-hud_fill_engine smo|botw|mk8|w3ini (PEANUTS(personal build fold12): the rules the files get; no row: smo, the rules above). botw and mk8 are other games' layouts;
-w3ini (fold13) The Witcher 3's rendering.ini, its renderer at the layer's size; w3 the same and its HUD anchors (startup.bundle) on a taller layer
+hud_fill_engine smo|botw|mk8 (PEANUTS(personal build fold12): the rules the files get; no row: smo, the rules above). botw and mk8 are other games' layouts;
 (dm/tools/hud_fill_games.py): Zelda: Breath of the Wild's Pack/Bootup.pack (its Layout/Common.sblarc) and Mario Kart 8 Deluxe's UI/cmn/race.sarc, each the
 file its hud_fill_layout row names; hud_fill_force is smo's only.
 Every field rewritten keeps its size: the SARC offsets stay and nothing is rebuilt; the archive is Yaz0-compressed again and checked against the edited bytes.
@@ -175,7 +174,7 @@ def forces(g):
     return f
 
 
-ENGINES = ('smo', 'botw', 'mk8', 'w3ini', 'w3')
+ENGINES = ('smo', 'botw', 'mk8')
 
 
 class Rules:

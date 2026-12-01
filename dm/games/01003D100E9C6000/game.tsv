@@ -45,35 +45,3 @@ shader_groups	/bin/=bin /dlc/=dlc /content/=content
 shader_note	The Witcher 3: Wild Hunt — Complete Edition shaders (REDengine 3 shader caches in content and the DLCs, main, loose .bin files)
 # the game selects near-zero NVN depth (nvnDeviceSetDepthMode, nxnative's log: "depth mode near=0"); offline pipeline bases use main0_z
 depth_mode	zero
-
-# PEANUTS(personal build fold13) begin: Fill, field of view and the HUD at the edges (dm/games/FILL-HUD-FOV.md), static analysis of main 4bc4a8a8 (30/11), not seen
-# on a device yet. CRenderCamera (REDengine 3): fov in degrees (vertical) +0x1c, aspect +0x28, zoom +0x2c, near +0x30, far +0x34; Set 0x1ec864 -> CalculateMatrices 0x1eb524.
-# The game camera: 0x383e60 builds it each frame from the camera director (fov [dir+0xa0], aspect = the viewport's width / height, zoom 1) for the world (0x37edf8).
-# fold13l: Fill, field of view and View height on the camera matrix (cam_matrix, dm/host/fov_plan.h), the game camera only. CalculateMatrices (0x1eb524, every
-# CRenderCamera) builds the projection at +0x180, layout B (D3D row vectors: P00 +0x180, P11 +0x194, T = m[2][1] +0x1a4 (the TAA offset y), W +0x1ac = 1.0,
-# P33 +0x1bc = 0); its last store, str s0,[x19,#0x1a4] at 0x1eb9e0, is the site. The game camera is told apart by its zoom (+0x2c): 0x383e60 makes it
-# 1.0000001 (0x3f800001, no visible change) where every other camera keeps 1.0, which skip=0x2c:1 leaves alone; its copies (frame info, SetSubpixelOffset)
-# copy the zoom and build their matrices again through the same site. Room for the zoom in 0x383e60: the two flag bytes +0xac/+0xad read as one LDRH and
-# stored back as one STRH at +0x274 after Set (both callers made the camera with 0x1eb384, which clears +0x274/+0x275; the flags are 0 or 1).
-# native: with Prepare's HUD overlay the game renders at the screen's shape (rendering.ini below): the stub then takes matrices of that shape, Vert+
-# when taller than 16:9 (the 16:9 width kept, more above and below), Hor+ as it is when wider; without the overlay, Fill on the 16:9 picture
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	cam_matrix	m0x1eb9e0	60a601bd	B	x19	0x180	skip=0x2c:1	native
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e90	16b04239	16584179
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383e9c	15b44239	09f0a752
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea0	04102e1e	29008072
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea4	e00313aa	2401271e
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ea8	6fa2f997	e00313aa
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eac	76000034	6ea2f997
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb0	28008052	76ea0479
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb4	68d20939	1f2003d5
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383eb8	75000034	1f2003d5
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ebc	28008052	1f2003d5
-fov_plan	4bc4a8a814fd46a4831b3aa8e689886b	word	m0x383ec0	68d60939	1f2003d5
-# HUD at the edges: the Scaleform HUD picks its 16:9, 4:3 or 21:9 frame from the viewport's size (hud_anchors.redswf); Prepare's overlay of rendering.ini makes the
-# port's forced 1280x720 renderer the screen's layer size (dm/tools/hud_fill_games.py w3ini): 7:3 folded is its 21:9 frame. More pixels: watch memory and speed
-# fold13j: and on a taller screen (the unfolded Fold) hud_anchors.redswf's anchors at its top and bottom edges: startup.bundle with that one entry
-# rewritten in place (same size, CRC32 and stored zstd size: TOC and metadata.store unchanged; dm/tools/hud_w3.py), 65 MB in each taller overlay
-hud_fill_engine	w3
-hud_fill_layout	bin/config/platform/nx/rendering.ini
-hud_fill_layout	content/content0/bundles/startup.bundle
-# PEANUTS(personal build fold13) end

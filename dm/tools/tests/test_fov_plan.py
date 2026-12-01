@@ -164,7 +164,7 @@ int main(void) {
                 if r[2]=='shift_op': self.assertEqual(w&0xffffec00,0x1e3f2800,r);self.assertNotEqual(w&31,31,r)
                 if r[2] in ('fn_tanf','fn_atanf'): self.assertEqual(r[4],r[5],r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,48)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6), The Witcher 3 12 (cam_matrix 1 + its zoom mark 11)
+        self.assertEqual(seen,36)   # Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')

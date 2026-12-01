@@ -201,16 +201,13 @@ Finding the site. In a disassembler (Ghidra, IDA, Binary Ninja, or `llvm-objdump
    `(f+n)/(n-f)` and a `2fn/(n-f)`. With sead it is `PerspectiveProjection::doUpdateMatrix` (`dm/tools/find_sead_projection.py` finds it; the
    matrix is in the projection object, layout A). Unity: `Matrix4x4f::SetPerspective` / `Camera::GetProjectionMatrix` in the native code (the
    −1 at +44, layout B). Unreal: the end of `FMinimalViewInfo::CalculateProjectionMatrix` (layout B, reversed Z), and set `bConstrainAspectRatio` to 0
-   with a `word` row or the engine adds black bars. REDengine (The Witcher 3): the function that rebuilds the camera each frame.
+   with a `word` row or the engine adds black bars.
 2. Find the last store of the 16 floats (`stp q?,q?,[x?,#..]`, `st1 {v?.4s-v?.4s}`, `str s?`): its base register and offset are `x<n>` and the
    offset (minus the store's own position in the matrix). Use that store as the site when it is not PC-relative, else the next load or store, or
    the `ret` if the function ends there and `x<n>` still holds the object.
 3. Check on a device that the matrix is the one drawn (not a copy made before the site), that touches and aims still hit (screen-to-world uses the
    inverse: it must be built after the site), and fold, turn and move the sliders while playing.
 
-The Witcher 3 (REDengine): its Fill only set the camera's aspect to the screen's (width / height), which on a near-square screen keeps the 16:9
-vertical field of view and crops the sides. A `cam_matrix` row on its camera's matrix keeps the Fit width and adds the top and bottom (Vert+), and
-gives it a field of view and View height. Its site is still to be found (no row yet).
 
 ## Tests
 
