@@ -110,9 +110,9 @@ final class HudFill {
     static void noteShape(File filesDir, int widthPx, int heightPx, boolean asShown) {
         if (filesDir == null || widthPx <= 0 || heightPx <= 0) return;
         int w = asShown ? widthPx : Math.max(widthPx, heightPx), h = asShown ? heightPx : Math.min(widthPx, heightPx);
-        if (Math.abs((double) w / h / K169 - 1) < 0.02) return;
-        int a = w, b = h; while (b != 0) { int t = a % b; a = b; b = t; }
-        String shape = (w / a) + ":" + (h / a);
+        // fold13u (review): the shape a start uses (ScreenShape.ratio: near 16:9 none, below 0.8 4:5, above 3.99 399:100), so Prepare makes the overlay the start looks for
+        String shape = ScreenShape.ratio(w, h, false);
+        if (shape == null) return;
         File f = new File(filesDir, SHAPES);
         List<String> lines = new java.util.ArrayList<>();
         try { if (f.isFile()) for (String l : java.nio.file.Files.readAllLines(f.toPath())) if (!l.trim().isEmpty() && !l.startsWith("#") && !l.trim().equals(shape)) lines.add(l.trim()); }

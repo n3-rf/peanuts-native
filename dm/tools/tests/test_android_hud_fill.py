@@ -171,7 +171,7 @@ class Jvm(unittest.TestCase):
     def test_jvm(self):
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
-            srcs = [SRC / f'{n}.java' for n in ('HudFill',)]
+            srcs = [SRC / f'{n}.java' for n in ('HudFill', 'ScreenShape')]
             r = subprocess.run(['javac', '-Xlint:all,-try', '-Werror', '-encoding', 'UTF-8', '-d', str(d / 'classes'), *map(str, srcs), str(TEST)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.nxnative.android.HudFillJvmTest', str(d / 'run')], capture_output=True, text=True)
