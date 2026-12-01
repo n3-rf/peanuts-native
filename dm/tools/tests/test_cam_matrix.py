@@ -330,6 +330,17 @@ class CamMatrix(unittest.TestCase):
             self.assertEqual([bits(x) for x in self.run_stub(site, st, self.page(w, h, 100, 0, mode='keep'), o)], [bits(x) for x in o])
         self.assertEqual(runs, 8)
 
+    # fold13x: fovy_keep rows (Fill keep width at the camera's angle): a BL or B site, s0..s7, and the plan's fn_tanf / fn_atanf rows. The stub is run on
+    # the three games' own code by tmp-fill-pr/keepemu/kemu.py (their mains are not in the repository)
+    def test_fovy_keep_parse(self):
+        fn = f'{BID},fn_tanf,m0x1800,d03e00b0,d03e00b0;{BID},fn_atanf,m0x1810,d03e0090,d03e0090'
+        ok = lambda site, reg: f'{BID},fovy_keep,m0x1000,{site},{reg};' + fn
+        self.assertEqual(self.parse(ok('6f1bf797', 's0')), 3)   # a BL
+        self.assertEqual(self.parse(ok('c23f0614', 's2')), 3)   # a B (a tail call)
+        self.assertEqual(self.parse(ok('6f1bf797', 's8')), -1)
+        self.assertEqual(self.parse(ok('1f2003d5', 's0')), -1, 'not a branch')
+        self.assertEqual(self.parse(f'{BID},fovy_keep,m0x1000,6f1bf797,s0'), -1, 'no tanf / atanf rows')
+
     def check_meaning(self, name, layout, mem, got, s, z, p, ysign=False):
         """The formulas' meaning: tan of the half angles (1 / P00, 1 / P11) Hor+ / Vert+ times z, the picture's shape s, and NDC y moved by -2p."""
         tx0, ty0, tx, ty = 1 / abs(mem[0]), 1 / abs(mem[5]), 1 / abs(got[0]), 1 / abs(got[5])

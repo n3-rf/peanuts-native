@@ -82,8 +82,12 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x968520	01b840bd	21283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x968550	01b840bd	21283f1e
-# fold13v: Fill keep width (Display › Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel): the projection updater just after doUpdateMatrix, matrix at +0xc of the sead::Projection, Vert+ on a screen taller than 16:9; the perspective HUD (near 1, far 10000) left alone
-fov_plan	b424be150a8e7d78701cbe7a439d9ebf	cam_matrix	m0x967ce4	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
-fov_plan	b424be150a8e7d78701cbe7a439d9ebf	cam_matrix	m0x967d68	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
-fov_plan	b424be150a8e7d78701cbe7a439d9ebf	cam_matrix	m0x967e00	c8120079	A	x22	0xc	fill	skip=0x98:1	skip=0x9c:10000
+# fold13x: Fill keep width (Display > Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel) at the camera's own angle: the call that hands the
+# game camera's vertical field of view (radians, after the Field of view rows) to its sead projection gets 2 atan(tan(a/2) x (16/9) / shape) on a
+# screen taller than 16:9, so its lighting and shadows agree (fold13v scaled the matrix alone: shadows slid). The game's tanf and atanf (PLT)
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fovy_keep	m0x5adf58	c23f0614	s2
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fovy_keep	m0x5ae098	723f0694	s2
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fovy_keep	m0x7b3518	8e2afe97	s0
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fn_tanf	m0xa28620	b04900f0	b04900f0
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fn_atanf	m0xa28ff0	b04900f0	b04900f0
 # PEANUTS(personal build fold12) end
