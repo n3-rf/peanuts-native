@@ -1206,6 +1206,7 @@ public final class PackService extends Service {
         stepLog(j, s + ": " + mem.why);
         if (j.memLevel() > 0 && (s.equals("split") || s.equals("shaders"))) j.stepNote(s, "slower this time, to use less memory");
         PackEngine.setenv("DM_GAME", j.titleId());
+        PackEngine.setenv("PN_HUD_SHAPES", String.join(",", HudFill.shapes(getExternalFilesDir(null))));   // PEANUTS(personal build fold13u, review): the screens seen, wherever the pack is (a build folder's has no packs folder above it)
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
         // PEANUTS: the split's J is its process pool, one worker per fast core (CpuCores), the workers nxpack_worker (dm/peanuts/pack_worker, unpacked with the Python home) run

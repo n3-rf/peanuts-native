@@ -586,6 +586,7 @@ def mk8_minimap(raw, size, log, what, r=None):
     n, hsz = struct.unpack_from('<HH', raw, 8)
     out = bytearray(raw); changed = 0
     for s in range(n):
+        seen = changed   # fold13u (review): each section's own count in its log line
         so = hsz + struct.unpack_from('<I', raw, 0x10 + 4 * s)[0]
         if raw[so:so + 4] != b'MMIU': continue
         cols, rows = struct.unpack_from('<HH', raw, so + 4); base = so + 0x10
@@ -595,7 +596,7 @@ def mk8_minimap(raw, size, log, what, r=None):
             x, y = struct.unpack_from('<ff', raw, o + 4)
             if x < ((r.at[1] / 1280) if r and r.at else MK8_THR) * 1280 or abs(y) > 360: continue
             struct.pack_into('<ff', out, o + 4, x + dx, y - dy if y < 0 else y + dy); changed += 1
-        log.append(f'  {what}: mini-map MMIU {rows} courses x {cols} modes: {changed} side maps by ({dx:+.0f}, {-dy:+.0f})')
+        log.append(f'  {what}: mini-map MMIU {rows} courses x {cols} modes: {changed - seen} side maps by ({dx:+.0f}, {-dy:+.0f})')
     return bytes(out), changed
 
 

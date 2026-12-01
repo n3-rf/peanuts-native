@@ -670,6 +670,7 @@ final class Ondevice {
         /** PEANUTS(personal build fold13): the HUD overlays of sizes from i on, one job at a time (HudMakeUi, PackService), then done; false with none to make */
         boolean makeHuds(DumpCheck.Result r, File packDir, java.util.List<String> sizes, int i, Runnable done) {
             if (i >= sizes.size()) { if (i > 0) done.run(); return i > 0; }
+            if (a.isFinishing() || a.isDestroyed()) { android.util.Log.i("nxpack", "hud: the window went away (a fold, an unfold?): the other sizes at the next Prepare again"); return true; }   // fold13u (review): no sheet on a gone activity
             Runnable next = () -> makeHuds(r, packDir, sizes, i + 1, done);
             if (!dev.peanuts.build.HudMakeUi.make(a, r.titleId, packDir, r.dump, r.version, sizes.get(i), next)) next.run();
             return true;

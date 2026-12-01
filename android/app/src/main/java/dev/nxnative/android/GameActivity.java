@@ -1875,7 +1875,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         noteShape();
     }
 
-    @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
+    @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); noteShape(); }   // fold13u (review): a start held upright notes its shape too   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
     @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); fillLiveUpdate(); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD); fold13: Fill live
     @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
