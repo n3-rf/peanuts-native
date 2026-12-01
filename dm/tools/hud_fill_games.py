@@ -27,7 +27,9 @@ of siblings the rule cuts (their content boxes, a part's drawn from its own layo
 when a member left is fixed (a pane at its parent's centre whose content is at the edge, or the mini-map), else moves as a whole. botw: the block beside the
 mini-map (Pa_Sensor, Pa_SoundGauge, Pa_TempMeter, Pa_Time with Pa_Weather's content) stays along y, as the mini-map does, and so do panes of other HUD
 layouts in that corner beside it (EnergyMeterDLC_00, Time_00), along x as along y (fold13r: the mini-map's keys, BOTW_MAP_KEYS, are no longer moved:
-moved, the Fold showed no mini-map)."""
+moved, the Fold showed no mini-map). fold13t: the mini-map's keys move again (BOTW_MAP_KEYS) and the block beside it goes with it, along x as along y;
+it needs the game's aspect_plan rows of fold13t (sub_f66f0c, the ScissorOn panes' scissor in the 2D projection's frame): without them the game
+computes the scissor of N_Cut_00 / N_Cut_01 in the 1280x720 frame buffer and skips a window below y -360 (the map drew nothing)."""
 import re
 import struct
 
@@ -152,7 +154,7 @@ BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00',
 # AppMap_00_MiniMap.bflan N_Cut_00 / N_Cut_01 TX 0 -> 510 (TY 0 -> -240), AppMapDungeon_00_MiniMap.bflan N_MiniMap_00 TX 0, 0 -> 410 (TY -216).
 # On a wider layer their keys at a side (|x| >= 250) move with the side panes, on a taller one (fold13f) their keys low (|y| >= 140) go down with the
 # bottom panes and the block beside the mini-map goes with it (the Fold showed the map high and the sensors low); the keys at the centre (the full-screen
-# map) stay
+# map) stay. fold13r stopped it (the map vanished), fold13t moves them again with the scissor rows (game.tsv, sub_f66f0c)
 BOTW_MAP_KEYS = {'AppMap_00': ('N_Cut_00', 'N_Cut_01'), 'AppMapDungeon_00': ('N_MiniMap_00',)}
 
 
@@ -185,7 +187,7 @@ def botw_plan(ps, hud, dy, q, sub=None, blocks=None):
     for i in list(shift):   # a column: a visible sibling at the same x on the same side follows (the champion icons under the hearts)
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['tx'] - ps[i]['tx']) < 1 and ps[k]['vis'] and ps[k]['ty'] * shift[i] > 0: shift[k] = shift[i]
-    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks)   # fold13r: the block stays with the mini-map (its keys are not moved: the map then drew nothing)
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False)   # fold13t: the block moves with the mini-map (its keys moved, BOTW_MAP_KEYS)
     return shift, resize, skipped
 
 
@@ -218,7 +220,7 @@ def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None):
     for i in list(shift):   # a row: a visible sibling at the same y on the same side follows
         for k in kids.get(ps[i]['parent'], []):
             if k not in shift and k not in resize and abs(ps[k]['ty'] - ps[i]['ty']) < 1 and ps[k]['vis'] and ps[k]['tx'] * shift[i] > 0: shift[k] = shift[i]
-    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks)   # fold13r: as along y
+    if sub: botw_blocks(ps, kids, stops, shift, sub, blocks, held=False)   # fold13t: as along y
     return shift, resize, skipped
 
 
@@ -308,7 +310,9 @@ def botw_blarc(b, size, log):
             if W != 1280: struct.pack_into(e + 'f', b, l1 + 12, float(W))
             changed += 1
         _a, t_off, s_off, t_tgt, s_tgt, t_key, s_key, t_lab, s_lab = hud_fill.AXES[ax]
-        side_keys = ()   # fold13r: BOTW_MAP_KEYS no longer moved: with N_Cut_00/01 moved the Fold showed no mini-map at all (the code draws the map at its own place)
+        # fold13t: the mini-map's keys at the edge move (fold13r had stopped it: N_Cut_00 / N_Cut_01 are ScissorOn panes, whose scissor the game computed in
+        # the 1280x720 frame buffer and not in the taller projection, so a window below y -360 was skipped; the aspect_plan rows of sub_f66f0c fix that)
+        side_keys = BOTW_MAP_KEYS.get(lay, ())
         if not (shift or resize or skipped or side_keys): continue
         dy_by, sh_by = {}, {}
         for i, d in sorted(shift.items()):

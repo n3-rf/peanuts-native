@@ -2,7 +2,8 @@
 edge pane moved with its TY keys, a centred one kept, a full-screen picture made taller, the members not edited kept byte for byte; make() choosing the engine
 from the profile's rows; and, when the extracted files and the overlays validated on a Fold are on this machine, the same bytes as those at 1152.
 fold13: the wider layer (side panes moved along x with their TX keys, full-screen pictures made wider, botw's lyt1 W x 720), hud_fill.layer_size, and the
-blocks of siblings the rule cut (botw: the block beside the mini-map stays, with what other layouts draw beside it; a block without a fixed member moves)."""
+blocks of siblings the rule cut (botw: the block beside the mini-map stays, with what other layouts draw beside it; a block without a fixed member moves).
+fold13t: botw's mini-map keys (BOTW_MAP_KEYS) move again, and the block beside the mini-map with them."""
 import struct
 import sys
 import tempfile
@@ -99,6 +100,8 @@ def botw_blocks_pack():
         ('blyt/Time_00.bflyt', flyt(*kids(pane(b'pan1', 'N_InOut_00', 0, 0), *kids(pane(b'wnd1', 'W_Base_00', 442, -294, 246, 32),
                                                                                     pane(b'txt1', 'T_Time_00', 478, -294, 120, 28))))),
         ('blyt/Rupee_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Rupee_00', 480, 280)))),
+        ('blyt/AppMap_00.bflyt', flyt(*kids(pane(b'pan1', 'N_Cut_00', 0, 0, 1500, 720), pane(b'pan1', 'N_Other_00', 0, 0)))),   # fold13t: the mini-map
+        ('anim/AppMap_00_MiniMap.bflan', flan(('N_Cut_00', 0, [0, 510]), ('N_Cut_00', 1, [0, -240]), ('N_Other_00', 0, [0, 510]), ('N_Other_00', 1, [0, -240]))),
     ])
     return sarc([('Layout/Common.sblarc', hud_fill.yaz0_encode(common, b'\0\0\x10\0'))], align=0x2000)
 
@@ -194,21 +197,26 @@ class Botw(unittest.TestCase):
             b = hud_fill.yaz0_decode(members(G.botw(pack, size, log, 'P')[0])['Layout/Common.sblarc'])
             ents = {k: (a, z) for k, a, z in G.sarc_list(b)}
             ps = pane_map(b, ents['blyt/MainScreen_00.bflyt'][0])
-            self.assertEqual((ps['P_Sensor_00']['ty'], ps['P_Sensor_00']['tx'], ps['P_Clock_00']['ty'], ps['P_Clock_00']['tx']), (-240.0, 390.0, -280.0, 340.0),
-                             f'{size}: the block beside the mini-map stays (the part at the centre draws by it)\n' + '\n'.join(log))
-            self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Sensor_00', 1)], [-240.0, -230.0])
+            dx, dy = (d, 0.0) if ax == 'tx' else (0.0, d)   # fold13t: the block goes with the mini-map, along x and along y
+            self.assertEqual((ps['P_Sensor_00']['ty'], ps['P_Sensor_00']['tx'], ps['P_Clock_00']['ty'], ps['P_Clock_00']['tx'], ps['Pa_W_00']['tx'], ps['Pa_W_00']['ty']),
+                             (-240.0 - dy, 390.0 + dx, -280.0 - dy, 340.0 + dx, dx, -dy),
+                             f'{size}: the block beside the mini-map goes with it (the part at the centre draws by it)\n' + '\n'.join(log))
+            self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Sensor_00', 1)], [-240.0 - dy, -230.0 - dy])
+            k = keys(b, *ents['anim/AppMap_00_MiniMap.bflan'])
+            self.assertEqual((k[('N_Cut_00', 0)], k[('N_Cut_00', 1)], k[('N_Other_00', 0)], k[('N_Other_00', 1)]), ([0.0, 510.0 + dx], [0.0, -240.0 - dy], [0.0, 510.0], [0.0, -240.0]),
+                             'the mini-map: its key at the edge moves, the full-screen map (key at the centre) stays, another pane of AppMap_00 is left')
             up, near = ps['P_Up_00'], ps['P_Near_00']
             if ax == 'ty':
                 self.assertEqual((up['ty'], near['ty'], ps['P_Far_00']['ty']), (150.0 + d, 110.0 + d, 100.0), 'the block moves as one, a pane apart stays')
                 self.assertEqual(keys(b, *ents['anim/MainScreen_00_In.bflan'])[('P_Near_00', 1)], [110.0 + d])
             else: self.assertEqual((up['tx'], near['tx'], ps['P_Far_00']['tx']), (-400.0 - d, -440.0 - d, -100.0))
             t = pane_map(b, ents['blyt/Time_00.bflyt'][0])
-            self.assertEqual((t['W_Base_00'][ax], t['T_Time_00'][ax]), ((442.0, 478.0) if ax == 'tx' else (-294.0, -294.0)), 'another layout drawn by the block stays')
+            self.assertEqual((t['W_Base_00'][ax], t['T_Time_00'][ax]), ((442.0 + d, 478.0 + d) if ax == 'tx' else (-294.0 - d, -294.0 - d)), 'another layout drawn by the block goes with it')
             r = pane_map(b, ents['blyt/Rupee_00.bflyt'][0])['P_Rupee_00']
             self.assertEqual(r[ax], (280.0 if ax == 'ty' else 480.0) + d, 'a corner away from the block moves')
-            self.assertIn(f'  MainScreen_00: block along {ax[1]}, stay: P_Sensor_00* P_Clock_00* Pa_W_00', log)
+            self.assertIn(f'  MainScreen_00: block along {ax[1]}, move: P_Sensor_00* P_Clock_00* Pa_W_00', log)
             if ax == 'ty': self.assertIn('  MainScreen_00: block along y, move: P_Up_00* P_Near_00', log)
-            else: self.assertFalse([l for l in log if 'move:' in l], 'both beyond 250 along x: not cut')
+            else: self.assertFalse([l for l in log if 'P_Up_00' in l and 'block' in l], 'both beyond 250 along x: not cut')
 
     def test_make(self):
         pack, _common = botw_pack()
@@ -221,9 +229,9 @@ class Botw(unittest.TestCase):
             g.rows.append(('hud_fill_force', ['Pack/Bootup.pack', 'N_All_00', 'up']))
             with self.assertRaises(hud_fill.Error): hud_fill.make(str(d / 'romfs'), d / 'out', g)
 
-    # fold13: the panes of the block beside the mini-map (placed by the code, it stays in the 720 frame), which the Fold's overlay had moved down
-    KEPT = {'MainScreen_00': ('Pa_Sensor_00', 'Pa_SoundGauge_00', 'Pa_TempMeter_00', 'Pa_Time_00'), 'EnergyMeterDLC_00': ('N_EnergyMeterDLC_00',),
-            'Time_00': ('W_Base_00', 'T_Time_00')}
+    # fold13t: what the Fold's overlay (made before the mini-map was found) did not move: the mini-map's keys and the centred part that draws the weather
+    # icon beside it (the block beside the mini-map, which that overlay had moved down, goes down again with the map)
+    MOVED = {'MainScreen_00': ('Pa_Weather_00',), 'AppMap_00': ('N_Cut_00', 'N_Cut_01'), 'AppMapDungeon_00': ('N_MiniMap_00',)}
 
     @unittest.skipUnless(BOTW_SRC.is_file() and BOTW_REF.is_file(), 'no BOTW 1.9.0 Bootup.pack and its Fold overlay here')
     def test_reference(self):
@@ -237,20 +245,21 @@ class Botw(unittest.TestCase):
         got, want, orig = (bytearray(hud_fill.yaz0_decode(m[G.BOTW_MEMBER])) for m in (a, b, members(src)))
         ents = {k: (x, y) for k, x, y in G.sarc_list(want)}
         changed = []
-        for lay, names in self.KEPT.items():   # the reference with those panes and their TY keys as in the original
-            ps, po = pane_map(want, ents[f'blyt/{lay}.bflyt'][0]), pane_map(orig, ents[f'blyt/{lay}.bflyt'][0])
+        for lay, names in self.MOVED.items():   # the reference with those panes and their TY keys as the tool makes them
+            ps, pg = pane_map(want, ents[f'blyt/{lay}.bflyt'][0]), pane_map(got, ents[f'blyt/{lay}.bflyt'][0])
             for nm in names:
-                struct.pack_into('<f', want, ps[nm]['d'] + 40, po[nm]['ty']); changed.append(f'{lay} {nm} y {ps[nm]["ty"]:.0f} -> {po[nm]["ty"]:.0f}')
+                if ps[nm]['ty'] != pg[nm]['ty']: struct.pack_into('<f', want, ps[nm]['d'] + 40, pg[nm]['ty']); changed.append(f'{lay} {nm} y {ps[nm]["ty"]:.0f} -> {pg[nm]["ty"]:.0f}')
             for k, (x, y) in ents.items():
                 if not (k.startswith(f'anim/{lay}_') and k.endswith('.bflan')): continue
                 for nm, tgt, ka, nk in hud_fill.pane_keys(bytes(want[x:y])):
-                    if tgt == 1 and nm in names: want[x + ka:x + ka + 12 * nk] = orig[x + ka:x + ka + 12 * nk]; changed.append(f'  {k} {nm} TY ({nk} keys)')
+                    if tgt == 1 and nm in names and want[x + ka:x + ka + 12 * nk] != got[x + ka:x + ka + 12 * nk]:
+                        want[x + ka:x + ka + 12 * nk] = got[x + ka:x + ka + 12 * nk]; changed.append(f'  {k} {nm} TY ({nk} keys)')
         for lay in ('Message_00', 'MessageSp_00'):   # fold13r: the talk windows moved down
             for k, (x, y) in ents.items():
                 if k == f'blyt/{lay}.bflyt' or (k.startswith(f'anim/{lay}_') and k.endswith('.bflan')):
                     if want[x:y] != got[x:y]: want[x:y] = got[x:y]; changed.append(f'{k} (fold13r)')
         self.assertEqual(bytes(got), bytes(want), '\n'.join(l for l in log if 'block' in l or 'stays' in l))
-        print(f'\n  BOTW Bootup.pack at 1152: {dt:.1f} s, the reference but for the block beside the mini-map:\n    ' + '\n    '.join(changed), file=sys.stderr)
+        print(f'\n  BOTW Bootup.pack at 1152: {dt:.1f} s, the reference but for the mini-map (fold13t):\n    ' + '\n    '.join(changed), file=sys.stderr)
 
 
 class LayerSize(unittest.TestCase):   # fold13

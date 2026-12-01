@@ -147,6 +147,42 @@ aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_adrp	m0xf72e28	fccb00f9	090000
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_h360	m0xf72e4c	4a08201e	2a0140bd
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_w640	m0xf72e50	2908201e	290140bd
 aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf72f04	fccb40f9	1f2003d5
+# PEANUTS(personal build fold13t): the ScissorOn panes' scissor (user data ScissorOn: the mini-map's N_Cut_00 / N_Cut_01, the dungeon map's N_Scissor_00,
+# MainShortCut_00, the pause menus) in the 2D projection's frame. sub_f66f0c (vtable 0x1d0e788 +0xa8) turns the pane's box into a scissor with the frame
+# buffer's virtual size, 1280x720, while the rows above draw the layer 1280 * wide x 720 * tall: a box below y -360 (the mini-map moved to the bottom of a
+# taller layer) was skipped with its children, so the map's capture (N_Capture_00) was never drawn. Now W' = 2 * (640 * wide) and H' = 2 * (360 * tall)
+# from the loader's page: x24 (the frame buffer) holds the page (adrp), s8 (0.5, no longer needed there) takes 640 * wide, the box gets W'/2 and H'/2,
+# the Labo VR eye shift (flag +0x1ca) is kept with W' (one instruction shorter: fmul, fneg, fcsel), and the end divides by W' / H' kept in s2 / s1
+# (x0 and y1 in s18 / s19). Neutral at 16:9 (W' 1280, H' 720: the same scissor as the game's, VR included, checked in Unicorn).
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_adrp	m0xf66fd0	b80240f9	18000090
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_w640	m0xf67030	0207412d	080340bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_h360	m0xf6703c	4608281e	060340bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67044	8428261e	8428281e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67048	2608281e	a528261e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf6704c	a528261e	8c38201e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67050	8c38201e	0928241e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67054	0928241e	ab38231e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67058	ab38231e	6a28251e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf6705c	6a28251e	48010036
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67060	88010036	a01640f9
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67064	a01640f9	8d23fe97
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67068	8c23fe97	a8c24039
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf6706c	a8c24039	0008281e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67070	01103c1e	0140211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67078	030d211e	000c211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf6707c	0207412d	8c29201e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67080	4308231e	2929201e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67084	0008231e	0229281e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	page_ldr_h360	m0xf67088	8c29201e	010340bd
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf6708c	2929201e	2128211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf670d4	6218221e	7218221e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf670e4	c1bc211e	d3bc211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf670ec	220e021f	320e121f
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf670f8	e203012d	f203012d
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf670fc	0313412d	1f2003d5
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67100	2118241e	611a211e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67104	a318231e	a318221e
+aspect_plan	cd57b23fa4bbad65803d9788c01821ee	word	m0xf67120	4020231e	4022231e
 # PEANUTS end
 # PEANUTS(personal build fold12) begin: field of view, live (fov_plan, dm/host/fov_plan.h): Game settings in game > Display > Field of view, with DM_FOV_LIVE=1
 # 0x10eda5c copies the active camera into the main 3D projection (the function of the 1.9.0 aspect site 0x10edb0c): the offsets load as a pair
