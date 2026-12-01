@@ -16,7 +16,7 @@ public final class Settings {
     public static final List<String> KEYS = Arrays.asList("console_mode", "res_scale", "upscaler", "fps_cap", "overlay", "keep_screen_on",
             "gpu_driver", "fast_cores", "hold60", "bottom_screen_games", "display");
     static final List<String> GAMES_PAGES = Arrays.asList("android", "stats", "cover");   // Settings > Library > Games without a companion, in its order
-    static final List<String> DISPLAYS = Arrays.asList("fit", "stretch", "fill");   // Game settings > Display, in its order (GameSettings.setDisplay)
+    static final List<String> DISPLAYS = Arrays.asList("fit", "stretch", "fill", "fill_width");   // Game settings > Display, in its order (GameSettings.setDisplay)
     static final List<String> UPSCALERS = Arrays.asList("nearest", "bilinear", "fsr1", "native", "sgsr1");   // the order of the launcher's Upscaler list
     static final String[] SCALES = {"0.5", "0.75", "1", "1.25", "1.5", "2"};
     static final int[] QUARTERS = {2, 3, 4, 5, 6, 8};
@@ -108,7 +108,7 @@ public final class Settings {
                 if (GAMES_PAGES.contains(v)) return new Change(k, false, v, "next_start");
                 throw bad(k, String.join(", ", GAMES_PAGES), v);
             }
-            case "display": {   // one game's only (GameSettings.setDisplay): 0 Fit, 1 Stretch, 2 Fill; default is Fit
+            case "display": {   // one game's only (GameSettings.setDisplay): 0 Fit, 1 Stretch, 2 Fill, 3 Fill keep width (fold13v); default is Fit
                 if (!perGame) throw new Request.Bad("bad_args", k + " is one game's setting: give a title_id");
                 int i = dflt ? 0 : DISPLAYS.indexOf(v);
                 if (i < 0) throw bad(k, String.join(", ", DISPLAYS) + " or default", v);

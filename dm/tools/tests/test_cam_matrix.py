@@ -41,7 +41,9 @@ int main(int argc, char **argv) {
     float v[7], k, rad;
     fov_values(atoi(argv[4]), &k, &rad);
     v[0] = k; v[1] = rad; v[2] = fov_shift_value(atoi(argv[5]));
-    if (argc > 6 && !strcmp(argv[6], "native")) fov_cam_native(shape, v + 3); else fov_cam_values(shape, v + 3);   // fold13l
+    if (argc > 6 && !strcmp(argv[6], "native")) fov_cam_native(shape, v + 3);   // fold13l
+    else if (argc > 6 && !strncmp(argv[6], "keep", 4)) fov_cam_keep(shape, !strcmp(argv[6], "keep"), v + 3);   // fold13v: keep / keepoff
+    else fov_cam_values(shape, v + 3);
     for (unsigned i = 0; i < 7; i++) { uint32_t w; memcpy(&w, &v[i], 4); printf("%08x ", w); }
     printf("\n");
     return 0;
@@ -150,7 +152,7 @@ class CamMatrix(unittest.TestCase):
         n, a, site = int(out[0]), int(out[1]), int(out[2], 16)
         return n, a, site, [int(w, 16) for w in out[3:]]
 
-    def page(self, w, h, pct=100, shift=0, native=False): return [int(x, 16) for x in self.drv('page', str(w), str(h), str(pct), str(shift), *(['native'] if native else []))]
+    def page(self, w, h, pct=100, shift=0, native=False, mode=None): return [int(x, 16) for x in self.drv('page', str(w), str(h), str(pct), str(shift), *(['native'] if native else [mode] if mode else []))]
 
     # 1. the row's fields
     def test_parse(self):
@@ -288,6 +290,46 @@ class CamMatrix(unittest.TestCase):
                     self.assertEqual([bits(x) for x in got], [bits(x) for x in mem169], (name, 'a 16:9 matrix', w, h))
         self.assertEqual(runs, 36)
 
+    # fold13v: Fill keep width ("fill" rows): the camera already has the screen's shape s from aspect_plan rows (Hor-); keep width on scales P00 and
+    # P11 by s / (16/9) on a taller screen (the 16:9 width back, more above and below), leaves a wider one (already Hor+), and never applies the
+    # field of view or View height (the plan's own rows do); off, or at Fit, every matrix is left as the game made it
+    @unittest.skipUnless(uc, 'optional ARM64 execution dependency: unicorn')
+    def test_keep_width(self):
+        n = N169
+        self.assertEqual(self.parse(row(STR_Q3, 'A', 'x19', '0xc', 'fill', 'skip=0x98:1', 'skip=0x9c:10000')), 1)
+        self.assertEqual(self.parse(row(STR_Q3, 'A', 'x19', '0xc', 'fill', 'fill')), -1)
+        for (w, h) in ((313, 282), (7, 3)):
+            s = w / h
+            p = self.page(w, h, 150, 20, mode='keep')
+            f = f32(s / n) if s < n else 1.0
+            self.assertEqual([fl(x) for x in p[3:]], [f, f, f32(s * 0.99), f32(s * 1.01)], (w, h))
+            self.assertEqual([fl(x) for x in self.page(w, h, 150, 20, mode='keepoff')[3:]], [1.0, 1.0, 0.0, 0.0])
+        self.assertEqual([fl(x) for x in self.page(0, 0, 100, 0, mode='keep')[3:]], [1.0, 1.0, 0.0, 0.0], 'Fit: off')
+        spec = row(STR_Q3, 'A', 'x0', '0x1a0', 'fill', 'skip=0xa0:1', 'skip=0xa4:10000')
+        n_, a, site, st = self.apply(spec, STR_Q3)
+        self.assertEqual((n_, a), (1, 1))
+        runs = 0
+        for (w, h) in ((313, 282), (282, 313), (4, 3), (7, 3)):
+            s = w / h
+            mem = persp(55.0, s, 0.2, 2000.0, 'A', 'gl', t0=0.03)   # the camera at the screen's shape (aspect_plan rows)
+            for pct, shift in ((100, 0), (150, 25)):   # the page's field of view and View height: not this row's
+                page = self.page(w, h, pct, shift, mode='keep')
+                got = self.run_stub(site, st, page, mem)
+                want = list(mem)
+                if s < n:
+                    want[0] = f32(mem[0] * f32(s / n)); want[5] = f32(mem[5] * f32(s / n))
+                    self.assertAlmostEqual(1 / got[0], (1 / mem[5]) * n, places=4, msg=(w, h))   # the 16:9 width at the game's vertical angle
+                    self.assertAlmostEqual(got[5] / got[0], mem[5] / mem[0], places=5)   # still the screen's shape
+                self.assertEqual([bits(x) for x in got], [bits(x) for x in want], (w, h, pct, shift))
+                self.assertEqual([bits(x) for x in self.run_stub(site, st, self.page(w, h, pct, shift, mode='keepoff'), mem)], [bits(x) for x in mem], 'off')
+                self.assertEqual([bits(x) for x in self.run_stub(site, st, page, mem, obj_extra={0xa0: 1.0, 0xa4: 10000.0})], [bits(x) for x in mem], 'the HUD camera')
+                runs += 1
+            mem169 = persp(55.0, n, 0.2, 2000.0, 'A', 'gl')   # another camera left at 16:9, an orthographic one
+            self.assertEqual([bits(x) for x in self.run_stub(site, st, self.page(w, h, 100, 0, mode='keep'), mem169)], [bits(x) for x in mem169])
+            o = ortho(1280, 720, 0.0, 1.0, 'A')
+            self.assertEqual([bits(x) for x in self.run_stub(site, st, self.page(w, h, 100, 0, mode='keep'), o)], [bits(x) for x in o])
+        self.assertEqual(runs, 8)
+
     def check_meaning(self, name, layout, mem, got, s, z, p, ysign=False):
         """The formulas' meaning: tan of the half angles (1 / P00, 1 / P11) Hor+ / Vert+ times z, the picture's shape s, and NDC y moved by -2p."""
         tx0, ty0, tx, ty = 1 / abs(mem[0]), 1 / abs(mem[5]), 1 / abs(got[0]), 1 / abs(got[5])
@@ -399,6 +441,7 @@ class CamMatrix(unittest.TestCase):
         self.assertIn('camMatrixMatches(mainBuild)', prof)
         loader = (ROOT / 'dm/host/loader.c').read_text(encoding='utf-8')
         self.assertIn('return g_asp_live || g_cam_live;', loader); self.assertIn('cam_aspect_set(shape)', loader)
+        self.assertIn('fill|skip=', gradle); self.assertIn('keepWidthMatches', prof); self.assertIn('nxhost_keep_width_set', loader)   # fold13v
 
 
 if __name__ == '__main__':

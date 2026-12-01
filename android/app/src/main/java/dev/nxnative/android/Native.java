@@ -208,6 +208,10 @@ final class Native {
     static native boolean aspectSet(int w, int h);
     /** PEANUTS: whether this run's aspect rows all follow the page (loader.c nxhost_aspect_live): false before main is loaded, or with rows that keep the shape of the start */
     static native boolean aspectLive();
+    /** PEANUTS(personal build fold13v): Fill keep width on or off while the game runs (loader.c nxhost_keep_width_set: cam_matrix "fill" rows); false without them */
+    static native boolean keepWidthSet(boolean on);
+    /** PEANUTS(personal build fold13v): whether this run's camera has Fill keep width rows (loader.c nxhost_keep_width_active) */
+    static native boolean keepWidthActive();
     /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_draw.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
     static native int ndsrStatus();
     /** The skipped-work warning (vka_exec.c nxhost_skip_status): "<percent> <causes>" once the replay skipped a large share of the game's draws for causes of the GPU driver, "" before or when it is off; SkipNotice reads it */

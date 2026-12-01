@@ -705,6 +705,13 @@ JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_aspectSet(JNIEnv *en
 #pragma weak nxhost_aspect_live
 int nxhost_aspect_live(void);   // loader.c: every aspect row of this run follows the page
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_aspectLive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_aspect_live && nxhost_aspect_live() ? JNI_TRUE : JNI_FALSE; }
+// PEANUTS(personal build fold13v): Fill keep width, live from the in-game panel (Native.keepWidthSet / keepWidthActive)
+#pragma weak nxhost_keep_width_set
+int nxhost_keep_width_set(int on);   // loader.c: cam_matrix fill rows' page
+#pragma weak nxhost_keep_width_active
+int nxhost_keep_width_active(void);
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_keepWidthSet(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; return nxhost_keep_width_set && nxhost_keep_width_set(on ? 1 : 0) ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_keepWidthActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_keep_width_active && nxhost_keep_width_active() ? JNI_TRUE : JNI_FALSE; }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
 #pragma weak nxhost_ndsr_status
 int nxhost_ndsr_status(void);   // vka_draw.c

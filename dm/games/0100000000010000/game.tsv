@@ -82,4 +82,8 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9683d4	0494562d	a5283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x9684ac	03b840bd	63283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x968520	01b840bd	21283f1e
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	shift_add	m0x968550	01b840bd	21283f1e
+# fold13v: Fill keep width (Display › Fill, keep width; DM_FILL_KEEP_WIDTH=1, live from the panel): the projection updater just after doUpdateMatrix, matrix at +0xc of the sead::Projection, Vert+ on a screen taller than 16:9; the perspective HUD (near 1, far 10000) left alone
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	cam_matrix	m0x967ce4	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	cam_matrix	m0x967d68	68120079	A	x19	0xc	fill	skip=0x98:1	skip=0x9c:10000
+fov_plan	b424be150a8e7d78701cbe7a439d9ebf	cam_matrix	m0x967e00	c8120079	A	x22	0xc	fill	skip=0x98:1	skip=0x9c:10000
 # PEANUTS(personal build fold12) end
