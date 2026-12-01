@@ -265,6 +265,11 @@ class Botw(unittest.TestCase):
             for k, (x, y) in ents.items():
                 if k == f'blyt/{lay}.bflyt' or (k.startswith(f'anim/{lay}_') and k.endswith('.bflan')):
                     if want[x:y] != got[x:y]: want[x:y] = got[x:y]; changed.append(f'{k} (fold13r)')
+        x = ents['blyt/MainShortCut_00.bflyt'][0]   # fold13u: hud_capture MainShortCut_00, its capture pictures at the layer's size
+        ps, pg = pane_map(want, x), pane_map(got, x)
+        for nm in ('P_Capture_00', 'P_Capture_01'):
+            self.assertEqual((ps[nm]['w'], ps[nm]['h'], pg[nm]['w'], pg[nm]['h']), (1280.0, 720.0, 1280.0, 1152.0), nm)
+            struct.pack_into('<f', want, ps[nm]['d'] + 72, 1152.0); changed.append(f'MainShortCut_00 {nm} h 720 -> 1152 (fold13u)')
         self.assertEqual(bytes(got), bytes(want), '\n'.join(l for l in log if 'block' in l or 'stays' in l))
         print(f'\n  BOTW Bootup.pack at 1152: {dt:.1f} s, the reference but for the mini-map (fold13t):\n    ' + '\n    '.join(changed), file=sys.stderr)
 
