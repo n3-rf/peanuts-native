@@ -144,4 +144,10 @@ fov_plan	158c0c7399aabd7bf83795c2ef3484c7	shift_add	m0x61c0f0	01b840bd	21283f1e
 hud_fill	1152
 hud_fill_engine	mk8
 hud_fill_layout	UI/cmn/race.sarc Common/Mush/UI.bin
+# fold13u: what the mk8 engine reads of this game, from the profile and no longer from code (dm/tools/hud_fill.py Rules): the race HUD's layouts whose edge
+# panes move (names, * a prefix; pause menus and results get their backgrounds only), the panes the game's code places, and the edge at 0.19 of the frame
+hud_edge	rc_RaceView_* rc_L_Timer_00* rc_Highlight_00* rc_Control_00* rc_L_WatchGameLiveText_00* rc_Intro_00*
+hud_edge	rc_L_RaceInfo_00* rc_TitleSceneWait_00* rc_L_RTGO_00* rc_L_RTFinish_00*
+hud_hold	MiniMap TvMap
+hud_edge_at	136.8 243.2
 # PEANUTS(personal build fold12) end

@@ -178,6 +178,42 @@ def forces(g):
 ENGINES = ('smo', 'botw', 'mk8', 'w3ini', 'w3')
 
 
+class Rules:
+    """PEANUTS(personal build fold13u): what a profile says of its HUD, for the botw and mk8 engines (two ways nn::ui2d layouts are laid out, not two games):
+    edge: the layouts whose edge panes move (hud_edge rows: names, a trailing * a prefix; None without a row: every layout); keys: {layout: panes} whose
+    animation keys at an edge move with the edge (hud_keys rows: an element the game's animation slides into a corner, the mini-map); hold: name parts of
+    panes the game's code places, which a block of panes beside them stays with (hud_hold rows); at: (y, x) from which a pane is at an edge, in the 1280x720
+    frame (hud_edge_at row; None: the engine's own); member: the layout archive inside a pack (hud_fill_member row; None: the pack's one layout archive)"""
+    def __init__(self, edge=None, keys=None, hold=(), at=None, member=None):
+        self.edge, self.keys, self.hold, self.at, self.member = edge, dict(keys or {}), tuple(hold), at, member
+
+    def is_edge(self, layout):
+        if self.edge is None: return True
+        return any(layout.startswith(e[:-1]) if e.endswith('*') else layout == e for e in self.edge)
+
+    def held(self, name): return any(h in name for h in self.hold)
+
+
+def rules(g):
+    """PEANUTS(personal build fold13u): the profile's Rules (hud_edge, hud_keys, hud_hold, hud_edge_at, hud_fill_member rows)"""
+    edge = [n for v in g.values('hud_edge') for n in ' '.join(v).split()] or None
+    keys = {}
+    for v in g.values('hud_keys'):
+        v = ' '.join(v).split()
+        if len(v) < 2: raise Error(f'{g.id}: hud_keys row {v}: <layout> <pane>...')
+        keys[v[0]] = keys.get(v[0], ()) + tuple(v[1:])
+    hold = tuple(n for v in g.values('hud_hold') for n in ' '.join(v).split())
+    at = None
+    for v in g.values('hud_edge_at'):
+        v = ' '.join(v).split()
+        try: at = (float(v[0]), float(v[1]))
+        except (IndexError, ValueError): raise Error(f'{g.id}: hud_edge_at row {v}: <y> <x> in the 1280x720 frame') from None
+        if not (0 < at[0] < 360 and 0 < at[1] < 640): raise Error(f'{g.id}: hud_edge_at {v}: 0 < y < 360, 0 < x < 640')
+    ms = [' '.join(v).strip() for v in g.values('hud_fill_member')]
+    if len(ms) > 1: raise Error(f'{g.id}: hud_fill_member rows {ms}: one row')
+    return Rules(edge, keys, hold, at, ms[0] if ms else None)
+
+
 def engine(g):
     """PEANUTS(personal build fold12): the profile's hud_fill_engine, smo without the row"""
     vs = list(g.values('hud_fill_engine'))
@@ -301,7 +337,8 @@ def make(root, out, g, show=False, sizes=None):
     else:   # PEANUTS(personal build fold12): another game's rules (hud_fill_games.py)
         if fo: raise Error(f'{g.id}: hud_fill_force is for hud_fill_engine smo only')
         import hud_fill_games
-        def edit(raw, h, _force, log, what, f=hud_fill_games.ENGINES[en]): return f(raw, h, log, what)
+        ru = rules(g)
+        def edit(raw, h, _force, log, what, f=hud_fill_games.ENGINES[en]): return f(raw, h, log, what, ru)
     raws = {}
     for p in ls:
         src = os.path.join(root, p)
