@@ -670,6 +670,7 @@ def mk8(raw, size, log, what):
 # (fold13o: the renderer keeps the layer's shape inside 1280x720, a bigger one crashed at the start)
 # bin/config/platform/nx/rendering.ini [Viewport] Resolution and [Rendering] ForcedRendererResolutionWidth / Height. This overlay gives them the layer size (W x 720
 # on a wider screen, 1280 x H on a taller one), so the game renders at the screen's shape and the HUD takes its own frame for it (7:3 is its 21:9 frame)
+W3_PIXELS = 1280 * 720 * 0.9
 W3_KEYS = (('Resolution="1280x720"', 'Resolution="{w}x{h}"'), ('ForcedRendererResolutionWidth = 1280', 'ForcedRendererResolutionWidth = {w}'),
            ('ForcedRendererResolutionHeight = 720', 'ForcedRendererResolutionHeight = {h}'))
 
@@ -677,10 +678,10 @@ W3_KEYS = (('Resolution="1280x720"', 'Resolution="{w}x{h}"'), ('ForcedRendererRe
 def w3ini(raw, size, log, what):
     """bin/config/platform/nx/rendering.ini for the layer size (a height, or (W, H)): (new bytes, number of keys changed)"""
     W_, H_ = hud_fill.size_of(size)
-    # fold13o: the shape of the layer, inside the port's 1280x720 (1280x1154 crashed at the start: main+0x85b210 read null after an allocation, the
-    # port's buffers are made for 1280x720 at most): a taller layer is 720 high and narrower, a wider one 1280 wide and lower; multiples of 8
+    # fold13o: 1280x1154 crashed at the start (main+0x85b210 read null after an allocation); 800x720 (inside 1280x720) ran but looked poor.
+    # fold13s: the layer's shape at a fixed pixel count, 90 % of 1280x720 (960x864 unfolded, 1392x600 folded), multiples of 8: W3_PIXELS
     s = W_ / H_
-    W_, H_ = (int(round(720 * s / 8)) * 8, 720) if s < 1280 / 720 else (1280, int(round(1280 / s / 8)) * 8)
+    W_, H_ = int(round((W3_PIXELS * s) ** 0.5 / 8)) * 8, int(round((W3_PIXELS / s) ** 0.5 / 8)) * 8
     t = raw.decode('utf-8')
     for old, new in W3_KEYS:
         if t.count(old) != 1: raise Error(f'{what}: {old!r} is not there once (another version of the file?)')
