@@ -160,7 +160,7 @@ BOTW_HUD = ('MainScreen_00', 'MainScreenMS_00', 'MainScreenHeartIchigekiDLC_00',
 BOTW_MAP_KEYS = {'AppMap_00': ('N_Cut_00', 'N_Cut_01'), 'AppMapDungeon_00': ('N_MiniMap_00',)}
 
 
-def botw_plan(ps, hud, dy, q, sub=None, blocks=None, th=BOTW_THRESH, hold=()):
+def botw_plan(ps, hud, dy, q, sub=None, blocks=None, th=BOTW_THRESH, hold=(), cap=False):
     """({pane: dy}, {pane: new h}, [skipped]) of one layout. sub (a part's layout, content_box): the blocks of siblings cut by the rule are made one
     (side_groups; fold13), each listed in blocks"""
     kids = {}
@@ -171,8 +171,8 @@ def botw_plan(ps, hud, dy, q, sub=None, blocks=None, th=BOTW_THRESH, hold=()):
     def visit(i, base):
         p = ps[i]; ay = base + p['ty']; ch = kids.get(i, [])
         if p['kind'] in ('pic1', 'wnd1') and 700 <= p['h'] <= 1300 and p['w'] >= 400 and abs(ay) < 1:
-            if 'Capture' in p['name']: skipped.append(f"{p['name']} {p['w']:.0f}x{p['h']:.0f} (capture, not resized)")
-            else: resize[i] = p['h'] * q
+            if 'Capture' in p['name'] and not cap: skipped.append(f"{p['name']} {p['w']:.0f}x{p['h']:.0f} (capture, not resized)")
+            else: resize[i] = p['h'] * q   # fold13u: a capture too in a hud_capture layout
             return
         if not hud:
             for k in ch: visit(k, ay)
@@ -193,7 +193,7 @@ def botw_plan(ps, hud, dy, q, sub=None, blocks=None, th=BOTW_THRESH, hold=()):
     return shift, resize, skipped
 
 
-def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None, th=BOTW_XTHRESH, hold=()):
+def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None, th=BOTW_XTHRESH, hold=(), cap=False):
     """PEANUTS(personal build fold13): botw_plan along x for a wider layer: ({pane: dx}, {pane: new w}, [skipped]). The same walk; a pane whose absolute |x| is
     >= 250 (140 x 640/360) moves toward its side with its subtree, a visible sibling at the same y on the same side follows (a row); a full-screen picture or
     window that spans the width (w >= 1216, centred) gets w x width/1280, a full-height one beside the centre (the cold edges) is a side element"""
@@ -205,7 +205,7 @@ def botw_plan_x(ps, hud, dx, q, sub=None, blocks=None, th=BOTW_XTHRESH, hold=())
     def visit(i, bx, by):
         p = ps[i]; ax, ay = bx + p['tx'], by + p['ty']; ch = kids.get(i, [])
         if p['kind'] in ('pic1', 'wnd1') and 700 <= p['h'] <= 1300 and p['w'] >= 400 and abs(ay) < 1 and abs(ax) < 1 and p['w'] >= 1216:
-            if 'Capture' in p['name']: skipped.append(f"{p['name']} {p['w']:.0f}x{p['h']:.0f} (capture, not resized)")
+            if 'Capture' in p['name'] and not cap: skipped.append(f"{p['name']} {p['w']:.0f}x{p['h']:.0f} (capture, not resized)")
             else: resize[i] = p['w'] * q
             return
         if not hud:
@@ -286,8 +286,8 @@ def botw_blarc(b, size, log, r=None):
         for ax in ('y', 'x'):
             if (H if ax == 'y' else W) == (720 if ax == 'y' else 1280): continue
             blocks = {}
-            if ax == 'y': pl = botw_plan(ps, r.is_edge(lay), (H - 720) / 2.0, H / 720.0, sub, blocks, TH, r.hold)
-            else: pl = botw_plan_x(ps, r.is_edge(lay), (W - 1280) / 2.0, W / 1280.0, sub, blocks, XTH, r.hold)
+            if ax == 'y': pl = botw_plan(ps, r.is_edge(lay), (H - 720) / 2.0, H / 720.0, sub, blocks, TH, r.hold, r.is_capture(lay))
+            else: pl = botw_plan_x(ps, r.is_edge(lay), (W - 1280) / 2.0, W / 1280.0, sub, blocks, XTH, r.hold, r.is_capture(lay))
             for t in blocks.get('text', []): log.append(f'  {lay}: block along {ax}, {t}')
             stay[ax] += [(lay, r) for r in blocks.get('stay', [])]
             plans.append((lay, a, ps, e, ax, pl, blocks.get('boxes', {})))

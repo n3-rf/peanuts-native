@@ -183,9 +183,14 @@ class Rules:
     edge: the layouts whose edge panes move (hud_edge rows: names, a trailing * a prefix; None without a row: every layout); keys: {layout: panes} whose
     animation keys at an edge move with the edge (hud_keys rows: an element the game's animation slides into a corner, the mini-map); hold: name parts of
     panes the game's code places, which a block of panes beside them stays with (hud_hold rows); at: (y, x) from which a pane is at an edge, in the 1280x720
-    frame (hud_edge_at row; None: the engine's own); member: the layout archive inside a pack (hud_fill_member row; None: the pack's one layout archive)"""
-    def __init__(self, edge=None, keys=None, hold=(), at=None, member=None):
-        self.edge, self.keys, self.hold, self.at, self.member = edge, dict(keys or {}), tuple(hold), at, member
+    frame (hud_edge_at row; None: the engine's own); member: the layout archive inside a pack (hud_fill_member row; None: the pack's one layout archive);
+    capture: the layouts whose full-screen capture pictures (a frozen picture of the game behind a menu) are made the layer's size as the other full-screen
+    pictures (hud_capture rows; botw engine; none without a row: a capture stays 1280x720)"""
+    def __init__(self, edge=None, keys=None, hold=(), at=None, member=None, capture=()):
+        self.edge, self.keys, self.hold, self.at, self.member, self.capture = edge, dict(keys or {}), tuple(hold), at, member, tuple(capture)
+
+    def is_capture(self, layout):
+        return any(layout.startswith(e[:-1]) if e.endswith('*') else layout == e for e in self.capture)
 
     def is_edge(self, layout):
         if self.edge is None: return True
@@ -195,7 +200,7 @@ class Rules:
 
 
 def rules(g):
-    """PEANUTS(personal build fold13u): the profile's Rules (hud_edge, hud_keys, hud_hold, hud_edge_at, hud_fill_member rows)"""
+    """PEANUTS(personal build fold13u): the profile's Rules (hud_edge, hud_keys, hud_hold, hud_edge_at, hud_fill_member, hud_capture rows)"""
     edge = [n for v in g.values('hud_edge') for n in ' '.join(v).split()] or None
     keys = {}
     for v in g.values('hud_keys'):
@@ -211,7 +216,8 @@ def rules(g):
         if not (0 < at[0] < 360 and 0 < at[1] < 640): raise Error(f'{g.id}: hud_edge_at {v}: 0 < y < 360, 0 < x < 640')
     ms = [' '.join(v).strip() for v in g.values('hud_fill_member')]
     if len(ms) > 1: raise Error(f'{g.id}: hud_fill_member rows {ms}: one row')
-    return Rules(edge, keys, hold, at, ms[0] if ms else None)
+    capture = tuple(n for v in g.values('hud_capture') for n in ' '.join(v).split())
+    return Rules(edge, keys, hold, at, ms[0] if ms else None, capture)
 
 
 def engine(g):

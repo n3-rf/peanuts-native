@@ -19,7 +19,7 @@ import hud_fill_games as G   # noqa: E402
 import game   # noqa: E402
 
 # fold13u: the rules each engine reads from its game's profile (hud_edge, hud_keys, hud_hold, hud_edge_at, hud_fill_member rows), as the engines get them at Prepare
-RULE_KEYS = ('hud_edge', 'hud_keys', 'hud_hold', 'hud_edge_at', 'hud_fill_member')
+RULE_KEYS = ('hud_edge', 'hud_keys', 'hud_hold', 'hud_edge_at', 'hud_fill_member', 'hud_capture')
 BOTW_G, MK8_G = game.Game(REPO / 'dm/games/01007EF00011E000'), game.Game(REPO / 'dm/games/0100152000022000')
 BR, MR = hud_fill.rules(BOTW_G), hud_fill.rules(MK8_G)
 BOTW_ROWS, MK8_ROWS = ([(k, v) for k, v in g.rows if k in RULE_KEYS] for g in (BOTW_G, MK8_G))
@@ -367,6 +367,18 @@ class Rules(unittest.TestCase):   # fold13u
         self.assertEqual(set(BR.hold), {'MiniMap', 'TvMap'}); self.assertEqual(BR.at, (G.BOTW_THRESH, G.BOTW_XTHRESH)); self.assertEqual(BR.member, G.BOTW_MEMBER)
         self.assertEqual(sorted(e.rstrip('*') for e in MR.edge), sorted(G.MK8_MOVE)); self.assertTrue(all(e.endswith('*') for e in MR.edge))
         self.assertEqual(set(MR.hold), {'MiniMap', 'TvMap'}); self.assertEqual((MR.at[0] / 720, MR.at[1] / 1280), (G.MK8_THR, G.MK8_THR))
+
+    def test_capture(self):
+        """A capture picture of a hud_capture layout gets the layer's height (and width) as the other full-screen pictures; elsewhere it stays"""
+        common = sarc([('blyt/Menu_00.bflyt', flyt(*kids(pane(b'pic1', 'P_Capture_00', 0, 0, 1280, 720)))),
+                       ('anim/Menu_00_In.bflan', flan(('P_Capture_00', 9, [720])))])
+        pack = sarc([('Layout/Common.sblarc', hud_fill.yaz0_encode(common, b'\0\0\x10\0'))], align=0x2000)
+        for cap, want_h, want_w in ((('Menu_00',), 1152.0, 1600.0), ((), 720.0, 1280.0)):
+            r = hud_fill.Rules(capture=cap)
+            for size, k, want in ((1152, 'h', want_h), ((1600, 720), 'w', want_w)):
+                b = hud_fill.yaz0_decode(members(G.botw(pack, size, [], 'P', r)[0])['Layout/Common.sblarc'])
+                a = {n: x for n, x, _y in G.sarc_list(b)}['blyt/Menu_00.bflyt']
+                self.assertEqual(pane_map(b, a)['P_Capture_00'][k], want, (cap, size))
 
     def test_is_edge(self):
         r = hud_fill.Rules(edge=['A_00', 'rc_B*'])
