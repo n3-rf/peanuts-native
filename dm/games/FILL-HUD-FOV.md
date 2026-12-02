@@ -132,8 +132,8 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   lists the layouts shown with no row and their panes at an edge or full screen in the files. Every nn::ui2d pane passes there: nothing shown is missed.
 - nn::ui2d's fields, the same in the three games: DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its name, the pane's name + 0xb8,
   its world matrix + 0x70 (3 rows of 4 floats). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
-  Super Mario Odyssey 1.4.1 m0x9095d0 (MOV W22,#1, x19, x21; AND m0x903d38), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
-  x19, x21, gate=w22; AND m0x591424). Only Breath of the Wild has rows yet.
+  Super Mario Odyssey 1.4.1 m0x9095d0 in Pane::Calculate 0x909494 (MOV W22,#1 as ORR `f6030032`, x19, x21; AND m0x903d38 and eui's m0xa19b54), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
+  x19, x21, gate=w22; AND m0x591424). Breath of the Wild and Super Mario Odyssey have rows (`dm/games/0100000000010000/README.md`).
 
 ## Field of view (`fov_plan`, live)
 
