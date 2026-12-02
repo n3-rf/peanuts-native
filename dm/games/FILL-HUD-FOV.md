@@ -176,12 +176,12 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   too). The stub sends each layout/parent/pane the game works out, once each, and the log gets `hud_trace <layout> <parent>/<pane> <actions or ->`. Play
   through every screen (HUD, map, inventory, weapons, messages, names of places, shops, pause), then `dm/tools/hud_trace_report.py <log> --romfs <romfs>`
   lists the layouts shown with no row and their panes at an edge or full screen in the files. Every nn::ui2d pane passes there: nothing shown is missed.
-- nn::ui2d's fields, the same in the three games (declared in each one's row): DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its
+- nn::ui2d's fields, the same in the three nn::ui2d games (declared in each one's row): DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its
   name, the pane's name + 0xb8, its world matrix + 0x70 (3 rows of 4 floats), its size + 0x50 / + 0x54 (read in Breath of the Wild 1.9.0; in the two
   others by the same layout, not checked). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
   Super Mario Odyssey 1.4.1 m0x9095d0 in Pane::Calculate 0x909494 (MOV W22,#1 as ORR `f6030032`, x19, x21; AND m0x903d38 and eui's m0xa19b54), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
-  x19, x21, gate=w22; AND m0x591424 and the game's own Layout::Calculate's m0x732658). The three games have rows (`dm/games/0100000000010000/README.md`,
-  `dm/games/0100152000022000/README.md`); Mario Kart 8 Deluxe's 2D layer keeps its launch size, so a fold or a change of Fill needs a restart there.
+  x19, x21, gate=w22; AND m0x591424 and the game's own Layout::Calculate's m0x732658). The three nn::ui2d games have rows (`dm/games/0100000000010000/README.md`,
+  `dm/games/0100152000022000/README.md`), and Xenoblade Chronicles: Definitive Edition too (Monolith's layer library: `dm/games/0100FF500E34A000/README.md`); Mario Kart 8 Deluxe's 2D layer keeps its launch size, so a fold or a change of Fill needs a restart there.
 
 ## Field of view (`fov_plan`, live)
 
