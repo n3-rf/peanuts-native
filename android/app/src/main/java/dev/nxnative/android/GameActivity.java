@@ -2031,7 +2031,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (sameShape(now, shapeAsked)) return;   // asked for this shape already (up, or answered Continue): once a change
         shapeAsked = now;
-        Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", startAspect) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + " now): game paused, restart asked");
+        Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", start) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + (startLandscape ? " now, both as landscape" : " now") + "): game paused, restart asked");
         askRestart("The screen changed", "The game was started for the other screen shape. Restart it to fit this screen (unsaved progress is lost), or continue as it is.");
         shapeAskUp = true;
     }
