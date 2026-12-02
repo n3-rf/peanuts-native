@@ -139,7 +139,9 @@ the user's request.
 `game.tsv` "Fill, field of view": four `screen_reg` rows make the engine render at the screen's shape (its whole picture size comes from
 `ml::WorkRoot::getWidth` / `getHeight` and the NVN window's `grlib::CGLibDisplay::setup`), and 30 `fov_plan` rows widen the camera's vertical
 angle where `fw::CameraLayer::update` writes it each frame (one Fill: the 16:9 width kept, more above and below), with the Field of view slider
-on the same angle. The details and how each address was found are in the comments above the rows. Known gap: the HUD (Monolith's own layer
-library) keeps its proportions but is drawn from the top-left corner, so on the Fold unfolded it sits in the top 62 % of the picture, and the
-markers over characters with it. To see on the Fold: the picture fills the unfolded screen without stretching, lights and shadows at the new top
-and bottom, cinematics, menus, saving (the save thumbnail), the Field of view slider. No View height yet.
+on the same angle. The HUD (Monolith's own layer library, which draws from the top-left corner) is given the largest 16:9 image within the
+render and drawn into it, centred (its viewport and scissor moved, 67 more aspect rows), and the 3D markers are mapped back from the whole
+picture onto that band. The details and how each address was found are in the comments above the rows. To see on the Fold: the picture fills
+the unfolded screen without stretching, the HUD centred in the 16:9 band with its markers on their objects, lights and shadows at the new top
+and bottom, cinematics, menus (the blurred backgrounds behind them may be offset: the layer filters' UVs were not changed), saving (the save
+thumbnail), the Field of view slider. No View height yet.

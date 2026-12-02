@@ -39,7 +39,7 @@
 // Personal build fold16: W and H (capitals) give the register the width or height of the largest 16:9 image within the render instead (asp_screen_169:
 // 1008x912 -> 1008x567), with the mode on only: for a computation tuned for a 16:9 image (Unreal's UMG DPI scale, its curve on the shortest side), so
 // the HUD keeps the size and the 1920-unit layout width it has in a 16:9 picture as wide as the render, still anchored to the render's edges.
-#define ASP_ROWS 64
+#define ASP_ROWS 128   // fold20: 64 -> 128 (Xenoblade: 71 rows; the code page holds 128 stubs of 64 bytes)
 #define ASP_TEXT 8192
 #define ASP_K169 (16.0 / 9.0)
 struct asp_row {
