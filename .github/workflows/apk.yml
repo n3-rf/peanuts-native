@@ -146,10 +146,14 @@ jobs:
           retention-days: 14
 
       - name: Release
-        if: env.PN_THROWAWAY_KEY != '1' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref_name == (vars.APK_RELEASE_BRANCH || 'fold-perso')))
+        # A push to another branch whose commit message holds [release] publishes a pre-release: there to download, but Obtainium (pre-releases off by default)
+        # keeps following the release branch
+        if: env.PN_THROWAWAY_KEY != '1' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && (github.ref_name == (vars.APK_RELEASE_BRANCH || 'fold-perso') || contains(github.event.head_commit.message, '[release]'))))
         env:
           GH_TOKEN: ${{ github.token }}
+          MAIN_BRANCH: ${{ vars.APK_RELEASE_BRANCH || 'fold-perso' }}
         run: |
           set -euo pipefail
           notes="Branche ${GITHUB_REF_NAME}, commit ${GITHUB_SHA:0:8}: $(git log -1 --format=%s)"
-          gh release create "$PN_TAG" $RUNNER_TEMP/out/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$PN_TAG" --notes "$notes"
+          pre=(); [ "$GITHUB_REF_NAME" = "$MAIN_BRANCH" ] || pre=(--prerelease)
+          gh release create "$PN_TAG" $RUNNER_TEMP/out/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$PN_TAG" --notes "$notes" "${pre[@]}"
