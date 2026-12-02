@@ -133,3 +133,13 @@ the user's request.
 
 - iPhone device testing, further story progression and saving / reloading.
 - Repeat the Xenoblade 2 comparison with a deterministic route when requested.
+
+## Fill and field of view (personal build fold20, profile rows only, not yet seen on a phone)
+
+`game.tsv` "Fill, field of view": four `screen_reg` rows make the engine render at the screen's shape (its whole picture size comes from
+`ml::WorkRoot::getWidth` / `getHeight` and the NVN window's `grlib::CGLibDisplay::setup`), and 29 `fov_plan` rows widen the camera's vertical
+angle where `fw::CameraLayer::update` writes it each frame (one Fill: the 16:9 width kept, more above and below), with the Field of view slider
+on the same angle. The details and how each address was found are in the comments above the rows. To see on the Fold: the picture fills the
+unfolded screen without stretching; the HUD (Monolith's own layer library, drawn at min(width / 1280, height / 720)) keeps its proportions;
+where the HUD band sits on the taller picture; names and damage numbers over characters (`LayerAccManager::getScreenPos` works in the 1280x720
+layout); cinematics; menus; the Field of view slider. No View height yet.
