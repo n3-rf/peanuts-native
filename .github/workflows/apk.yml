@@ -74,8 +74,13 @@ jobs:
           set -euo pipefail
           V=$(tr -d '[:space:]' < peanuts/VERSION)
           W=$RUNNER_TEMP/official; mkdir -p $W
-          # the official releases are public: no token needed (and ours would not reach another repository)
-          curl -sSfL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$OFFICIAL_REPO/releases?per_page=30" > $W/releases.json
+          # the official releases are public. Without a token the API's limit is shared by every runner on the same address (403 rate limit exceeded);
+          # the job's own token reads another public repository's releases at this repository's limit, so it is tried first
+          for i in 1 2 3; do
+            curl -sSfL -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$OFFICIAL_REPO/releases?per_page=30" > $W/releases.json && break
+            curl -sSfL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$OFFICIAL_REPO/releases?per_page=30" > $W/releases.json && break
+            [ $i = 3 ] && exit 1; sleep 20
+          done
           url=$(python3 - "$V" "$W/releases.json" <<'EOF'
           import json, re, sys
           v, path = sys.argv[1], sys.argv[2]
