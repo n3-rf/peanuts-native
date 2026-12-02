@@ -71,6 +71,8 @@ final class TouchControls extends View {
      *  host the same values): touches map to the rectangle the present draws (PictureFit.rect) */
     private float aspect = 16f / 9f;   // the picture's shape when fitted (DM_VK_PICTURE_ASPECT: 4:3 with Game settings › Aspect ratio 4:3)
     void setAspect(float a) { if (a > 0 && a != aspect) { aspect = a; layout(getWidth(), getHeight()); invalidate(); } }
+    private boolean fillNear;   // PEANUTS(personal build fold13y): screen render: a picture within 1 % of the view's shape fills it (PictureFit.near, vka_fit_near)
+    void setFillNear(boolean on) { if (on != fillNear) { fillNear = on; layout(getWidth(), getHeight()); invalidate(); } }
     void setPicture(boolean on, int sizePct) {
         int sz = PictureFit.size(sizePct);
         if (stretch == on && pictureSize == sz) return;
@@ -191,7 +193,7 @@ final class TouchControls extends View {
         float dp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1, getResources().getDisplayMetrics()), u = unit();
         String key = Math.round(w / u / 40) + "x" + Math.round(h / u / 40);
         if (!key.equals(prof)) { prof = key; load(); }   // a new screen shape (a fold, an unfold): its own layout
-        float[] p = PictureFit.rect(w, h, placeX, placeY, stretch, pictureSize, aspect);
+        float[] p = PictureFit.rect(w, h, placeX, placeY, stretch || (fillNear && PictureFit.near(w, h, aspect)), pictureSize, aspect);   // PEANUTS: fillNear
         picX = p[0]; picY = p[1]; picW = p[2]; picH = p[3];
         if (input) { Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH); }
         dev.peanuts.FreeSpace.picture(w, h, picX, picY, picW, picH);   // PEANUTS: the free space around the picture (dev.peanuts.FreeSpace)

@@ -30,6 +30,21 @@ public final class ScreenShapeJvmTest {
         eq(ScreenShape.ratio(1080, -1, false), null, "no height");
         // A coprime size is passed as it is
         eq(ScreenShape.ratio(2411, 1080, true), "2411:1080", "coprime");
+        // PEANUTS(personal build fold13y): screen render's image (aspect_plan.h asp_render_size): the screen's shape within 1280x720 pixels, sides multiples of 8
+        int[] r = ScreenShape.renderSize(2184.0 / 1968, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN);
+        check(r[0] == 1008 && r[1] == 912, "inner screen 2184x1968: " + r[0] + "x" + r[1]);
+        r = ScreenShape.renderSize(0.8, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN);
+        check(r[0] == 856 && r[1] == 1072, "4:5: " + r[0] + "x" + r[1]);
+        r = ScreenShape.renderSize(16.0 / 9, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN);
+        check(r[0] == 1280 && r[1] == 720, "16:9: " + r[0] + "x" + r[1]);
+        r = ScreenShape.renderSize("273:246");   // 2184:1968 reduced
+        check(r[0] == 1008 && r[1] == 912, "from the ratio: " + r[0] + "x" + r[1]);
+        for (double s : new double[] {0.8, 0.9, 1.0, 1.1098, 1.5, 2.0, 2.1667, 2.4, 3.99}) {
+            int[] q = ScreenShape.renderSize(s, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN);
+            check((long) q[0] * q[1] <= ScreenShape.RENDER_BUDGET && q[0] % 8 == 0 && q[1] % 8 == 0, "within the budget, multiples of 8: " + s);
+            check(Math.abs((double) q[0] / q[1] / s - 1) < 0.02, "the shape kept: " + s + " -> " + q[0] + "x" + q[1]);
+        }
+        check(ScreenShape.renderSize(0, ScreenShape.RENDER_BUDGET, 8) == null && ScreenShape.renderSize(null) == null && ScreenShape.renderSize("x:1") == null, "no shape");
         // The rotation setting: Automatic never fixes the orientation, Landscape is the old rule
         check(!GameOrientation.fixedLandscape(1080, 2448, 2.8f, true), "automatic on a phone: no request");
         check(!GameOrientation.fixedLandscape(1600, 2560, 2.0f, true), "automatic on a tablet: no request");

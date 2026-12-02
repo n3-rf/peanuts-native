@@ -82,5 +82,27 @@ int main(void) {
         self.assertIn('fillLiveUpdate(); }',ga);self.assertIn('Native.aspectSet(w, h)',ga)
         self.assertIn('"DM_FILL_LIVE=1"',(ROOT/'android/app/src/main/java/dev/peanuts/FoldBuild.java').read_text(encoding='utf-8'))
         self.assertIn('Java_dev_nxnative_android_Native_aspectSet',(ROOT/'android/app/src/main/cpp/nxlaunch.c').read_text(encoding='utf-8'))
+    def test_screen_render_wiring(self):
+        """PEANUTS(personal build fold13y): screen render (DM_SCREEN_RENDER=1): the loader gives the aspect rows and the cameras the image's exact shape and follows
+        nothing live (a fold shows bars until the next start), the present shows the image at its own shape (filled within 1 %), the touch panel is the image's,
+        and the launcher passes the switch with Display's screen-shaped image, without a HUD overlay, its touch mapping at the image's shape."""
+        loader=(ROOT/'dm/host/loader.c').read_text(encoding='utf-8')
+        self.assertIn('extern int g_screen_render_w, g_screen_render_h;',loader)
+        self.assertIn('screen render keeps its %dx%d image until the next start',loader)   # nxhost_aspect_set: not followed
+        self.assertIn('shape=sr>0.4 && sr<4.0 && fabs(sr-ASP_K169)>=0.02?sr:0; live=0;',loader)   # aspect_apply_plan: exact shape, nothing live
+        self.assertIn('if (screen_render_shape() > 0) { shape = screen_render_shape(); fill_live = 0; }',loader)   # fov_apply_plan: no g_cam_live
+        self.assertIn('fov_cam_screen(shape, g_cam_keepw && !g_keep_v, v)',loader)
+        self.assertIn('int g_screen_render_w, g_screen_render_h;',(ROOT/'dm/host/screen_render.c').read_text(encoding='utf-8'))
+        present=(ROOT/'dm/gfx/vk_android/vka_present.c').read_text(encoding='utf-8')
+        self.assertIn('stretch_wanted() || (screen && vka_fit_near(ew, eh, fw, ch))',present)
+        self.assertIn('int fw = cw; if (!screen)',present)
+        self.assertIn('panel_w() - 1',(ROOT/'dm/host/hle_touch.c').read_text(encoding='utf-8'))
+        ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
+        self.assertIn('env.add("DM_SCREEN_RENDER=1"); runScreenRender = ScreenShape.renderSize(shape);',ga)
+        self.assertIn('boolean keepsStart = screenRender ||',ga)
+        self.assertIn('if (runScreenRender != null) return false;',ga)   # fillLiveUpdate leaves the touch mapping's shape
+        self.assertIn('controls.setFillNear(runScreenRender != null);',ga)
+        gs=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameSettings.java').read_text(encoding='utf-8')
+        self.assertIn('Prefs.screenRender(a, id, w == 4);',gs)
 if __name__=='__main__':
     unittest.main()

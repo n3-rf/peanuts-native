@@ -35,4 +35,32 @@ final class ScreenShape {
     }
 
     private static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }
+
+    // PEANUTS(personal build fold13y): screen render (DM_SCREEN_RENDER=1, Display › Fill, screen-shaped image). The game renders into an image of the screen's shape
+    // within the pixels of a 1280x720 frame, its sides multiples of 8; the host picks it (aspect_plan.h asp_render_size) and this is its copy, for the touch mapping
+    // (the picture is shown at the image's own shape: vka_present.c, PictureFit.near)
+    static final long RENDER_BUDGET = 1280L * 720;
+    static final int RENDER_ALIGN = 8;
+
+    /** {w, h} of the image for a shape (width / height) within budget pixels, each a multiple of align; null for no shape */
+    static int[] renderSize(double shape, long budget, int align) {
+        if (!(shape > 0) || budget <= 0 || align <= 0) return null;
+        int w = (int) Math.round(Math.sqrt(budget * shape) / align) * align, h = (int) Math.round(Math.sqrt(budget / shape) / align) * align;
+        if (w < align) w = align;
+        if (h < align) h = align;
+        while ((long) w * h > budget && (w > align || h > align)) {
+            if ((double) w / h > shape ? w > align : h <= align) w -= align; else h -= align;
+        }
+        return new int[] {w, h};
+    }
+
+    /** The same for a "w:h" (ratio's), at the host's budget and alignment; null for none */
+    static int[] renderSize(String ratio) {
+        if (ratio == null) return null;
+        String[] c = ratio.split(":");
+        try {
+            int w = Integer.parseInt(c[0].trim()), h = c.length == 2 ? Integer.parseInt(c[1].trim()) : 0;
+            return w > 0 && h > 0 ? renderSize((double) w / h, RENDER_BUDGET, RENDER_ALIGN) : null;
+        } catch (NumberFormatException e) { return null; }
+    }
 }

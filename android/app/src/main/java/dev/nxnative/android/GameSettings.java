@@ -764,17 +764,23 @@ final class GameSettings {
             return null;   // no pack yet, or not readable: Fill is offered as the profile has it
         }
     }
-    static String displayLabel(android.content.Context a, String id) { return keepingWidth(a, id) ? "Fill, keep width" : filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
+    static String displayLabel(android.content.Context a, String id) { return screenRendering(a, id) ? "Fill, screen-shaped image" : keepingWidth(a, id) ? "Fill, keep width" : filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
+    // PEANUTS(personal build fold13y): Display › Fill, screen-shaped image (DM_SCREEN_RENDER=1): Fill, and the game renders straight into an image of the screen's
+    // shape (within a 1280x720 frame's pixels, its size fixed at the start: ScreenShape.renderSize), so a HUD that anchors to the window's edges (Unreal, Unity)
+    // sits at the screen's edges. Offered with Fill (any fillable game); a fold or a turn shows that image with bars until the next start
+    static final String SCREEN_RENDER_NAME = "Fill, screen-shaped image (as Fill; the game renders an image of the screen's shape, its HUD at the screen's edges; a fold or a turn shows bars until the next start)";
+    static boolean screenRendering(android.content.Context a, String id) { return filling(a, id) && Prefs.screenRender(a, id); }
     // PEANUTS(personal build fold13v): Display › Fill, keep width: Fill, and on a screen taller than 16:9 the camera keeps the 16:9 width and shows more above
     // and below (cam_matrix "fill" rows, DM_FILL_KEEP_WIDTH=1) instead of cutting the sides. Offered when the profile has such rows for the pack's main build
     static final String KEEP_WIDTH_NAME = "Fill, keep width (as Fill; on a taller screen the 16:9 width is kept and more shows above and below)";
     static boolean keepWidthable(android.content.Context a, String id) { Profile p = Profile.of(id); return p != null && fillable(a, id) && p.keepWidthMatches(mainBuild(a, id)); }
     static boolean keepingWidth(android.content.Context a, String id) { return filling(a, id) && Prefs.fillKeepWidth(a, id) && keepWidthable(a, id); }
-    /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only), 3 Fill keep width (fold13v). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
+    /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only), 3 Fill keep width (fold13v), 4 Fill screen-shaped image (fold13y). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
     static void setDisplay(android.content.Context a, String id, int w) {
         Prefs.stretch(a, id, w == 1);
         Prefs.fillKeepWidth(a, id, w == 3);   // PEANUTS(personal build fold13v)
-        if (w == 2 || w == 3) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
+        Prefs.screenRender(a, id, w == 4);   // PEANUTS(personal build fold13y)
+        if (w >= 2 && w <= 4) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
         else if (filling(a, id)) Prefs.aspect(a, id, null);   // Fit or Stretch after Fill: the game as shipped again
     }
     // PEANUTS end
@@ -783,8 +789,13 @@ final class GameSettings {
         boolean guess = fill && Profile.of(g.titleId).aspectUntested;   // PEANUTS: rows nobody has seen on a device (game.tsv aspect_plan_untested)
         String[] names = fill ? new String[] {Prefs.DISPLAY_NAMES[0], Prefs.DISPLAY_NAMES[1], FILL_NAME + (guess ? ". Untested on this game: it may look wrong or not start; pick Fit to go back" : "")} : Prefs.DISPLAY_NAMES;   // PEANUTS
         if (fill && keepWidthable(a, g.titleId)) { names = java.util.Arrays.copyOf(names, 4); names[3] = KEEP_WIDTH_NAME; }   // PEANUTS(personal build fold13v)
-        new PadFocus.Builder(a).setTitle("Display · " + g.name).setSingleChoiceItems(names, keepingWidth(a, g.titleId) ? 3 : filling(a, g.titleId) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, (x, w) -> {   // PEANUTS: names, Fill, keep width
-            setDisplay(a, g.titleId, w);   // PEANUTS: setDisplay (Fill)
+        int[] codes = {0, 1, 2, 3};   // PEANUTS(personal build fold13y): each row's setDisplay choice (the screen-shaped image is 4, after keep width when it is offered)
+        if (fill) { names = java.util.Arrays.copyOf(names, names.length + 1); names[names.length - 1] = SCREEN_RENDER_NAME; codes = java.util.Arrays.copyOf(codes, names.length); codes[names.length - 1] = 4; }
+        int now = screenRendering(a, g.titleId) ? 4 : keepingWidth(a, g.titleId) ? 3 : filling(a, g.titleId) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, checked = 0;
+        for (int k = 0; k < names.length; k++) if (codes[k] == now) checked = k;
+        final int[] rows = codes;
+        new PadFocus.Builder(a).setTitle("Display · " + g.name).setSingleChoiceItems(names, checked, (x, w) -> {   // PEANUTS: names, Fill, keep width, screen-shaped image
+            setDisplay(a, g.titleId, rows[w]);   // PEANUTS: setDisplay (Fill)
             x.dismiss();
             done.run();
         }).setNegativeButton("Cancel", null).show();

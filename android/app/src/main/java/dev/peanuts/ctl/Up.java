@@ -330,7 +330,7 @@ final class Up {
                 return !dev.peanuts.PeanutsPrefs.bottomScreenInGames(c) ? "android" : dev.peanuts.PeanutsPrefs.bottomScreenGamesPage(c);
             case "display": {
                 String l = str(call(k("GameSettings"), null, "displayLabel", new Class<?>[] {Context.class, String.class}, c, titleId));
-                return l.startsWith("Fill, keep width") ? "fill_width" : l.startsWith("Fill") ? "fill" : l.startsWith("Stretch") ? "stretch" : "fit";   // PEANUTS(personal build fold13v): fill_width
+                return l.startsWith("Fill, screen-shaped") ? "fill_screen" : l.startsWith("Fill, keep width") ? "fill_width" : l.startsWith("Fill") ? "fill" : l.startsWith("Stretch") ? "stretch" : "fit";   // PEANUTS(personal build fold13v): fill_width
             }
             default: return null;
         }

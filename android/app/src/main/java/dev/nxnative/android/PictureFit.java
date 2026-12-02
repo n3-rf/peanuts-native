@@ -19,6 +19,13 @@ final class PictureFit {
     static int sizeOfStep(int step) { return size(SIZE_MIN + Math.max(0, Math.min(steps(), step)) * SIZE_STEP); }
     static int stepOfSize(int pct) { return Math.round((size(pct) - SIZE_MIN) / (float) SIZE_STEP); }
 
+    /** PEANUTS(personal build fold13y): whether a picture of aspect is within 1 % of a w x h view's shape: screen render then fills the view (vka_fit_near, its twin) */
+    static boolean near(int w, int h, float aspect) {
+        if (w <= 0 || h <= 0 || !(aspect > 0)) return false;
+        double d = aspect / ((double) w / h) - 1;
+        return d < 0.01 && d > -0.01;
+    }
+
     /** {x, y, w, h} of the picture in a w x h view, normalized to it */
     static float[] rect(int w, int h, float px, float py, boolean stretch, int sizePct) { return rect(w, h, px, py, stretch, sizePct, 16f / 9f); }
 
