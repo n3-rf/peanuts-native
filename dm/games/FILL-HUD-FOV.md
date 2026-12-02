@@ -120,6 +120,8 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   `axes`: the layer growths the game's 2D rows draw (y by default). Panes whose flags (+0x58) have bit 6 (the game's own world matrix) are left alone.
 - `hud_word`: Layout::Calculate's `AND W3,W20,#1` made `MOV W3,#1` (every matrix worked out each frame), so a pane that does not move follows a fold too.
   A game with its own Layout::Calculate (Breath of the Wild's 0xf62598) needs the same row there too.
+  Safer still, and needed for Breath of the Wild (its layouts reach the root by other paths with the flag clear: the HUD did not follow a turn on the
+  Fold): Pane::Calculate's own TBZ on that flag (0x2774c) made a NOP, so every shown pane is worked out each frame whoever calls it.
 - A pane is named by its layout, its parent's name (empty for the root) and its own: Parts sub-layouts are worked out under the host layout's name and
   repeat pane names (N_Pos_00, W_Base_00...). `stretch_*` scales the matrix's axes, not its translation (a picture under a moved parent keeps its place).
   `auto_*` tests the pane's place each frame: while an animation slides it across the threshold it jumps by the growth once (the files' keys were smooth).
