@@ -79,7 +79,7 @@ int main(void) {
         present=(ROOT/'dm/gfx/vk_android/vka_present.c').read_text(encoding='utf-8')
         self.assertIn('g_vk_picture_live_w',present)
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
-        self.assertIn('fillLiveUpdate(); }',ga);self.assertIn('Native.aspectSet(w, h)',ga)
+        self.assertIn('fillLiveUpdate(); ui.postDelayed(this::shapeWatch, 400); }',ga);self.assertIn('Native.aspectSet(w, h)',ga)
         self.assertIn('"DM_FILL_LIVE=1"',(ROOT/'android/app/src/main/java/dev/peanuts/FoldBuild.java').read_text(encoding='utf-8'))
         self.assertIn('Java_dev_nxnative_android_Native_aspectSet',(ROOT/'android/app/src/main/cpp/nxlaunch.c').read_text(encoding='utf-8'))
     def test_screen_render_wiring(self):
