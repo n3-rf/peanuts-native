@@ -263,11 +263,14 @@ static inline int hud_reg_used(const struct hud_anchor *a, unsigned r) {   // 31
 // a register the stub reads from, or a MOV-type immediate (MOVZ, MOVN, ORR from WZR: MOV W22,#1) whose destination is none of them
 static inline int hud_site_ok(uint32_t e, const struct hud_anchor *a) {
   unsigned t = e & 31, n = (e >> 5) & 31;
-  if ((e & 0x1f000000u) == 0x11000000u) return !hud_reg_used(a, t) && (t != 31 || (e >> 29) & 1);   // ADD / SUB (immediate): not into SP (CMP / CMN go to XZR)
-  if ((e & 0x7fe0ffe0u) == 0x2a0003e0u) return !hud_reg_used(a, t);   // MOV (register): ORR from the zero register
+  // Register 31 is SP or the zero register by the instruction's class: only SP is a register the stub may read (pos=sp:); a write to the zero
+  // register changes nothing (hz: t is the zero register here)
+#define HUD_DEST_OK(hz) ((hz) && t == 31 ? 1 : t != 31 && !hud_reg_used(a, t))
+  if ((e & 0x1f000000u) == 0x11000000u) return (e >> 29) & 1 ? HUD_DEST_OK(1) : HUD_DEST_OK(0);   // ADD / SUB (immediate): ADDS / SUBS to the zero register (CMP / CMN); never into SP
+  if ((e & 0x7fe0ffe0u) == 0x2a0003e0u) return HUD_DEST_OK(1);   // MOV (register): ORR from the zero register
   if ((e & 0x1f000000u) == 0x12000000u) {   // logical (immediate) or move wide (immediate)
     if ((e & 0x1f800000u) == 0x12000000u && n != 31) return 0;   // logical: only from the zero register
-    return !hud_reg_used(a, t) && t != 31;
+    return HUD_DEST_OK((e & 0x1f800000u) == 0x12800000u || ((e >> 29) & 3) == 3);   // move wide and ANDS: to the zero register; AND / ORR / EOR: SP
   }
   if ((e & 0x3b000000u) == 0x18000000u || (e & 0x0a000000u) != 0x08000000u) return 0;   // literal loads; anything not a load or store
   if ((e & 0x3f000000u) == 0x08000000u || (e & 0x3f200c00u) == 0x38200000u || (e & 0xbe000000u) == 0x0c000000u) return 0;   // exclusives and atomics (a STXR the stub's accesses would fail), SIMD structure loads / stores (their write-back)
@@ -275,10 +278,11 @@ static inline int hud_site_ok(uint32_t e, const struct hud_anchor *a) {
   int load = pair ? (int)((e >> 22) & 1) : (int)((e >> 22) & 3) != 0;
   int wb = pair ? (((e >> 23) & 3) == 1 || ((e >> 23) & 3) == 3) : ((e & 0x3b000000u) == 0x38000000u && !((e >> 21) & 1) && ((e >> 10) & 1));
   unsigned t2 = (e >> 10) & 31;
-  if (load && !vec && (hud_reg_used(a, t) || (pair && hud_reg_used(a, t2)))) return 0;
-  if (wb && hud_reg_used(a, n)) return 0;
+  if (load && !vec && ((t != 31 && hud_reg_used(a, t)) || (pair && t2 != 31 && hud_reg_used(a, t2)))) return 0;   // a load into the zero register: nothing
+  if (wb && hud_reg_used(a, n)) return 0;   // the base: 31 is SP
   return 1;
 }
+#undef HUD_DEST_OK
 // An offset field: hex (0x and lower-case digits) or decimal (no leading 0: never octal), at most lim, a multiple of al (build.gradle: the same rule)
 static inline int hud_num(const char *s, unsigned lim, unsigned al, uint32_t *v) {
   char *end;

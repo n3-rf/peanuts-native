@@ -374,6 +374,17 @@ class HudAnchor(unittest.TestCase):
         i = key_of([f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=id:0x358,layout=x21/*0x30:64', f'{b},pane,L,/#0000002a,up'])
         self.assertEqual(i, {fnv(b'L//' + struct.pack('<I', 0x2a))})
 
+    def test_sp_and_zero_register(self):
+        """Register 31 is SP or the zero register by class: with pos=sp: a CMP (SUBS to WZR), a load into WZR or a MOV to XZR is a site; a
+        write to SP or a write-back to SP is not"""
+        b = 'a' * 32
+        row = lambda word, pos='sp:0x18': self.parse(f'{b},anchor,m0x10,{word},x19,pos={pos},default=centre')
+        for word in ('1f090071', '1f0040b9', 'ff030caa', 'e8630091'):   # cmp w8,#2; ldr wzr,[x0]; mov xzr,x12; add x8,sp,#0x18
+            self.assertEqual(row(word), 'parse 1 1', word)
+        for word in ('ff430091', 'ff030032', 'e08f40f8', 'f3030032'):   # add sp,sp,#0x10; orr wsp,wzr,#1; ldr x0,[sp,#8]!; mov w19,#1 (the object's register)
+            self.assertTrue(row(word).startswith('parse -1 '), word)
+        self.assertEqual(row('e08f40f8', pos='0x10'), 'parse 1 1', 'a write-back to SP when the stub reads no SP')
+
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
         def fnv(bs):
