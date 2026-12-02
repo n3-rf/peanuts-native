@@ -36,8 +36,9 @@
 // integer, Sn / Dn a float): the site becomes a B to a stub that runs the word, sets the number and branches back (x30 kept; the word must not be
 // PC-relative, a branch or a system instruction). A MOVZ Wn,#1280 or #720 into that register (32 or 64 bit, no shift) gets the number as its immediate
 // instead. Mode off: the game's own word stays. Not live: the start's size stays.
-// Personal build fold16: W and H (capitals) give the register the game's own 1280 or 720 instead, with the mode on only: for a computation that must
-// keep seeing the 16:9 size it was tuned for while the game renders at the screen's shape (Unreal's UMG DPI scale: its curve on the shortest side).
+// Personal build fold16: W and H (capitals) give the register the width or height of the largest 16:9 image within the render instead (asp_screen_169:
+// 1008x912 -> 1008x567), with the mode on only: for a computation tuned for a 16:9 image (Unreal's UMG DPI scale, its curve on the shortest side), so
+// the HUD keeps the size and the 1920-unit layout width it has in a 16:9 picture as wide as the render, still anchored to the render's edges.
 #define ASP_ROWS 64
 #define ASP_TEXT 8192
 #define ASP_K169 (16.0 / 9.0)
@@ -47,7 +48,7 @@ struct asp_row {
                // PEANUTS(fold13): 'C' call_ratio, 'Z' tail_ratio, 'J' call_layer_h, 'K' call_layer_w, 'X' page_ldr_w640, 'V' wide_f32_movz
                // PEANUTS(fold13y): 'G' screen_reg
   uint64_t off;
-  uint32_t expected, word;   // word: the fifth field (W T P S L D E R X); 'G': own << 9 | dim << 8 | class << 5 | n (dim 0 w, 1 h; class 0 w, 1 x, 2 s, 3 d; own: W / H, the game's 1280 / 720)
+  uint32_t expected, word;   // word: the fifth field (W T P S L D E R X); 'G': own << 9 | dim << 8 | class << 5 | n (dim 0 w, 1 h; class 0 w, 1 x, 2 s, 3 d; own: W / H, the largest 16:9 within the render)
 };
 // PEANUTS(fold12): the page's floats: [0] scale, [1] tall, [2] 0.5, [3] 0.5 * tall, [4] 0.5, [5] 360 * tall
 #define ASP_PAGE_SCALE 0
@@ -129,10 +130,21 @@ static inline int asp_movable(uint32_t w) {
   return 1;
 }
 // PEANUTS(fold13y): a screen_reg row's number (mode off: 1280 or 720), and whether its word is the MOVZ whose immediate takes it
+// fold16: the largest 16:9 image within w x h: w' = min(w, round(h * 16 / 9)), h' = round(w' * 9 / 16) (1464x624 -> 1109x624, 856x1072 -> 856x482)
+static inline void asp_screen_169(int w, int h, int *w169, int *h169) {
+  long x = lround(h * 16.0 / 9.0);
+  *w169 = (int)(w < x ? w : x);
+  *h169 = (int)lround(*w169 * 9.0 / 16.0);
+}
 static inline uint32_t asp_screen_value(const struct asp_plan *plan, const struct asp_row *r) {
   int hdim = (r->word >> 8) & 1;
-  if (plan->screen_w <= 0 || plan->screen_h <= 0 || ((r->word >> 9) & 1))   // fold16: W / H, the game's own size
+  if (plan->screen_w <= 0 || plan->screen_h <= 0)
     return hdim ? 720u : 1280u;
+  if ((r->word >> 9) & 1) {   // fold16: W / H
+    int w169, h169;
+    asp_screen_169(plan->screen_w, plan->screen_h, &w169, &h169);
+    return (uint32_t)(hdim ? h169 : w169);
+  }
   return (uint32_t)(hdim ? plan->screen_h : plan->screen_w);
 }
 static inline int asp_screen_movz(const struct asp_row *r) {
@@ -345,7 +357,7 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
     int five = strchr("WTPSLDERXG", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word (fold13y: screen_reg its register)
     if ((nf == 5) != five || (five && r.kind != 'G' && !fpw_plan_word(f[4], &r.word)))
       return -1;
-    if (r.kind == 'G') {   // PEANUTS(fold13y): <w|h>:<w|x|s|d><n>, n 0..31 without a leading zero (fold16: W|H, the game's own 1280 / 720)
+    if (r.kind == 'G') {   // PEANUTS(fold13y): <w|h>:<w|x|s|d><n>, n 0..31 without a leading zero (fold16: W|H, the largest 16:9 within the render)
       const char *g = f[4], *cls = strlen(g) >= 4 && g[1] == ':' ? strchr("wxsd", g[2]) : NULL;
       char *end = NULL;
       if (!g[0] || !strchr("whWH", g[0]) || !cls || !g[2] || !isdigit((unsigned char)g[3]) || (g[3] == '0' && g[4]))

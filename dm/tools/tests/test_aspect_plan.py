@@ -146,14 +146,16 @@ int main(void) {
  p.screen_w=1008;p.screen_h=912;seed();
  assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0,NULL)==-4 && get(0x100)==0xb9401268 && get(0x10c)==0xd2805a05);
  seed();put(0x108,0);assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==-2 && get(0x100)==0xb9401268 && get(0x10c)==0xd2805a05);
- // personal build fold16: W / H, the game's own 1280 / 720 with the mode on (a stub, or the MOVZ shortcut), the game's word with it off
+ // personal build fold16: W / H, the largest 16:9 within the render with the mode on (a stub, or the MOVZ shortcut), the game's word with it off
+ int tab[][4]={{1008,912,1008,567},{1464,624,1109,624},{856,1072,856,482},{1280,720,1280,720},{2000,400,711,400},{8,1600,8,5}};
+ for (unsigned i=0;i<sizeof tab/sizeof *tab;i++) { int a,b;asp_screen_169(tab[i][0],tab[i][1],&a,&b);assert(a==tab[i][2] && b==tab[i][3]); }
  assert(parses(B",screen_reg,m0x100,681240b9,W:w8") && parses(B",screen_reg,m0x100,681240b9,H:s0") && !parses(B",screen_reg,m0x100,681240b9,X:w8"));
  assert(asp_plan_parse(B",screen_reg,m0x100,681240b9,W:w8;"B",screen_reg,m0x104,2008221e,H:s0;"B",screen_reg,m0x10c,055a80d2,H:x5",B,&p)==3);
  p.screen_w=1008;p.screen_h=912;seed();
  assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==3);
- assert(get(0x100)==0x14003fc0 && stubs[0]==0xb9401268 && stubs[1]==0x5280a008 && stubs[2]==0x17ffc03f);           // ldr w8 ; movz w8,#1280 ; b back
- assert(get(0x104)==0x14003fcf && stubs[17]==0x1c000060 && stubs[20]==0x44340000);                                  // ldr s0,=720.0f
- assert(get(0x10c)==0xd2805a05);                                                                                  // movz x5,#720 stays #720
+ assert(get(0x100)==0x14003fc0 && stubs[0]==0xb9401268 && stubs[1]==0x52807e08 && stubs[2]==0x17ffc03f);           // ldr w8 ; movz w8,#1008 ; b back
+ assert(get(0x104)==0x14003fcf && stubs[17]==0x1c000060 && stubs[20]==0x440dc000);                                  // ldr s0,=567.0f
+ assert(get(0x10c)==0xd28046e5);                                                                                  // movz x5,#720 -> #567, no stub
  p.screen_w=p.screen_h=0;seed();
  assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==3 && get(0x100)==0xb9401268 && get(0x104)==0x1e220820);
  // a MOVZ alone needs no code page
@@ -245,7 +247,7 @@ public final class RenderSizeDump {
     def test_stray_screen_rows(self):
         """PEANUTS(personal build fold13y): Stray 1.0.0's screen_reg rows (its window's default 1280x720, r.SetRes's receiver): read from its profile, written on
         an image holding the expected words: the two MOVZ get 1008 and 912, the three loads a stub that sets w20 / w21; personal build fold16: the UMG DPI
-        scale's two reads of the size a stub that sets the game's own 1280 / 720 (w20 / w8), whatever the render size."""
+        scale's two reads of the size a stub that sets the largest 16:9 within the render (w20 / w8: 1008x567 for 1008x912)."""
         tsv=(ROOT/'dm/games/010075101EF84000/game.tsv').read_text(encoding='utf-8')
         rows=[l.split('\t') for l in tsv.splitlines() if l.startswith('aspect_plan\t') and l.split('\t')[2]=='screen_reg']
         self.assertEqual([(r[3],r[5]) for r in rows],[('m0xb730c4','w:w8'),('m0xb730d0','h:w8'),('m0x2f3fc50','w:w20'),('m0x2f3fc78','h:w21'),('m0x2f3fca0','h:w21'),
@@ -261,7 +263,7 @@ int main(int argc,char **argv) {
  p.screen_w=1008;p.screen_h=912;assert(asp_plan_apply_full(&p,image,size,2184.0/1968.0,base,0,code,stubs)==7);
  uint32_t w;
  memcpy(&w,image+0xb730c4,4);assert(w==0x52807e08);memcpy(&w,image+0xb730d0,4);assert(w==0x52807208);
- unsigned regs[7]={0,0,20,21,21,20,8},vals[7]={0,0,1008,912,912,1280,720};
+ unsigned regs[7]={0,0,20,21,21,20,8},vals[7]={0,0,1008,912,912,1008,567};
  for (unsigned i=2;i<7;i++) { memcpy(&w,image+p.row[i].off,4);assert((w>>26)==5 && stubs[16*i]==p.row[i].expected && stubs[16*i+1]==(0x52800000u|(vals[i]<<5)|regs[i]) && (stubs[16*i+2]>>26)==5); }
  return 0;
 }"""
