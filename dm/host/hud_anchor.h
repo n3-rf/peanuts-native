@@ -253,10 +253,11 @@ static inline int hud_actions(const char *s, uint32_t *out) {
   strcpy(buf, s);
   uint32_t a = 0;
   char *save = NULL;
+  if (buf[0] == '+' || buf[strlen(buf) - 1] == '+' || strstr(buf, "++")) return 0;   // an empty action (build.gradle: the same)
   for (char *t = strtok_r(buf, "+", &save); t; t = strtok_r(NULL, "+", &save)) {
     unsigned k = 0;
     while (k < 8 && strcmp(t, names[k])) k++;
-    if (k == 8) return 0;
+    if (k == 8 || a >> k & 1) return 0;   // unknown, or twice
     a |= 1u << k;
   }
   if ((a & HUD_UP && a & HUD_DOWN) || (a & HUD_LEFT && a & HUD_RIGHT)) return 0;
@@ -299,6 +300,16 @@ static inline int hud_site_ok(uint32_t e, const struct hud_anchor *a) {
   return 1;
 }
 #undef HUD_DEST_OK
+// A module offset m0x<hex> (lower-case, at most 8 digits) and a word (8 lower-case hex digits, its bytes in memory order), as build.gradle takes them
+static inline int hud_moff(const char *s, uint64_t *v) { return !strncmp(s, "m0x", 3) && strlen(s + 3) <= 8 && strspn(s + 3, "0123456789abcdef") == strlen(s + 3) && fpw_plan_hex(s + 1, v); }
+static inline int hud_word8(const char *s, uint32_t *w) { return strspn(s, "0123456789abcdef") == 8 && fpw_plan_word(s, w); }
+// A threshold: digits, optionally a point and digits (build.gradle: the same)
+static inline int hud_float(const char *s, float *v) {
+  size_t n = strspn(s, "0123456789");
+  if (!n || (s[n] && (s[n] != '.' || !s[n + 1] || strspn(s + n + 1, "0123456789") != strlen(s + n + 1)))) return 0;
+  *v = strtof(s, NULL);
+  return 1;
+}
 // An offset field: hex (0x and lower-case digits) or decimal (no leading 0: never octal), at most lim, a multiple of al (build.gradle: the same rule)
 static inline int hud_num(const char *s, unsigned lim, unsigned al, uint32_t *v) {
   char *end;
@@ -428,7 +439,7 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
     for (char *q = strtok_r(t, "/", &save); q; q = strtok_r(NULL, "/", &save)) { if (np == HUD_LSTEPS + 3) return 0; parts[np++] = q; }
     if (np < 2) return 0;
     if (parts[0][0] == 'm') {
-      if (!fpw_plan_hex(parts[0] + 1, &mo) || mo > 0xffffffffu) return 0;
+      if (!hud_moff(parts[0], &mo)) return 0;
       a->scale.kind = HUD_PATH_MOD; a->scale.moff = (uint32_t)mo;
     } else if (hud_xreg(parts[0], &a->scale.reg)) a->scale.kind = HUD_PATH_REG;
     else return 0;
@@ -475,6 +486,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
       if (!c) break;
       *c = 0; p = c + 1;
     }
+    for (unsigned k = 0; k < nf && !bad; k++) for (const char *q = f[k]; *q; q++) if (*q < 0x21 || *q > 0x7e || *q == '"' || *q == '\\') { bad = 1; break; }   // build.gradle's characters
     if (bad || nf < 4 || strlen(f[0]) != 32 || strspn(f[0], "0123456789abcdef") != 32) { bad = 1; break; }
     int mine = !strcmp(f[0], build);
     if (!strcmp(f[1], "anchor")) {
@@ -482,7 +494,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
       memset(&a, 0, sizeof a);
       a.gate = 0xff; a.axes = 1; a.rowx = a.rowy = a.size = a.parent = -1;
       unsigned seen = 0;
-      if (nf < 7 || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &a.off) || (a.off & 3) || !fpw_plan_word(f[3], &a.expected) || !hud_xreg(f[4], &a.pane)) { bad = 1; break; }
+      if (nf < 7 || !hud_moff(f[2], &a.off) || (a.off & 3) || !hud_word8(f[3], &a.expected) || !hud_xreg(f[4], &a.pane)) { bad = 1; break; }
       a.preg = a.pane;
       for (unsigned i = 5; i < nf && !bad; i++) if (!hud_anchor_field(f[i], &a, &seen)) bad = 1;
       if (bad || !(seen & 4) || (!(seen & 8) && (a.parent >= 0 || !a.centre)) || !hud_site_ok(a.expected, &a)) { bad = 1; break; }   // no name: only for default=centre
@@ -511,7 +523,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
       }
     } else if (!strcmp(f[1], "word")) {
       struct hud_word w = {0};
-      if (nf != 5 || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &w.off) || (w.off & 3) || !fpw_plan_word(f[3], &w.expected) || !fpw_plan_word(f[4], &w.word)) { bad = 1; break; }
+      if (nf != 5 || !hud_moff(f[2], &w.off) || (w.off & 3) || !hud_word8(f[3], &w.expected) || !hud_word8(f[4], &w.word)) { bad = 1; break; }
       if (mine) { if (out->nw == HUD_WORDS) { bad = 1; break; } out->w[out->nw++] = w; }
     } else if (!strcmp(f[1], "pane")) {
       uint32_t act;
@@ -524,14 +536,12 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
         row[nrow].l = strcmp(f[2], "-") ? f[2] : ""; row[nrow].p = f[3]; row[nrow].n = sl + 1; row[nrow++].act = act;
       }
     } else if (!strcmp(f[1], "edge_at")) {
-      char *e1, *e2;
-      float y = strtof(f[2], &e1), x = nf == 4 ? strtof(f[3], &e2) : 0;
-      if (nf != 4 || *e1 || *e2 || !(y > 0 && y < 360) || !(x > 0 && x < 640)) { bad = 1; break; }
+      float y, x;
+      if (nf != 4 || !hud_float(f[2], &y) || !hud_float(f[3], &x) || !(y > 0 && y < 360) || !(x > 0 && x < 640)) { bad = 1; break; }
       if (mine) { if (edge++) { bad = 1; break; } out->edge_y = y; out->edge_x = x; }
     } else if (!strcmp(f[1], "stretch_min")) {
-      char *e1, *e2;
-      float y = strtof(f[2], &e1), x = nf == 4 ? strtof(f[3], &e2) : 0;
-      if (nf != 4 || *e1 || *e2 || !(y >= 0 && y <= 720) || !(x >= 0 && x <= 1280)) { bad = 1; break; }
+      float y, x;
+      if (nf != 4 || !hud_float(f[2], &y) || !hud_float(f[3], &x) || !(y >= 0 && y <= 720) || !(x >= 0 && x <= 1280)) { bad = 1; break; }
       if (mine) { if (smin++) { bad = 1; break; } out->min_y = y; out->min_x = x; }
     } else bad = 1;
   }

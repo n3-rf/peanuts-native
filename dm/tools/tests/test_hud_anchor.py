@@ -119,12 +119,12 @@ def spec_of(text):
     an = rows(text, 'hud_anchor')
     out = [','.join([c[1], 'anchor'] + c[2:]) for c in an]
     out += [','.join([c[1], 'word'] + c[2:]) for c in rows(text, 'hud_word')]
-    out += [','.join([c[1], 'pane', c[2], c[3], c[4].replace(',', '+')]) for c in rows(text, 'hud_pane')]
+    out += [','.join([c[1], 'pane', *c[2:4], *(x.replace(',', '+') for x in c[4:])]) for c in rows(text, 'hud_pane')]
     builds = list(dict.fromkeys(c[1] for c in an))
     for key, kind in (('hud_edge_at', 'edge_at'), ('hud_stretch_min', 'stretch_min')):
         for c in rows(text, key):
             v = c[1].split() if len(c) == 2 else c[1:]
-            out += [','.join([b, kind, v[0], v[1]]) for b in builds]
+            out += [','.join([b, kind, *v]) for b in builds]
     return ';'.join(out)
 
 
@@ -186,6 +186,112 @@ hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00001484	/#00000000	down
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000083ca	/#00000000	down,right
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000ab4	/#00000000	down,left
 """
+
+
+GROOVY_JARS = sorted(pathlib.Path(os.environ.get('GRADLE_HOME', '/opt/gradle')).glob('lib/groovy-3*.jar'))
+JAVA = shutil.which('java')
+GROOVY_MAIN = r'''
+class GradleException extends RuntimeException { GradleException(String m) { super(m) } }
+def TEXT = [:]
+def tsvRows = { String game, String key -> TEXT[game].readLines().findAll { it.startsWith(key + '\t') }.collect { it.split('\t') } }
+%s
+new File(args[0]).getText('UTF-8').split('\u0002', -1).each { t ->
+    TEXT['g'] = t
+    try { println('OK\t' + hudPlanOf('g')) } catch (GradleException e) { println('BAD\t' + e.message) }
+}
+'''
+
+
+def gradle_hud_plan(texts, d):
+    """build.gradle's hudPlanOf itself (cut out of the file, run by the Groovy that Gradle ships) on each game.tsv text: ('OK', spec) or ('BAD', why)"""
+    g = (ROOT / 'android' / 'app' / 'build.gradle').read_text(encoding='utf-8')
+    i = g.index('def hudPlanOf = { String game ->')
+    j = g.index('\n}\n', i) + 2
+    (d / 'plan.groovy').write_text(GROOVY_MAIN % g[i:j], encoding='utf-8')
+    (d / 'corpus.txt').write_text('\u0002'.join(texts), encoding='utf-8')
+    r = subprocess.run([JAVA, '-cp', os.pathsep.join(map(str, GROOVY_JARS)), 'groovy.ui.GroovyMain', str(d / 'plan.groovy'), str(d / 'corpus.txt')],
+                       capture_output=True, text=True, check=True)
+    out = [l.split('\t', 1) for l in r.stdout.splitlines() if l.startswith(('OK\t', 'BAD\t'))]
+    assert len(out) == len(texts), r.stdout[-2000:] + r.stderr[-2000:]
+    return out
+
+
+
+def parity_corpus():
+    """game.tsv texts, each a hud plan the host and build.gradle must both take or both refuse"""
+    b, b2 = 'a' * 32, 'b' * 32
+    base = dict(pos='pos=0x7c:16', name='name=0xb8:24', layout='layout=x21/*0xc0/*0x30:64')
+    def anchor(*fields, build=b, site='m0x10', word='f6030032', obj='x19'):
+        return '\t'.join(['hud_anchor', build, site, word, obj, *fields])
+    pane = lambda l='L', n='/P', a='up', build=b: f'hud_pane\t{build}\t{l}\t{n}\t{a}'
+    T = lambda *rows: '\n'.join(rows) + '\n'
+    out = []
+    ok_fields = list(base.values())
+    def vary(key, value, rows=None):
+        f = dict(base); f[key] = value
+        out.append(T(anchor(*[v for v in f.values() if v]), *(rows or [pane()])))
+    for v in ('pos=0x7c', 'pos=124:16', 'pos=0:16', 'pos=x8:0x0:4', 'pos=sp:0x18', 'pos=0x7e', 'pos=0x7c:0', 'pos=x9:0x0', 'pos=x31:0', 'pos=040:16',
+              'pos=0x7C:16', 'pos=16380:4', 'pos=16376:4', 'pos=sp:16200:4', 'pos=sp:16208:4', 'pos=x01:0', 'pos=x30:0', 'pos=', 'pos=x8', 'pos=0x7c:6',
+              'pos=99999999999:4', 'pos=0x7c:16:4'):
+        vary('pos', v)
+    for v in ('name=0xb8:0', 'name=0xb8:64', 'name=0xb8:63', 'name=*0xb4:24', 'name=*0xb8:24', 'name=id:0x358', 'name=id:0x359', 'name=4095:8',
+              'name=4096:8', 'name=*32760:8', XC_PATH.join(('name=', '')), 'name=@*0xc0:63', 'name=@:8', 'name=@b..b:8', 'name=@+0:8', 'name=@i0x358*0x1c:8',
+              'name=@i0x358*0x1c<b0x4.i0x0*4<9:8', 'name=@b.b.b.b.b.b.b.b:8', 'name=@b.b.b.b.b.b.b.b.b:8', 'name=@r0x3e:8', 'name=@i0x358*0x1c<0:8',
+              'name=@i0x358*0x1c<b0:8', 'name=@x:8', 'name=0xb8', 'name='):
+        vary('name', v)
+    for v in ('layout=x21/*0xc0/*0x30:65', 'layout=x21/*0xc0/*0x30:64', 'layout=x21/0x30:64', 'layout=x21/*0xc0/*0xc8/*0xd0/*0x30:64',
+              'layout=x21/*0xc0/*0xc8/*0xd0/*0xd8/*0x30:64', 'layout=x21', 'layout=x9/*0x30:64', 'layout=x21//*0x30:64', 'layout=x21/*0xc4/*0x30:64',
+              'layout=x19/*0xc0/id:0x3c', 'layout=x21/*0xc0/@*0x8.r0x0:64'):
+        vary('layout', v, [pane('#0000fb65' if 'id:' in v else 'L')])
+    for extra in ('gate=w22', 'gate=w31', 'gate=w30', 'gate=w022', 'gate=x22', 'parent=0x18', 'parent=0x14', 'rows=0x70:16', 'rows=0x78:16', 'rows=0x70:0',
+                  'size=0x50', 'size=0x52', 'size=16380', 'axes=xy', 'axes=yx', 'default=centre', 'default=left', 'ydown=1', 'ydown=0', 'skip=0x58:6',
+                  'skip=0x58:8', 'skip=0xcb:eq2', 'skip=0xcb:eq256', 'skip=0xcb:ne0', 'skip=0xcb:lt2', 'scale=m0x800/*0x0/0x5c0:4', 'scale=x9/0x5c0:4',
+                  'scale=x20/0x5c0', 'scale=x20/0x5c2:4', 'scale=m0x800/0x5c0:4', 'scale=m0x800', 'scale=m0X800/0x5c0:4', 'scale=m0x123456789/0x0:4',
+                  'scale=x20/*0x8/*0x8/*0x8/*0x8/0x10:4', 'scale=x20/*0x8/*0x8/*0x8/*0x8/*0x8/0x10:4', 'bogus=1', 'gate', 'name=0xb8:24'):
+        out.append(T(anchor(*ok_fields, extra), pane()))
+    out.append(T(anchor(*ok_fields, 'skip=1:2', 'skip=2:3', 'skip=3:eq4', 'skip=4:ne5'), pane()))
+    out.append(T(anchor(*ok_fields, 'skip=1:2', 'skip=2:3', 'skip=3:eq4', 'skip=4:ne5', 'skip=5:1'), pane()))
+    longest = ['pos=sp:0x0:4', 'name=@r0x0.r0x0.r0x0.r0x0.br0x0.br0x0.br0x0.i0x0*65535<b0x4:63', 'parent=0x18',
+               'layout=x21/*0x8/*0x8/*0x8/@r0x0.r0x0.r0x0.r0x0.br0x0.br0x0.br0x0.i0x0*65535<b0x4:64', 'skip=1:eq2', 'skip=2:eq3', 'skip=3:ne4', 'skip=4:5',
+               'rows=0x70:16', 'size=0x50', 'gate=w22', 'axes=xy', 'default=centre', 'ydown=1', 'scale=m0x800/*0x8/*0x8/*0x8/*0x8/0x10:4']
+    out.append(T(anchor(*longest), pane()))
+    out.append(T(anchor(*longest, 'axes=y'), pane()))
+    for site, word, obj in (('m0x10', '1f090071', 'x19'), ('m0x12', 'f6030032', 'x19'), ('m0x10', 'f603003', 'x19'), ('m0x10', 'F6030032', 'x19'),
+                            ('m0X10', 'f6030032', 'x19'), ('m0x10', 'f3030032', 'x19'), ('m0x10', '750240f9', 'x19'), ('m0x10', 'ff430091', 'x19'),
+                            ('m0x10', 'f6030032', 'x9'), ('m0x123456789', 'f6030032', 'x19'), ('m0x10', '14000000', 'x19')):
+        out.append(T(anchor(*ok_fields, site=site, word=word, obj=obj), pane()))
+    sp = lambda word: T(anchor('pos=sp:0x18', 'default=centre', word=word))
+    out += [sp(w) for w in ('1f090071', '1f0040b9', 'ff030caa', 'e8630091', 'ff430091', 'ff030032', 'e08f40f8')]
+    for l, n, a in (('L', '/P', 'up+down'), ('L', '/P', 'up,down'), ('L', '/P', 'up,up'), ('L', '/P', 'up,,left'), ('L', '/P', 'north'), ('L', '/P', ''),
+                    ('L', 'P', 'up'), ('L', '/P/Q', 'up'), ('L', '/' + 'P' * 24, 'up'), ('L', '/' + 'P' * 25, 'up'), ('L' * 64, '/P', 'up'), ('L' * 65, '/P', 'up'),
+                    ('L', 'Q/P', 'up'), ('-', '/P', 'up'), ('L', '/', 'up'), ('L', '/#0000002a', 'up'), ('L x', '/P', 'up'), ('L"', '/P', 'up'),
+                    ('L', '/P', 'up,left,stretch_y,auto_x')):
+        out.append(T(anchor(*ok_fields), pane(l, n, a)))
+    out.append(T(anchor(*ok_fields, 'parent=0x18'), pane('L', 'Q/P')))
+    out.append(T(anchor(*ok_fields), pane(), pane('L', '/P', 'down')))   # one pane, two actions
+    out.append(T(anchor(*ok_fields), pane(), pane('L', '/P', 'up')))
+    out.append(T(anchor(*ok_fields)))   # no pane, no default=centre
+    out.append(T(anchor('pos=0x7c', 'default=centre')))
+    out.append(T(anchor('pos=0x7c', 'default=centre'), pane('-', '/', 'up')))
+    out.append(T(anchor(*ok_fields), anchor('pos=0x7c', 'default=centre', site='m0x20'), pane()))   # a nameless anchor beside a named one
+    out.append(T(anchor(*ok_fields), anchor('pos=0x7c', 'default=centre', 'layout=x19/*0xc0/id:0x3c', site='m0x20'), pane(), pane('#0000fb65', '/', 'up,left')))
+    out.append(T(anchor(*ok_fields), pane(build=b2)))   # a pane row of a build with no anchor
+    out.append(T(anchor(*ok_fields), anchor(*ok_fields, build=b2), pane(), pane(build=b2)))
+    out.append(T(anchor(*ok_fields), f'hud_word\t{b}\tm0x20\t1f2003d5\td503201f', pane()))
+    out.append(T(anchor(*ok_fields), f'hud_word\t{b2}\tm0x20\t1f2003d5\td503201f', pane()))
+    out.append(T(anchor(*ok_fields), f'hud_word\t{b}\tm0x22\t1f2003d5\td503201f', pane()))
+    out.append(T(anchor(*ok_fields), f'hud_word\t{b}\tm0x20\t1F2003d5\td503201f', pane()))
+    out.append(T(*[anchor(*ok_fields, site=f'm0x{16 * k:x}') for k in range(1, 10)], pane()))   # 9 anchors for a build
+    out.append(T(*[anchor(*ok_fields, site=f'm0x{16 * k:x}') for k in range(1, 9)], pane()))
+    for e in ('140 360', '0 360', '140 640', '140.5 360', '1e2 360', '140', '140 360 1'):
+        out.append(T(anchor(*ok_fields), pane(), 'hud_edge_at\t' + e))
+    for e in ('360 640', '720 1280', '721 0', '0 0', '-1 0'):
+        out.append(T(anchor(*ok_fields), pane(), 'hud_stretch_min\t' + e))
+    out.append(XC_ROWS)
+    for g in sorted((ROOT / 'dm' / 'games').glob('*/game.tsv')):
+        t = g.read_text(encoding='utf-8')
+        if '\nhud_anchor\t' in t: out.append(''.join(l + '\n' for l in t.splitlines() if l.startswith('hud_')))
+    return out
 
 
 @unittest.skipUnless(CC, 'no C compiler')
@@ -407,6 +513,24 @@ class HudAnchor(unittest.TestCase):
         self.assertEqual(d(0, 0, 0, 1, 0, 1), ['0', '0.0000'], 'Fit, layers that cannot follow')
         self.assertEqual(d(0, 0, 0, 0, 1, 1), ['0', '0.0000'], '16:9 and nothing live')
 
+    @unittest.skipUnless(JAVA and GROOVY_JARS, 'no java or no Groovy (Gradle\'s lib)')
+    def test_gradle_parity(self):
+        """build.gradle's hudPlanOf and the host's parser take and refuse the same plans (one corpus to both), and give the same spec"""
+        corpus = parity_corpus()
+        g = gradle_hud_plan(corpus, self.d)
+        verdicts, diff = [], []
+        for k, text in enumerate(corpus):
+            spec = spec_of(text) if '\nhud_anchor\t' in '\n' + text else ''
+            builds = sorted({l.split('\t')[1] for l in text.splitlines() if l.startswith('hud_') and len(l.split('\t')) > 1 and len(l.split('\t')[1]) == 32})
+            rs = [int(self.parse(spec, bd).split()[1]) for bd in builds] if spec else [0]
+            c_ok = all(r >= 0 for r in rs)
+            verdicts.append(c_ok)
+            if (g[k][0] == 'OK') != c_ok: diff.append(f'case {k}: gradle {g[k]}, host {rs}:\n{text}')
+            elif c_ok and g[k][1] != spec: diff.append(f'case {k}: gradle hands the host another spec:\n{g[k][1]}\n{spec}')
+        self.assertEqual(diff, [])
+        self.assertGreater(verdicts.count(True), 40)
+        self.assertGreater(verdicts.count(False), 60)
+
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
         def fnv(bs):
@@ -417,6 +541,7 @@ class HudAnchor(unittest.TestCase):
         self.assertEqual(k('', '', '#0000002a'), fnv(b'//' + struct.pack('<I', 0x2a)), 'an id: its 4 bytes, low first, NULs included')
         self.assertEqual(k('#deadbeef', 'P', '#00000001'), fnv(struct.pack('<I', 0xdeadbeef) + b'/P/' + struct.pack('<I', 1)))
         self.assertEqual(k('L', '', '#12345'), fnv(b'L//#12345'), 'not 8 hex digits: a plain name')
+
 
 
 try:
