@@ -181,7 +181,7 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/TxtGuide01
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/WinFilter	right,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/TxtGuide02	right,up
 # -- pause menu: the logo top left, the backgrounds stretched (PicLight and PicMapScreen: CommonBgParts' under ParBG/All); the list and its cursor
-# (placed by the code) stay where they are
+# (ParCursor, placed by the code under All, which no row moves) stay where they are, as in every list below
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/ParLogo	left,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicCaptureUse	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicBG00	stretch_x,stretch_y
@@ -194,6 +194,9 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicMapScreen	stretch_x,stretc
 # MapLine, MapIconLine, MapMini*), the irises (WipeResult*, the WinCircle of ResultMainStart / ResultGrandStart), MiniGameBalloonList (its list hangs from
 # a pane at the top), StartScenario, the scrolling credits art, and the Aoc*Rsv layouts (Labo VR mode only). Keys checked: each names one pane of its layout.
 # -- in play: the hint video (bottom right), mini-game notices and info (top corners), the device icon, the info balloon at the top, the shop talk box, the achieved-moon notice, the map's scenario banner (the cursor's full-screen lines stretched)
+# TalkMessage / TalkMessageOver / TalkMessageShop: the box (Message, with its Select choices) goes down while ParCursor (under All) gets no row: [deduit, a verifier]
+# the code places the cursor on the choice's world place each frame (Select slides in by animation), which already holds the move; if the cursor lags 216 above
+# the choices in game (DM_HUD_TRACE), give ParCursor the same down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideMovie	RootPane/All	down,right
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameNotification	RootPane/All	right,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameInfoBalloon	RootPane/All	left,up
@@ -203,21 +206,19 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessageShop	All/Message	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShineListAchieve	RootPane/All	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapCursor	All/Scenario	up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapCursor	All/PicCursor	stretch_x,stretch_y
-# -- mini-games: menu (list left, footer down, backgrounds stretched), race result (title and ranks left, button bottom right), rank board (its panel stays: guide up, footer down), scenario title top left
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/List	left
+# -- mini-games: menu (footer down, backgrounds stretched, the list and its cursor stay), race result (the title top left, the button bottom right; the Ranks + Times
+# panel stays whole at the centre), rank board (its 1130x720 panel stays whole, the capture behind stretched), scenario title top left
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/ParFooter	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/PicBG00	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/PicBG01	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/PicCaptureUse	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/ParHardKey	down,right
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/Ranks	left
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/Title	left,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/PicCaptureUse	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRankBalloon	All/PicCaptureUse	stretch_x,stretch_y
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRankBalloon	Profile/ParFooter	down
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRankBalloon	Profile/TxtGuide	up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameScenario	RootPane/All	left,up
-# -- kingdom results: the moon name with its captured shadow to its corner (bottom right, top), ResultNormal's lines down; the light stretched (the WinCircle irises stay)
+# -- kingdom results: the moon name with its captured shadow to its corner (bottom right, top), ResultNormal's lines down; the light stretched in both
+# ResultMainStart (under All) and ResultGrandStart (a leaf under the WinCircle iris, which stays)
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMain	All/PicCaptureUse	down,right
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMain	All/TxtScenario	down,right
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultGrand	All/PicCaptureUse	down,right
@@ -232,6 +233,7 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/TxtDay	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/TxtScenario	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/WinLine	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMainStart	All/PicLight	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultGrandStart	WinCircle/PicLight	stretch_x,stretch_y
 # -- shop, wardrobe, world select and the lists: bands and footers to the edges, backgrounds stretched (a band with children is moved, not stretched), the lists stay (HackList / SouvenirList ListLR too: its captured pages go with List)
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Shop	All/ParFooter	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	All/BaseB	down
@@ -266,8 +268,10 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicBase	stretch_x,stretch
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicBaseHeader	stretch_x,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicBaseSelect	stretch_x,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicPhoto	down,right
-# -- pause menu list (the code puts the cursor on the item's place: [deduit] it follows), options (title top left, icon top right, line at the top, backgrounds stretched, the list stays), mode select, controller screens, photo frame
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/List	left
+# -- options (title top left, icon top right, line at the top, backgrounds stretched, the list stays), mode select (its 1280x1280 backdrop at y 160 stretched
+# with the fade), controller screens, photo frame. ControllerGuideAmiibo: Fade/PicCon and AmiiboModeParts' All/PicBase stretched; its guide Fade/TxtGuide
+# (y -272) cannot be named apart from FooterParts' Fade/TxtGuide in its ParFooter (same parent and name in this host), so the guide and the footer both
+# stay at their 720-frame place, together
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicBG00	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicBG01	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicCaptureUse00	stretch_x,stretch_y
@@ -313,17 +317,20 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicLine	stretch_x,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	All/ParFooter	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	All/TxtGuide	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	RootPane/PicFade	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	All/PicBase	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/PicBG	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/PicBGMap	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/PicBase	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/TxtGuide00	left,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/TxtGuide01	left,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	All/PicDecide	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	Fade/PicCon	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	All/PicBase	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	Fade/PicAmiiboTitle	left,up
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	Fade/ParFooter	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShotFrame	All/WinFrame	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	AmiiboMode	All/PicBase	stretch_x,stretch_y
-# -- loading screens (logo top left, bars at the edges, the progress bar at the bottom as wide as the layer) and confirmation windows (the captured background stretched; the window stays)
+# -- loading screens (logo top left, bars at the edges; ContinueLoading's progress bar goes down but keeps the 1280 frame along x, since the home icon's
+# TX keys run -690..690 with it; the footer band behind is stretched) and confirmation windows (the captured background stretched; the window stays)
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/ParLogo	left,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicJoyCon	up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicOtherCon	down
@@ -333,8 +340,8 @@ hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicLight	stretch_x,str
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicMapScreen	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/ParLogo	left,up
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicFooter	down,stretch_x
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicFooterBar	down,left,stretch_x
-hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicProgressBar	down,left,stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicFooterBar	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicProgressBar	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/HomeIcon	down
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicLight	stretch_x,stretch_y
 hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicMapScreen	stretch_x,stretch_y
