@@ -781,7 +781,7 @@ final class GameSettings {
     /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only), 3 Fill keep width (fold13v), 4 Fill screen-shaped image (fold13y). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
     static void setDisplay(android.content.Context a, String id, int w) {
         Prefs.stretch(a, id, w == 1);
-        Prefs.fillKeepWidth(a, id, w == 3);   // PEANUTS(personal build fold13v)
+        Prefs.fillKeepWidth(a, id, false);   // PEANUTS(personal build fold13v); fold18: one Fill, the old pref cleared
         Prefs.screenRender(a, id, w == 4);   // PEANUTS(personal build fold13y)
         if (w >= 2 && w <= 4) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
         else if (filling(a, id)) Prefs.aspect(a, id, null);   // Fit or Stretch after Fill: the game as shipped again

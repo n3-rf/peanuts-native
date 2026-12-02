@@ -315,10 +315,10 @@ public final class Ctl {
         }
         String missing = own ? Up.rowMissing(app, ch.key, id) : null;
         if (missing != null) throw new Request.Bad("not_for_this_game", "The game's settings have no such row: " + missing + ".");
-        boolean fill = ch.key.equals("display") && ch.value instanceof Integer && (Integer) ch.value >= 2 && (Integer) ch.value <= 4;   // PEANUTS(personal build): fill, fill_width, fill_screen
+        boolean fill = ch.key.equals("display") && ch.value instanceof Integer && (Integer) ch.value >= 2 && (Integer) ch.value <= 4;   // PEANUTS(personal build): fill, fill_width, fill_screen (fold18: all three are the one Fill, reported as fill)
         if (fill && !Up.fillable(app, id)) throw new Request.Bad("not_for_this_game", "This game has no Fill. Display offers Fit and Stretch.");
         Up.apply(app, ch, id);
-        res.ok(null).put("key", ch.key).put("stored", ch.value == null ? "default" : ch.key.equals("display") ? Settings.DISPLAYS.get((Integer) ch.value) : ch.value).put("effective", ch.effective);
+        res.ok(null).put("key", ch.key).put("stored", ch.value == null ? "default" : ch.key.equals("display") ? Settings.DISPLAYS.get(Math.min((Integer) ch.value, 2)) : ch.value).put("effective", ch.effective);
         if (own) res.put("title_id", id);
         Object now = Up.resolved(app, ch.key, id);
         if (now != null) res.put("resolved", now);   // what the game (every game, without title_id) starts with, the default worked out
