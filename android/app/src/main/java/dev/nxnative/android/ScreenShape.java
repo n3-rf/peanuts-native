@@ -44,14 +44,15 @@ final class ScreenShape {
 
     /** {w, h} of the image for a shape (width / height) within budget pixels, each a multiple of align; null for no shape */
     static int[] renderSize(double shape, long budget, int align) {
-        if (!(shape > 0) || budget <= 0 || align <= 0) return null;
-        int w = (int) Math.round(Math.sqrt(budget * shape) / align) * align, h = (int) Math.round(Math.sqrt(budget / shape) / align) * align;
-        if (w < align) w = align;
-        if (h < align) h = align;
-        while ((long) w * h > budget && (w > align || h > align)) {
-            if ((double) w / h > shape ? w > align : h <= align) w -= align; else h -= align;
+        if (!(shape > 0) || align <= 0 || budget < (long) align * align) return null;
+        long bw = 0, bh = 0;
+        // asp_render_size's loop as is: widths in steps of align, h = round(w / shape / align) * align, the largest pair within the budget, ties to the nearest shape
+        for (long x = align; x * align <= budget; x += align) {
+            long y = Math.round(x / shape / align) * align;
+            if (y < align || x * y > budget) continue;
+            if (x * y > bw * bh || (x * y == bw * bh && Math.abs((double) x / y - shape) < Math.abs((double) bw / bh - shape))) { bw = x; bh = y; }
         }
-        return new int[] {w, h};
+        return bw == 0 ? null : new int[] {(int) bw, (int) bh};
     }
 
     /** The same for a "w:h" (ratio's), at the host's budget and alignment; null for none */

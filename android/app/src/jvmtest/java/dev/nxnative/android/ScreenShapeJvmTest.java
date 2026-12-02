@@ -39,6 +39,12 @@ public final class ScreenShapeJvmTest {
         check(r[0] == 1280 && r[1] == 720, "16:9: " + r[0] + "x" + r[1]);
         r = ScreenShape.renderSize("273:246");   // 2184:1968 reduced
         check(r[0] == 1008 && r[1] == 912, "from the ratio: " + r[0] + "x" + r[1]);
+        // The C loop's own results (asp_render_size compiled from dm/host/aspect_plan.h): same width scan, same rounding, same tie break
+        int[][] c = {{2, 1, 1352, 680}, {20, 9, 1424, 640}, {16, 10, 1208, 752}, {3, 2, 1168, 776}, {4, 3, 1104, 832}, {21, 9, 1464, 624}};
+        for (int[] k : c) {
+            int[] q = ScreenShape.renderSize(k[0] + ":" + k[1]);
+            check(q[0] == k[2] && q[1] == k[3], k[0] + ":" + k[1] + " as the C: " + q[0] + "x" + q[1] + " (wanted " + k[2] + "x" + k[3] + ")");
+        }
         for (double s : new double[] {0.8, 0.9, 1.0, 1.1098, 1.5, 2.0, 2.1667, 2.4, 3.99}) {
             int[] q = ScreenShape.renderSize(s, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN);
             check((long) q[0] * q[1] <= ScreenShape.RENDER_BUDGET && q[0] % 8 == 0 && q[1] % 8 == 0, "within the budget, multiples of 8: " + s);
