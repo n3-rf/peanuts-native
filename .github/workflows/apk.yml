@@ -140,6 +140,11 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$GAMES" ] || GAMES=$(grep -v '^[[:space:]]*$' ../../peanuts/release-titles.txt | tr -d '\r' | paste -sd, -)
+          # the plugins and libraries first, tried 3 times: Maven Central answers 429 (Too Many Requests) to busy runner addresses when the cache missed
+          for i in 1 2 3; do
+            ./gradlew help --console=plain -PnxApp=peanuts -PnxAppId=peanutsdev -PnxRelease=true "-PnxVersion=$PN_VERSION" "-PnxGames=$GAMES" > $RUNNER_TEMP/deps.log 2>&1 && break
+            tail -20 $RUNNER_TEMP/deps.log; [ $i = 3 ] && exit 1; sleep $((60 * i))
+          done
           t0=$(date +%s)
           ./gradlew apk --console=plain -PnxApp=peanuts -PnxAppId=peanutsdev "-PnxLabel=Peanuts dev" -PnxRelease=true \
             "-PnxVersion=$PN_VERSION" "-PnxGames=$GAMES" 2>&1 | grep -v '^C/C++:'
