@@ -479,6 +479,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     // PEANUTS end
 
+    // The game's display's mode rate, the driver's refresh checked against it (DM_VK_REFRESH_FOLD): every 500 ms, and before the surface goes to the host so that a
+    // swapchain made after a pause or on another display (a foldable's other screen, DeX) does not take the old display's rate. The mode's rate, not
+    // Display.getRefreshRate(): from Android 12 that is the app's render rate, which a frame rate override (the window's own vote, Game Mode) lowers under the panel's
+    private void displayRefreshUpdate(android.view.Display display) {
+        android.view.Display.Mode m = display == null ? null : display.getMode();
+        Native.displayRefreshSet(m == null ? 0f : m.getRefreshRate());
+    }
+
     /**
      * The overlay, twice a second: top right the frame rate and the other items that are on (Overlay), top left the build tag; nothing is read while it is off. Both go to
      * the host's present, which draws them into the game's images (Overlay.Block, redrawn only when the text changed), so the window over the SurfaceView stays still; the
@@ -491,6 +499,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         else runningDisplayMode.clear(this);
         if (stopped || paused) { ui.postDelayed(this::fpsTick, 2000); return; }   // nothing to show: no readings (thermal, battery, the host's counters) while suspended
         if (started && resumedNow) presentationDeadlineUpdate();   // PEANUTS: reuse the active 500 ms tick, after the mode request
+        if (started && resumedNow) displayRefreshUpdate(getDisplay());   // the display mode's rate for DM_VK_REFRESH_FOLD, on the same tick
         boolean on = overlayOn() && !dev.peanuts.ui.GameScreen.hidesOverlay(this);   // PEANUTS: && !GameScreen.hidesOverlay (the second screen's stats page is up)
         CharSequence t = on ? stats.tick() : null, g = on && dev.peanuts.overlay.Hud.tagOn(this) ? tag.getText() : null;   // PEANUTS: Hud.tagOn (off by default under the pill)
         dev.peanuts.ui.GameScreen.buildTag(tag.getText());   // PEANUTS: the stats page always names the build (whatever the overlay's own tag switch says)
@@ -1542,6 +1551,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
     private void hostSetup() {
         presentationDeadlineUpdate();   // PEANUTS: publish the initial display deadline once the host is ready
+        displayRefreshUpdate(getDisplay());
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);
         padMotion = new PadMotion();
@@ -1855,9 +1865,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (started) rotationWatch.now();   // PEANUTS: through RotationWatch, which tells the host only a change (#811)
     }
 
-    @Override public void surfaceCreated(SurfaceHolder h) { Native.setSurface(h.getSurface()); }
+    @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); }
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); }
     @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
 
     private static boolean gamepad(int source) {
