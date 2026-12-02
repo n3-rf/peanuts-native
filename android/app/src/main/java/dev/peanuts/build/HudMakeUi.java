@@ -78,14 +78,14 @@ public final class HudMakeUi {
             then.run();
         };
         Messenger reply = new Messenger(new Handler(Looper.getMainLooper(), m -> {
-            if (m.what != 7) return false;   // PackService.MSG_HUD_DONE
+            if (m.what != 10) return false;   // PackService.MSG_HUD_DONE (10 since 0.1.10: 6-8 are upstream's mod shaders messages)
             Bundle d = m.getData();
             end.accept(d.getInt("code", 1), d.getString("line", ""));
             return true;
         }));
         conn[0] = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, IBinder b) {
-                Message m = Message.obtain(null, 6);   // PackService.MSG_HUD
+                Message m = Message.obtain(null, 9);   // PackService.MSG_HUD
                 Bundle d = new Bundle();
                 d.putString("title", titleId);
                 d.putString("pack", packDir.getPath());
