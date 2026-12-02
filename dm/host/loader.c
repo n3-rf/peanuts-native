@@ -1255,7 +1255,7 @@ static void fov_apply_plan(module_t *m) {
             g_cam_fill = fill && !other; g_keep_v = keepv; g_cam_keepw = fill_keep_width(); g_cam_shape = shape;
             if (g_cam_fill) { float v[4]; fov_cam_keep(shape, g_cam_keepw, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }
             if (g_keep_v) page[FOV_SLOT_KEEP / 4] = fov_keep_factor(shape, g_cam_keepw);
-            LOG("%s: %s: Fill keep width %s", m->name, g_keep_v ? "camera angle (fovy_keep)" : "camera matrix", g_cam_keepw ? "on" : "off (the rows wait for the panel's Fill · width)");
+            LOG("%s: %s: Fill keep width %s", m->name, g_keep_v ? "camera angle (fovy_keep / hor_plus)" : "camera matrix", g_cam_keepw ? "on" : "off (the rows wait for the panel's Fill · width)");
         }
     }
     {   // PEANUTS(personal build fold13l): a cam_matrix row marked native and a HUD overlay (.../hud_fill/<W>x<H> or .../hud_fill/<H>, 1280 wide): the game renders
