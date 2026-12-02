@@ -5,16 +5,17 @@ The profile's hud_fill rules (hud_fill_engine, hud_fill_layout, hud_edge...) sta
 game's engine (dm/tools/hud_fill.py, hud_fill_games.py) on the player's own files twice, once on a taller layer (1280 x 1152) and once on a wider one
 (2240 x 720), compares every pane and animation key with the files as shipped, and prints what each changed pane does as one hud_pane row:
 
-  hud_pane  <build>  <layout>  <pane>  <actions>
+  hud_pane  <build>  <layout>  <parent>/<pane>  <actions>
 
-<layout> is the layout's own name (its lyt1 section's, which the game's nn::ui2d::Layout keeps), <pane> the pane's, <actions> a comma list of
+<layout> is the layout's own name (its lyt1 section's, which the game's nn::ui2d::Layout keeps), <pane> <parent>/<name> (the parent's name, empty for
+the root: Parts sub-layouts repeat pane names under the host layout's name), <actions> a comma list of
   up, down, right, left     the pane moves by the layer's extra half height (half width) toward that edge, its subtree with it
   auto_y, auto_x            the pane moves toward the edge it stands at, but only while it stands there (an element an animation slides into a
                             corner): |y| (|x|) of its place on the layer at least the row hud_anchor's thresholds
   stretch_y, stretch_x      a full-screen picture: the pane's matrix scaled by the layer's height / 720 (width / 1280)
 Nothing is written. Run it once per game version (the rows depend on the game's files, not on the screen) and paste the rows into the profile.
 
-  hud_anchor_rows.py <romfs> --build <main build> [--game ID]
+  hud_anchor_rows.py <romfs> --build <main build> [--game ID] [--only <RomFS path>]
 """
 import argparse, struct, sys
 from pathlib import Path
@@ -70,6 +71,7 @@ def actions(orig, tall, wide, log=None):
         name = lyt1_name(b) or path.rsplit('/', 1)[-1].rsplit('.', 1)[0]
         if not lyt1_name(b) and log is not None: log.append(f'[warn] {path}: no lyt1 name: the row uses the file name, which the game does not see')
         ps0, _e = hud_fill.panes(b, 0)
+        par = {p['name']: (ps0[p['parent']]['name'] if p['parent'] >= 0 else '') + '/' + p['name'] for p in ps0}   # the stub's key: parent/pane
         folder, base = path.rsplit('/', 1)[0], path.rsplit('/', 1)[-1].rsplit('.', 1)[0]
         anims = [p for p in orig if orig[p][:4] == b'FLAN' and p.rsplit('/', 1)[0].rsplit('/', 1)[0] == folder.rsplit('/', 1)[0] and
                  (p.rsplit('/', 1)[-1].startswith(base + '_') or sum(1 for q in orig if orig[q][:4] == b'FLYT' and q.rsplit('/', 1)[0] == folder) == 1)]
@@ -85,10 +87,10 @@ def actions(orig, tall, wide, log=None):
                 k = 1 if axis == 'y' else 0
                 d = t1[k] - t0[k]
                 if abs(d) > 0.5:
-                    add(name, p0['name'], ('up' if d > 0 else 'down') if axis == 'y' else ('right' if d > 0 else 'left')); moved.add(p0['name'])
+                    add(name, par[p0['name']], ('up' if d > 0 else 'down') if axis == 'y' else ('right' if d > 0 else 'left')); moved.add(p0['name'])
                 sz = (p0['h'], p1['h']) if axis == 'y' else (p0['w'], p1['w'])
                 if abs(sz[1] - sz[0]) > 0.5 or abs(s1[k] - s0[k]) > 1e-4:
-                    add(name, p0['name'], 'stretch_' + axis)
+                    add(name, par[p0['name']], 'stretch_' + axis)
             tgt = 1 if axis == 'y' else 0
             for ap in anims:
                 k0, k1 = keys(orig[ap]), keys(ed.get(ap, orig[ap]))
@@ -97,9 +99,10 @@ def actions(orig, tall, wide, log=None):
                     v1 = k1.get((pn, t), v0)
                     ch = [abs(x - y) > 0.5 for x, y in zip(v0, v1)]
                     if any(ch) and (pn not in moved or not all(ch)):   # keys moved on a pane that stays, or only some of a moved pane's keys
-                        a = acts.get((name, pn), set())
+                        if pn not in par: continue   # an animation of another layout's pane
+                        a = acts.get((name, par[pn]), set())
                         a -= {'up', 'down'} if axis == 'y' else {'right', 'left'}
-                        acts[(name, pn)] = a | {'auto_' + axis}
+                        acts[(name, par[pn])] = a | {'auto_' + axis}
     return acts
 
 
@@ -107,12 +110,14 @@ def main():
     ap = argparse.ArgumentParser(description='hud_pane rows (live HUD placement, dm/host/hud_anchor.h) from the profile\'s hud_fill rules and the game\'s files')
     ap.add_argument('romfs'); ap.add_argument('--build', required=True, help='the main NSO build ID the rows name (32 hex)')
     ap.add_argument('--game', help='the profile (default: DM_GAME)')
+    ap.add_argument('--only', action='append', default=[], help='only this hud_fill_layout path (repeatable; a file missing from your RomFS dump)')
     a = ap.parse_args()
     import game
     try:
         try: g = game.load(a.game)
         except SystemExit as e: raise Error(str(e)) from None
         en = hud_fill.engine(g); ls = hud_fill.layouts(g); fo = hud_fill.forces(g)
+        if a.only: ls = [p for p in ls if p in a.only]
         if en == 'smo': edit = lambda raw, size, p: hud_fill.rewrite(raw, size, fo.get(p, {}), [], p)
         else:
             import hud_fill_games
@@ -128,6 +133,9 @@ def main():
         acts = actions(orig, tall, wide, log)
         for l in log: print('# ' + l)
         for (lay, pane), s in sorted(acts.items()):
+            pa, pn = pane.split('/')
+            if not (lay + pane).isascii() or any(ch in lay + pa + pn for ch in ',;"\\/') or not lay or not pn or len(lay) > 63 or len(pa) > 24 or len(pn) > 24:
+                print(f'# [warn] {lay} / {pane}: a name the profile cannot carry (not ASCII, or , ; " \\, or too long): left out'); continue
             if s: print(f'hud_pane\t{a.build}\t{lay}\t{pane}\t{",".join(sorted(s))}')
     except (Error, OSError) as e: sys.exit(f'[RED] {e}')
 
