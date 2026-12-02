@@ -412,10 +412,10 @@ public final class PeanutsPrefs {
     public static void companion(Context c, String titleId, String packageName) { put(c, key(titleId, "companion"), packageName); }
 
     /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one: a second screen, a TV or the in-game menu shows it) */
-    public static boolean installCompanion(Context c, String titleId) {   // not chosen: on with a second display only, so a phone downloads no companion it did not ask for
+    public static boolean installCompanion(Context c, String titleId) {   // not chosen: on, as upstream 0.1.10, but with Companion screen Off
         String k = key(titleId, "install_companion");
         String screen = companionScreen(c);
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : screen.equals("free") || screen.equals("physical") && Companion.hasSecondDisplay(c);   // This screen: the companion has the game's screen to show on
+        return of(c).contains(k) ? of(c).getBoolean(k, true) : !screen.equals("off");   // PEANUTS(pliable): Off downloads no companion
     }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 

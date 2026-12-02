@@ -611,7 +611,8 @@ public final class Companion {
 
     public static boolean inMenu(Activity game) {
         String id = titleId(game);
-        return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);
+        return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id)
+                && !FreeSpace.on(game);   // PEANUTS(pliable): Free space has its own rows (SidePanel)
     }
 
     /** Why the in-game menu's Companion row cannot open the page now, for the row to show; null: it can ({@link #openHere}) */
@@ -619,6 +620,7 @@ public final class Companion {
         if (game != decidingGame || stopped || away || game.isFinishing()) return "Not now";
         if (shown != null) return "On the TV";   // Companion on a TV
         if (CompanionBeside.on()) return "Beside the game";
+        if (FreeSpace.on(game)) return "Around the game";   // PEANUTS(pliable): Free space already shows it in the game's picture
         if (screenUp && screenPage) return "On the device's screen";   // the game is on the TV
         if (!allowed) return Bridge.rtStateSafe() == Bridge.RT_PENDING ? "Still loading" : "Did not load";
         return null;

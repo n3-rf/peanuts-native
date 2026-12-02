@@ -195,9 +195,7 @@ public final class CompanionSection {
             String ss = secondScreen(c, titleId);
             boolean own = secondScreenChosen(c, titleId);
             String from = own ? "" : " (Settings › Screens › Companion screen)";
-            body.addView(ui.setting("📱", "Companion screen", ss.equals(OFF) ? (own ? "Off: the companion does not load"
-                            : dev.peanuts.PeanutsPrefs.companionScreen(c).equals(OFF) ? "Off: the companion does not load" + from
-                            : "Off: the companion does not load" + from)
+            body.addView(ui.setting("📱", "Companion screen", ss.equals(OFF) ? "Off: the companion does not load" + from
                             : ss.equals(FREE) ? "This screen: the companion and the overlay in the room around the game's picture" + from
                             : (dev.peanuts.Companion.hasSecondDisplay(c) ? "On: the companion shows on the second screen" : "On: Companion in the in-game menu opens it") + from,
                     v -> new AlertDialog.Builder(c).setTitle("Companion screen").setSingleChoiceItems(new String[] {"On (a second screen, a TV or the in-game menu)", "This screen, around the game", "Off"}, ss.equals(OFF) ? 2 : ss.equals(FREE) ? 1 : 0, (d, w) -> {
