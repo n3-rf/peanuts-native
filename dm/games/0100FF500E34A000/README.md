@@ -141,7 +141,7 @@ the user's request.
 angle where `fw::CameraLayer::update` writes it each frame (one Fill: the 16:9 width kept, more above and below), with the Field of view slider
 on the same angle. The HUD (Monolith's own layer library, which draws from the top-left corner) is given the largest 16:9 image within the
 render and drawn into it, centred (its viewport and scissor moved, also after it draws into a target of its own; 154 more aspect rows), and
-the menus' 3D markers (target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout. The details and how each address was found are in the comments above the rows. To see on the Fold: the picture fills
+the menus' 3D markers (target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout. Accepted limits: a marker above or below the band is not drawn (the target cursor stops at its edge), and 3D models in menus look larger than the band's 2D around them. The details and how each address was found are in the comments above the rows. To see on the Fold: the picture fills
 the unfolded screen without stretching, the HUD centred in the 16:9 band with its markers on their objects, lights and shadows at the new top
 and bottom, cinematics, menus (the blurred backgrounds behind them may be offset: the layer filters' UVs were not changed), saving (the save
 thumbnail), the Field of view slider. No View height yet.
