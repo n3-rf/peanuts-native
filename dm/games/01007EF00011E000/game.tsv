@@ -385,4 +385,446 @@ hud_pane	cd57b23fa4bbad65803d9788c01821ee	WolfLinkHeartGauge_00	N_InOut_00/P_Ill
 hud_pane	cd57b23fa4bbad65803d9788c01821ee	WolfLinkHeartGauge_00	N_InOut_00/P_Sh_00	down,left
 hud_pane	cd57b23fa4bbad65803d9788c01821ee	WolfLinkHeartGauge_00	N_InOut_00/Pa_HeartGauge_00	down,left
 hud_pane	cd57b23fa4bbad65803d9788c01821ee	WolfLinkHeartGauge_00	N_InOut_00/T_Name_00	down,left
+# PEANUTS(personal build fold14): the screens the hud_fill rules missed (dm/tools/hud_inventory.py: map, inventory, names of places, messages), rows written
+# by hand from the files, checked against the expanded pane tree (parts: their root's children under the host's Parts pane). To confirm in game with
+# DM_HUD_TRACE=1 (dm/tools/hud_trace_report.py). AppMap_00's rows under N_Cut_01 (auto in minimap) assume those panes hidden in minimap.
+# -- messages
+# MessageDemo_00 (sous-titres des cinematiques) : le texte est a y=-260 sous RootPane/N_InOut_00/N_Pos_00 (anim Pos : TY 0->80, reste en bas) ; on descend le conteneur N_InOut_00 (seul enfant N_Pos_00). N_Capture_00 (texte au centre, 0,0) reste centre.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MessageDemo_00	RootPane/N_InOut_00	down
+# MessageSp_00 : deja couvert ; il manque seulement N_Pos_00/Pa_ABtn_00 (cache dans le fichier, a y=-292 comme Pa_ABtnApp_00 deja en down ; probablement affiche par le jeu a la place de la version App).
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MessageSp_00	N_Pos_00/Pa_ABtn_00	down
+# AppSystemWindow_00 (fenetre systeme de la tablette Sheikah) : bande pleine largeur en bas (1280x276 a y=-221) ; N_All_00 et la capture de texte descendent, les images 1280 de large sont etirees en x (translation x=0).
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	RootPane/N_Capture_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	RootPane/N_All_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	N_All_00/P_FBLayout_00	stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	N_All_00/White8_00	stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	N_All_00/P_BG_03	stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	N_All_00/P_Abstract_00	stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	N_All_00/P_Abstract_05	stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindow_00	N_All_00/P_SSFrameCore_01	stretch_x
+# AppSystemWindowNoBtn_00 (petit message sans bouton) : cadre 360x80 en bas a droite (470,-186), anim In TX +10 seulement (pas de glissement depuis le bord -> pas d'auto) ; on deplace les deux conteneurs racine vers le coin.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindowNoBtn_00	RootPane/N_InOut_00	right,down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppSystemWindowNoBtn_00	RootPane/N_Capture_00	right,down
+# MessageGet_00 (objet obtenu) : aucune ligne. Fenetre centree 566x216 a y=30 ; les panes 'au bord' de l'inventaire sont les coins decoratifs (|x|=258) et le part Pa_Gear_0x (PaPauseGear_00) dont le contenu retombe pres de la fenetre (~x 210, y 26) : tout doit rester centre.
+# MessageTips_00 : aucune ligne. Fenetre d'astuce centree (495x355, part PaMessageTips_00) ; N_DecoL/R et N_Image_* s'ecartent par anim Size (TX jusqu'a +-405) mais autour du centre ; Pa_ABtn_00 a (0,-137) centre.
+# MessageTipsPauseMenu_00 : aucune ligne (douteux). Meme geometrie que MessageTipsRunTime_00 (N_All_00, cadre a 314,173) mais affiche par-dessus le menu pause, dont le contenu reste centre ; a aligner sur le choix du groupe inventaire (si PauseMenuInfo_00 part a droite/en haut : RootPane/N_All_00 right,up).
+# Message3D_00 (bulles au-dessus des PNJ) : aucune ligne. 4 parts PaMessage_00 a (0,0) sous RootPane, place chaque image par le jeu depuis la projection 3D ; un decalage constant les decollerait des PNJ. Si la projection du jeu se fait en 1280x720 et pas sur la couche agrandie, il faudrait une mise a l'echelle, pas un decalage.
+# Message_00 : aucune ligne. RootPane/N_Pos_00 contient tous les panes deja en down : le deplacer doublerait le decalage.
+# MessageTipsRunTime_00, SousaGuide_00 : deja couverts et complets, aucune ligne.
+# REMARQUE Message_00 (lignes existantes, non modifiees ici) : l'anim Type monte N_Pos_00 de +235 (boite au centre) ; avec les enfants en 'down' la variante centree serait poussee vers le bas -> passer ces 'down' en 'auto_y' les corrigerait. Les 'left'/'right' sur N_NameS_00 et Nt_MsgDeco_* decollent le nom et les decors de la boite sur un ecran large.
+# -- names of places, HUD, fades
+# MainScreen_00: viseur de la longue-vue/caméra (Part Pa_CameraPointer_00, mêlé gauche/droite/haut/bas/plein écran) : rangées internes nommées sous MainScreen_00, enfant direct de la racine du Part écrit <PaneParts>/<pane> (ex. Pa_ScanningLine_00/N_CaptureText_01), plus profond parent du fichier Pa* ; petit nom de lieu bas-gauche (Pa_LocationNameS_00) déplacé en bloc ; N_Capture_00/T_BigText_00 volontairement absent (clé partagée avec Pa_LocationName_00/Pa_QuestName_00 déjà montés : décalage doublé)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_All_00/Pa_LocationNameS_00	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_CameraPointerL_00	left,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_CameraPointerR_00	right,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_AbstractL_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_AbstractR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/W_Shadow_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_02/N_Dungeon_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	Pa_ScanningLine_00/N_CaptureText_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	Pa_ScanningLine_00/N_Capture_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	Pa_ScanningLine_00/P_BootBG_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_ScanningLine_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_MoyaU_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_WallU_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_MoyaU_01	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_MoyaD_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_WallD_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_InOut_00/P_MoyaD_01	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_All_00/T_DecoR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_All_00/T_DecoR_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_All_00/T_DecoL_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_All_00/T_DecoL_01	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/T_DecoU_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/T_DecoD_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_BlurSh_06	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Core_06	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Abst_06	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_02	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_04	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_05	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_06	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_07	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_08	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Alb_09	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Em_00/P_Em_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Em_00/P_Em_01	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Em_00/P_Em_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Em_00/P_Em_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Em_00/P_Em_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Em_00/P_Em_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_02	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_04	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_05	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_06	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_07	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_Deco_00/P_Ind_08	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_TimeLineDemo_00/N_Align_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_TimeLineDemo_00/P_Sh_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainScreen_00	N_TimeLineDemo_00/P_Text_00	up
+# MainDungeon_00: message et titre du sanctuaire en haut au centre (Parts entiers vers le haut) ; petit nom du sanctuaire en bas à gauche : le Part Pa_LocationNameS_00 entier (capture centrale + N_In_00 au coin) bas-gauche, T_Hokora_01 est dans la capture centrée (faux positif)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainDungeon_00	RootPane/Pa_Message_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainDungeon_00	RootPane/Pa_Title_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainDungeon_00	RootPane/Pa_LocationNameS_00	down,left
+# DemoName_00: nom (personnage/lieu) des cinématiques, tout en bas au centre : captures et leurs images descendent ensemble
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoName_00	RootPane/N_Capture_01	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoName_00	RootPane/N_Capture_02	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoName_00	RootPane/N_Capture_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoName_00	RootPane/N_InOut_00	down
+# DemoNameEnemy_00: nom du boss en cinématique, bas centre : les deux captures et N_In_00 (images) descendent ensemble
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoNameEnemy_00	RootPane/N_Capture_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoNameEnemy_00	RootPane/N_Capture_01	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DemoNameEnemy_00	RootPane/N_In_00	down
+# MiniGame_00: compteurs en haut à droite (Parts Golf, Mato, CheckPoint dont tout le contenu est à droite) ; Distance et Nouveau record en haut au centre ; Timer glisse de 306 à 106 (TimerMove) donc auto_y ; Finish centré, rien
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MiniGame_00	RootPane/Pa_Golf_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MiniGame_00	RootPane/Pa_Mato_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MiniGame_00	RootPane/Pa_CheckPoint_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MiniGame_00	RootPane/Pa_Distance_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MiniGame_00	RootPane/Pa_NewRecord_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MiniGame_00	RootPane/Pa_Timer_00	auto_y
+# KeyNum_00: compteur de petites clés en haut à droite, même schéma que Rupee_00/KologNum_00 (enfants de N_InOut_00)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	KeyNum_00	N_InOut_00/W_Base_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	KeyNum_00	N_InOut_00/T_KeyNum_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	KeyNum_00	N_InOut_00/P_Icon_00	right,up
+# DLCSinJuAkashiNum_00: jumeau d'AkashiNum_00 (mêmes 5 enfants de N_InOut_00, en haut à droite)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCSinJuAkashiNum_00	N_InOut_00/W_Base_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCSinJuAkashiNum_00	N_InOut_00/T_Num_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCSinJuAkashiNum_00	N_InOut_00/N_Capture_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCSinJuAkashiNum_00	N_InOut_00/N_Icon_00	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCSinJuAkashiNum_00	N_InOut_00/Pa_PlusMinus_00	right,up
+# MainHorse_00: rangée d'éperons centrée en bas (tout le sous-arbre à y=-220, centrage horizontal par animations) : N_InOut_00 vers le bas seulement
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainHorse_00	RootPane/N_InOut_00	down
+# FadeStatus_00: état (coeurs, endurance, icônes des Prodiges) de l'écran de chargement, tout en haut à droite sous N_ParamInOut_00 : le bloc entier
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	FadeStatus_00	RootPane/N_ParamInOut_00	right,up
+# LastComplete_00: bandeau de quête terminée en bas au centre : capture, bandes 1280 (étirées en x) et textes vers le bas
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	LastComplete_00	RootPane/N_Capture_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	LastComplete_00	RootPane/P_Base_03	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	LastComplete_00	RootPane/P_Base_01	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	LastComplete_00	RootPane/N_In_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	LastComplete_00	RootPane/N_In_01	down
+# Fade_00: écran de chargement : astuces collées à gauche (N_LogoInOut_01), guide A à droite, logo/barre de chargement en bas à droite (Part Pa_LoadBar_00 entier)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	Fade_00	N_LogoInOut_00/N_LogoInOut_01	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	Fade_00	N_GuideoInOut_00/Pa_GuideA_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	Fade_00	N_LogoInOut_02/Pa_LoadBar_00	down,right
+# GameOver_00: sous-texte du bas vers le bas ; Pa_Btn_02 reste avec Pa_Btn_00 (menu centré)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	GameOver_00	RootPane/T_SubText_00	down
+# StaffRollDLC_00: flèches de défilement haut/bas et guide B en bas à droite ; le texte du générique (N_CaptureText_00) reste : capturé puis affiché par P_Text_00/P_Text_01 déjà étirés
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	StaffRollDLC_00	N_Scale_00/Pa_ArrowU_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	StaffRollDLC_00	N_Scale_00/Pa_ArrowD_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	StaffRollDLC_00	N_In_00/Pa_GuideB_00	down,right
+# DLCWindow_00: guides Y/B en bas à droite (N_Align_00/01) ; capture de fond et masque plein écran étirés (comme MainShortCut_00) ; fenêtre (titre, flèches, page) centrée
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCWindow_00	N_After_00/N_Align_01	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCWindow_00	N_After_00/N_Align_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCWindow_00	RootPane/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	DLCWindow_00	N_After_00/P_CaptureMask_00	stretch_x,stretch_y
+# -- inventory, pause, shops, windows
+# PauseMenuBG_00 : fond du menu pause. Capture figée du jeu (P_Capture_00/01, 1280x720) étirée sur les deux axes comme MainShortCut_00 ; bande sombre W_BlackBG_00 (4788x758, déjà plus large que l'écran) et ses deux filets W_Line_00/02 étirés en hauteur seulement, pour suivre la barre de titre et la barre de guides déplacées.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuBG_00	N_InCap_00/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuBG_00	N_InCap_00/P_Capture_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuBG_00	N_InOut_01/W_BlackBG_00	stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuBG_00	N_InOut_01/W_Line_00	stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuBG_00	N_InOut_01/W_Line_02	stretch_y
+# PauseMenuInfo_00 : cadre commun aux pages du menu pause. Barre de titre (onglets ZL/ZR, y 286-308) en haut ; barre de guides (N_Align_00, y -318, guides alignés à droite jusqu'à x 560) en bas à droite ; cœurs en haut à gauche, rubis en haut à droite, Pa_PlayerStatusUp_00 (sous N_State_01, en haut à gauche) ; bandes de capture du glissement de page (x 666/716, hors écran en 16:9) poussées à droite pour rester hors écran. Le bloc d'infos de l'objet (Pa_Gear_00, Pa_HaveNum_00, endurance, Pa_RotateGuide_00) reste au centre avec Link.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_InOut_00/N_TitleBar_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_InOut_00/N_TitleBarDown_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_InOut_01/Pa_HeartGauge_00	left,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_InOut_01/N_Align_01	right,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_InOut_01/N_State_01	left,up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_Slide_01/N_CaptureSlideInfoR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_Slide_01/N_CaptureSlideInfoR_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_Slide_01/P_CaptureSlideR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenuInfo_00	N_Slide_01/P_CaptureSlideR_01	right
+# PauseMenu_00 : contenu des pages (grille d'objets, onglets N_Cat_*, journal de quêtes, page Système) gardé centré : les onglets (y 190) et les flèches tiennent à la grille, T_MainName_00/T_PlaceName_00 sont dans la fenêtre de détail de quête (W_Base_00 360,-21 700x454), les Pa_Btn_* de PaPauseSave_00 forment une colonne avec le panneau d'aide. Seuls : masques de capture plein écran étirés (dont Null_01/P_CaptureMask_00 du part Pa_Quest_00, parent Null_01 interne au part), bandes de glissement hors écran à droite (x 666-741) poussées à droite, et illustrations de quête du part Pa_Quest_00 (Null_00/P_*, 510x720 à x 740, coupées par le bord droit) poussées à droite pour garder la même part visible.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	N_InCap_01/P_CaptureMask_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_01/P_CaptureMask_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	N_Slide_00/N_Cut_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	N_Slide_00/N_CaptureSlideR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	N_Slide_00/N_CaptureSlideR_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Main_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Main_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Sub_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Sub_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Mini_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Mini_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Demo_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	PauseMenu_00	Null_00/P_Demo_01	right
+# PauseMenuMantan_00 / PauseMenuRecipe_00 / PauseMenuEiketsu_00 : fenêtres contextuelles posées sur la grille d'objets (N_InOut_00 à -280,-19, dans la bande centrale) : aucune ligne, elles suivent la grille qui reste centrée.
+# MainShortCut_00 : N_DmcCapture_00 (invisible au repos) est la boîte que l'animation HoldShortCut fait grandir depuis l'icône en haut à gauche (TX -553 -> 0, TY 10 -> 159 sous N_DmcCapturePos_00 à y 96) jusqu'au carrousel : auto_x,auto_y pour partir du coin déjà déplacé (N_MainAll_00 left,up). T_Name_00 (nom de l'arme, y 158) reste avec le carrousel centré (N_ShortCutPos_00, y 96) : pas de ligne.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	MainShortCut_00	N_DmcCapturePos_00/N_DmcCapture_00	auto_x,auto_y
+# ShopBG_00 : la deuxième image plein écran (capture figée P_Capture_01) manquait à côté de P_Grad_00.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBG_00	RootPane/P_Capture_01	stretch_x,stretch_y
+# ShopInfo_00 : boîte d'infos de l'objet, collée au bord droit (W_Base à x 560, 700 de large) quand on regarde l'étal en 3D (N_Type_00 à x 410) mais ramenée à x 230 à côté d'une liste (anim Type) : auto_x, déplacée seulement en mode 3D.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopInfo_00	N_InOut_00/N_Type_00	auto_x
+# ShopBtnList5_00 : colonne de masque de capture pleine hauteur (480x720) étirée en hauteur ; barre de guides centrée en bas. La liste et son en-tête N_Cat_00 restent centrés.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBtnList5_00	N_Type_01/P_CaptureMask_00	stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBtnList5_00	N_Type_01/P_CaptureMask_01	stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBtnList5_00	N_InOut_02/N_Align_00	down
+# ShopBtnList15_00 : barre de guides centrée en bas ; la grille des 15 couleurs et son texte restent centrés.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBtnList15_00	N_InOut_00/N_Align_00	down
+# ShopBtnList20_00 : bande de masque de capture pleine largeur (1280x400) étirée en largeur ; barre de guides en bas. Grille et onglets N_Cat_* centrés comme dans le menu pause.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBtnList20_00	N_Type_01/P_CaptureMask_00	stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ShopBtnList20_00	N_InOut_02/N_Align_00	down
+# KeyBoradTextArea_00 : capture plein écran étirée ; zone question/réponse (N_InOut_00, tous ses enfants entre y 120 et 230) en haut, au-dessus du clavier.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	KeyBoradTextArea_00	RootPane/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	KeyBoradTextArea_00	RootPane/N_InOut_00	up
+# OptionWindow_00 : capture et masque plein écran étirés ; titre en haut, légende (y -280) en bas, guides en bas à droite ; la liste de réglages reste centrée.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	OptionWindow_00	RootPane/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	OptionWindow_00	RootPane/P_CaptureMask_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	OptionWindow_00	N_Option_01/T_OptionTitle_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	OptionWindow_00	N_Option_01/T_Caption_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	OptionWindow_00	N_Option_01/N_Align_00	down,right
+# SystemWindow_00 : boîte de dialogue centrée ; seule la capture plein écran est étirée.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	SystemWindow_00	N_Type_03/P_Capture_00	stretch_x,stretch_y
+# SystemWindow_01 : écran de sauvegarde/chargement. Capture et masque plein écran étirés (attention : P_CaptureMask_00 porte le texte « mode expert » caché N_HardModePos_00, qui hériterait de l'étirement) ; titre T_Text_01 en haut (y 266, 168 en mode expert, toujours au-dessus du seuil) ; guide B en bas à droite. La fenêtre de fichier reste centrée.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	SystemWindow_01	RootPane/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	SystemWindow_01	RootPane/P_CaptureMask_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	SystemWindow_01	N_FileSelect_01/T_Text_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	SystemWindow_01	N_FileSelect_01/Pa_GuideB_00	down,right
+# SystemWindowNoBtn_00 : avis sans bouton (« sauvegarde... ») en bas à gauche (-440,-220) : son conteneur N_FadeOut_00 vers ce coin.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	SystemWindowNoBtn_00	N_Type_00/N_FadeOut_00	down,left
+# ControllerWindow_00 : capture et masque plein écran étirés ; titre et flèche haut (y 270/300) en haut, flèche bas (-300) en bas, guides en bas à droite ; la page d'aide reste centrée.
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ControllerWindow_00	RootPane/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ControllerWindow_00	N_Option_00/P_CaptureMask_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ControllerWindow_00	N_FileSelect_01/T_Title_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ControllerWindow_00	N_FileCheck_01/Pa_ArrowU_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ControllerWindow_00	N_FileCheck_01/Pa_ArrowD_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	ControllerWindow_00	RootPane/N_Align_00	down,right
+# -- map, Sheikah Slate frame, camera, album
+# AppHome_00 : cadre de la tablette (part PaSeekPadScanningLine_00 sous Pa_ScanningLine_00) : barre ZL/ZR et titres en haut, murs/brumes haut-bas (etires en largeur), deco des coins vers leur coin, textes lateraux vers leur bord, guide de touches en bas, fond de demarrage et ligne de balayage etires
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	Pa_ScanningLine_00/N_CaptureText_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	Pa_ScanningLine_00/N_Capture_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	Pa_ScanningLine_00/P_BootBG_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_MoyaU_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_MoyaD_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_ScanningLine_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_WallU_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_WallD_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_MoyaU_01	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_InOut_00/P_MoyaD_01	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/T_DecoU_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/T_DecoD_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_01	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_BlurSh_06	down,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_01	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Core_06	down,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_01	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Abst_06	down,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_02	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_04	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_05	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_06	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_07	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_08	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Alb_09	down,right,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Em_00/P_Em_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Em_00/P_Em_01	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Em_00/P_Em_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Em_00/P_Em_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Em_00/P_Em_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Em_00/P_Em_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_02	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_04	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_05	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_06	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_07	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_Deco_00/P_Ind_08	down,right,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_All_00/T_DecoR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_All_00/T_DecoR_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_All_00/T_DecoL_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_All_00/T_DecoL_01	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_TimeLineDemo_00/N_Align_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_TimeLineDemo_00/P_Sh_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppHome_00	N_TimeLineDemo_00/P_Text_00	up
+# AppMap_00 : captures, flous, VisitMark et W_Shadow plein ecran etires (sous N_Cut_01, qui reste au centre en carte plein ecran) ; bandes noires haut/bas ; heure/temperature/boussole en bas a gauche ; DLC en bas ; panneaux capteur et tampons en bas ; icone capteur en bas a droite par ses sous-panes (son fond Born plein ecran etire) ; volets lateraux du minimap ; tuiles P_Map_*/P_MapBG_* et icones NON touchees (espace carte)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_Cut_01/P_MapCapture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_Cut_01/W_Shadow_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_VisitMark_01/P_VisitMark_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BlurInOut_00/P_MapCaptureBlur_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BlurInOut_01/P_MapCaptureBlur_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BlurInOut_02/P_MapCaptureBlur_02	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BlurInOut_03/P_MapCaptureBlur_03	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_MiniMap_00/P_CaptureSlideL_00	left,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_MiniMap_00/P_CaptureSlideR_00	right,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_Capture_00/P_BG_03	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	Pa_MapOpen_00/P_CaptureBorn_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	Pa_MapOpen_00/P_BornBg_00	stretch_x,stretch_y
+# AppMap_00, bloc a part : ces panes sont sous N_Cut_01 (deja auto_x,auto_y) ; en carte plein ecran N_Cut_01 est au centre et ne bouge pas, donc pas de double decalage ; en mode minimap N_Cut_01 va en (510,-240) et ces panes se decaleraient deux fois : sur seulement si N_AllMapTime_00, Pa_SensorBox_00, Pa_StampBox_00, N_VisitMark_00 et Pa_SensorIcon_00 sont caches en mode minimap (deduit, a verifier par hud_trace)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_AllMapTime_00/P_UeBlack_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_AllMapTime_00/P_SitaBlack_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_AllMapTime_00/Pa_Comp_00	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_AllMapTime_00/Pa_Time_01	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_AllMapTime_00/Pa_Temp_01	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_VisitMark_00/Pa_MapDLCGaugeL_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_Cut_01/Pa_SensorBox_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_Cut_01/Pa_StampBox_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	Pa_SensorIcon_00/N_Capture_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	Pa_SensorIcon_00/N_InOut_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	Pa_SensorIcon_00/N_BornEf_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	Pa_SensorIcon_00/N_BornPos_00	auto_x,auto_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_Capture_02/P_BG_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_01/P_FBLayout_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_01/White8_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_01/P_BG_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_01/P_Abstract_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_01/P_Abstract_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_01/W_Shadow_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_00/P_CaptureBorn_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMap_00	N_BornBg_00/P_Born_01	stretch_x,stretch_y
+# AppMapDungeon_00 : legendes gauche/droite vers leur bord ; vue 3D reduite (N_Capture_01) en bas a droite ; capture Born etiree ; panneau capteur en bas ; icone capteur comme AppMap (sous-panes) ; pas de ligne sous N_MiniMap_00 (deja auto_x,auto_y)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureText_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureBlur_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureClear_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureSh_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureText_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureBlur_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureClear_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/N_CaptureSh_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_MiniMapPos_01/N_Capture_01	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	RootPane/P_CaptureBorn_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_MiniMap_01/Pa_SensorBox_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	Pa_SensorIcon_00/N_Capture_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	Pa_SensorIcon_00/N_InOut_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	Pa_SensorIcon_00/N_BornEf_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	Pa_SensorIcon_00/N_BornPos_00	auto_x,auto_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_Capture_02/P_BG_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_01/P_FBLayout_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_01/White8_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_01/P_BG_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_01/P_Abstract_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_01/P_Abstract_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_01/W_Shadow_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_00/P_CaptureBorn_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppMapDungeon_00	N_BornBg_00/P_Born_01	stretch_x,stretch_y
+# AppPictureBook_00 : masque de capture plein ecran etire ; icone capteur en bas a droite (sous-panes du part, fond Born etire) ; la grille, la bulle, les onglets et les fleches restent centres avec la page
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_InOut_01/P_CaptureMask_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	Pa_SensorIcon_00/N_Capture_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	Pa_SensorIcon_00/N_InOut_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	Pa_SensorIcon_00/N_BornEf_00	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	Pa_SensorIcon_00/N_BornPos_00	auto_x,auto_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_Capture_02/P_BG_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_01/P_FBLayout_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_01/White8_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_01/P_BG_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_01/P_Abstract_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_01/P_Abstract_01	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_01/W_Shadow_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_00/P_CaptureBorn_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppPictureBook_00	N_BornBg_00/P_Born_01	stretch_x,stretch_y
+# AppAlbum_00 : masque de capture plein ecran etire ; grille et fleches restent centrees avec la page
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppAlbum_00	N_InOut_01/P_CaptureMask_00	stretch_x,stretch_y
+# AppCamera_00 : W_Shadow plein ecran etire ; capture du dialogue systeme etiree ; meme cadre de tablette que AppHome_00 ; viseur N_Full_01/P_Judgment* et compteur laisses centres (cadre de visee autour du centre, pas un bord)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/W_Shadow_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_FirstOut_00/P_Capture_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	Pa_ScanningLine_00/N_CaptureText_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	Pa_ScanningLine_00/N_Capture_01	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	Pa_ScanningLine_00/P_BootBG_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_MoyaU_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_MoyaD_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_ScanningLine_00	stretch_x,stretch_y
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_WallU_00	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_WallD_00	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_MoyaU_01	up,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_InOut_00/P_MoyaD_01	down,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/T_DecoU_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/T_DecoD_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_01	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_BlurSh_06	down,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_01	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Core_06	down,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_01	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Abst_06	down,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_02	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_04	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_05	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_06	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_07	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_08	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Alb_09	down,right,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Em_00/P_Em_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Em_00/P_Em_01	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Em_00/P_Em_02	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Em_00/P_Em_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Em_00/P_Em_04	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Em_00/P_Em_05	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_00	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_01	up,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_02	up,left,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_03	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_04	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_05	up,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_06	down,right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_07	down,left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_Deco_00/P_Ind_08	down,right,stretch_x
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_All_00/T_DecoR_00	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_All_00/T_DecoR_01	right
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_All_00/T_DecoL_00	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_All_00/T_DecoL_01	left
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_TimeLineDemo_00/N_Align_00	down
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_TimeLineDemo_00/P_Sh_00	up
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppCamera_00	N_TimeLineDemo_00/P_Text_00	up
+# AppTool_00 : capture Born plein ecran etiree (le reste deja en fiche ; la fiche outil reste centree)
+hud_pane	cd57b23fa4bbad65803d9788c01821ee	AppTool_00	N_InOut_00/P_CaptureBorn_00	stretch_x,stretch_y
 # PEANUTS(personal build fold14) end
