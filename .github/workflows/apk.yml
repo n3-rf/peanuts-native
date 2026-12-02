@@ -1,7 +1,7 @@
 # Private build: the "Peanuts dev" APK (dev.nxnative.android.peanutsdev, beside the official app), release -O2 arm64, signed with the peanutsdev key,
-# as build-peanuts.ps1 does on the PC. Each build is uploaded as an artifact and published as a GitHub pre-release (tag v<VERSION>-<branch>.<run>),
-# which Obtainium on the phone ignores (pre-releases off). A full release, the one Obtainium installs, only when the pushed head commit's message holds
-# [release] or on a manual run with "release" ticked.
+# as build-peanuts.ps1 does on the PC. Each build is uploaded as a workflow artifact; a fold* branch's build is also a GitHub pre-release
+# (tag v<VERSION>-<branch>.<run>); a full release, the one Obtainium installs, only when the pushed head commit's message holds [release] or on a manual
+# run with "release" ticked. Other branches (claude/* work branches) publish no release.
 # Inputs not in the repository:
 #   - secrets PEANUTSDEV_JKS_B64 (the keystore, base64) and PEANUTSDEV_PASS (its password; alias peanutsdev)
 #   - the packer stage and the release prewarm seeds: taken from the official APK of the same version (peanuts/VERSION) on igawa6/peanuts-native's releases,
@@ -152,8 +152,9 @@ jobs:
           retention-days: 14
 
       - name: Release
-        # every build is a pre-release (to download, Obtainium ignores it); [release] in the head commit's message, or a manual run, makes a full release
-        if: env.PN_THROWAWAY_KEY != '1'
+        # a fold* branch's build is a pre-release; [release] in the head commit's message, or a manual run with "release", makes a full release (any branch);
+        # any other branch's build (claude/* work branches) is only the workflow artifact above, no release at all
+        if: env.PN_THROWAWAY_KEY != '1' && (startsWith(github.ref_name, 'fold') || (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')))
         env:
           GH_TOKEN: ${{ github.token }}
           FULL: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')) }}
