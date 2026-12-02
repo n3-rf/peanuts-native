@@ -685,7 +685,8 @@ static inline int fov_plan_apply(const struct fov_plan *plan, uint8_t *image, ui
       return -3;
   }
   for (unsigned i = 0; i < plan->n; i++) {
-    memcpy(image + plan->row[i].off, &words[i], 4);
+    if (plan->row[i].kind != 'T' && plan->row[i].kind != 'A')   // fold20: an fn_tanf / fn_atanf row only names a function: a word row at the same address (Xenoblade's atanf over a dead function) is kept, whatever the order
+      memcpy(image + plan->row[i].off, &words[i], 4);
     if (plan->row[i].kind == 'c' && stubs)
       fov_stub(stubs + FOV_STUB_WORDS * i, plan->row[i].word);
     if (plan->row[i].kind == 'H' && stubs)

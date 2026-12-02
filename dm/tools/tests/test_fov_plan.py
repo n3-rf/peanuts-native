@@ -115,7 +115,11 @@ int main(void) {
    assert((t[12]&0xfc000000u)==0x94000000u && (int64_t)code+48+4*(int64_t)d1==(int64_t)(base+0x600) && (int64_t)code+60+4*(int64_t)d2==(int64_t)(base+0x610));
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,00000094",bid,&p)==-1);   // no tanf / atanf rows
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,1f2003d5;b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,70f400b0;b424be150a8e7d78701cbe7a439d9ebf,fn_atanf,m0x610,70f400b0,70f400b0",bid,&p)==-1);   // the new word is the BL
-   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,1f2003d5",bid,&p)==-1); }   // nothing written at a function
+   assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,1f2003d5",bid,&p)==-1);   // nothing written at a function
+   // fold20: a word row at an fn_atanf row's address (Xenoblade: atanf as FMOV S1,#1.0 ; B atan2f over a dead function) is kept, before or after it
+   { const char *o="b424be150a8e7d78701cbe7a439d9ebf,word,m0x610,70f400b0,01102e1e;b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,00000094;b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,70f400b0;b424be150a8e7d78701cbe7a439d9ebf,fn_atanf,m0x610,70f400b0,70f400b0";
+     assert(fov_plan_parse(o,bid,&p)==4);memset(image,0,sizeof image);put(0x500,0x52800028);put(0x600,0xb000f470);put(0x610,0xb000f470);
+     assert(fov_plan_apply(&p,image,sizeof image,base,page,base+0x8000000,st)==4 && get(0x610)==0x1e2e1001 && get(0x600)==0xb000f470); } }
  // shift_op (fold13j): shift_add's stub without the HUD test (NOPs), FADD or FSUB, a store may move
  { const char *c="b424be150a8e7d78701cbe7a439d9ebf,shift_op,m0x404,004003bd,21383f1e";
    assert(fov_plan_parse(c,bid,&p)==1 && fov_plan_has_shift(&p) && fov_plan_needs_code(&p));uint32_t st[FOV_STUB_WORDS]={0};
@@ -168,7 +172,7 @@ int main(void) {
                 if r[2]=='shift_op': self.assertEqual(w&0xffffec00,0x1e3f2800,r);self.assertNotEqual(w&31,31,r)
                 if r[2] in ('fn_tanf','fn_atanf'): self.assertEqual(r[4],r[5],r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,77)   # fold20: Xenoblade Chronicles: Definitive Edition 1.1.2 29 (2 caves over a dead debug function, hor_plus, ldr_k); fold14: Stray's bConstrainAspectRatio word row taken out (its cinematics keep their bars); fold13x: the 7 cam_matrix fill rows become 5 fovy_keep rows and their 6 fn_tanf / fn_atanf rows; fold13v: + Stray 2 (cam_matrix, bConstrainAspectRatio word); + 7 cam_matrix fill rows (Super Mario Odyssey 3, Breath of the Wild 1, Mario Kart 8 Deluxe 3); Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
+        self.assertEqual(seen,78)   # fold20: Xenoblade Chronicles: Definitive Edition 1.1.2 30 (code over a dead debug function, hor_plus, ldr_k); fold14: Stray's bConstrainAspectRatio word row taken out (its cinematics keep their bars); fold13x: the 7 cam_matrix fill rows become 5 fovy_keep rows and their 6 fn_tanf / fn_atanf rows; fold13v: + Stray 2 (cam_matrix, bConstrainAspectRatio word); + 7 cam_matrix fill rows (Super Mario Odyssey 3, Breath of the Wild 1, Mario Kart 8 Deluxe 3); Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')
