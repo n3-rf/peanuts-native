@@ -92,7 +92,7 @@ int main(void) {
         self.assertIn('shape=sr>0.4 && sr<4.0 && fabs(sr-ASP_K169)>=0.02?sr:0; live=0;',loader)   # aspect_apply_plan: exact shape, nothing live
         self.assertIn('if (screen_render_shape() > 0) { shape = screen_render_shape(); fill_live = 0; }',loader)   # fov_apply_plan: no g_cam_live
         self.assertIn('fov_cam_screen(shape, g_cam_keepw && !g_keep_v, v)',loader)
-        self.assertIn('int g_screen_render_w, g_screen_render_h;',(ROOT/'dm/host/screen_render.c').read_text(encoding='utf-8'))
+        self.assertIn('int g_screen_render_w, g_screen_render_h;\nvoid dm_screen_render_init(void) {',loader)   # defined once, in loader.c
         present=(ROOT/'dm/gfx/vk_android/vka_present.c').read_text(encoding='utf-8')
         self.assertIn('stretch_wanted() || (screen && vka_fit_near(ew, eh, fw, ch))',present)
         self.assertIn('int fw = cw; if (!screen)',present)

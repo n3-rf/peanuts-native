@@ -47,9 +47,9 @@ void dm_touch_set(const dm_touch *t, int n) {
 void dm_touch_script(const dm_touch *t, int n) { touch_apply(t, n); }
 
 static int32_t clampi(float v, int hi) { int32_t r = (int32_t)(v * (float)(hi + 1)); return r < 0 ? 0 : r > hi ? hi : r; }
-// PEANUTS(personal build fold13y): the panel the coordinates are given on. 1280x720, the console's; with screen render (DM_SCREEN_RENDER=1, screen_render.c) the size
+// PEANUTS(personal build fold13y): the panel the coordinates are given on. 1280x720, the console's; with screen render (DM_SCREEN_RENDER=1, screen_render.h) the size
 // of the image the game renders into, W x H: the game was told its screen is that size (Unreal bounds its touches by its window's), and the launcher maps the phone's
-// screen onto the shown image at its real shape (PictureFit, nxhost_touch_layout). Weak: a host or a test without screen_render.c keeps 1280x720
+// screen onto the shown image at its real shape (PictureFit, nxhost_touch_layout). Weak: a host or a test without loader.c keeps 1280x720
 extern int g_screen_render_w __attribute__((weak)), g_screen_render_h __attribute__((weak));
 static int panel_w(void) { return &g_screen_render_w && &g_screen_render_h && g_screen_render_w > 0 && g_screen_render_h > 0 ? g_screen_render_w : 1280; }
 static int panel_h(void) { return &g_screen_render_w && &g_screen_render_h && g_screen_render_w > 0 && g_screen_render_h > 0 ? g_screen_render_h : 720; }

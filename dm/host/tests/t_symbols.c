@@ -18,7 +18,6 @@ static const void *test_section(const char *sect, unsigned long *size) {
 #define plat_table test_section
 #include "../hle.c"
 #include "../loader.c"
-#include "../screen_render.c"   // PEANUTS(personal build fold13y): the screen render size loader.c reads
 #undef plat_table
 
 struct dm_flags g_flag;

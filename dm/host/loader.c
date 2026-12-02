@@ -1106,7 +1106,7 @@ static void aspect_apply_plan(module_t *m) {
     if (!shape && !live) return;   // 16:9 or no shape: the game as shipped
     struct asp_plan p;int n=asp_plan_parse(spec,m->build_id,&p);
     if (n<0) die("Aspect plan is malformed");
-    dm_screen_render_init(); p.screen_w=g_screen_render_w; p.screen_h=g_screen_render_h;   // PEANUTS(fold13y): screen_reg rows get the render size (1280x720 with the mode off)
+    dm_screen_render_init(); p.screen_w=g_screen_render_w; p.screen_h=g_screen_render_h;   // PEANUTS(fold13y): screen_reg rows get the render size (0 0 with the mode off: the words stay the game's)
     if (!n) { if (shape) LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape);return; }
     if (!shape && !asp_plan_needs_page(&p)) return;   // live, Fit, and nothing that could follow later: as shipped
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
