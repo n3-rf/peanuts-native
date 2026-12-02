@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+FOV_SLOT_KEEP=28
 ROOT=pathlib.Path(__file__).resolve().parents[3]
 CC=os.environ.get('CC') or shutil.which('cc') or shutil.which('gcc')
 def le(w): return w.to_bytes(4,'little').hex()
@@ -110,9 +111,11 @@ int main(void) {
    memset(image,0,sizeof image);put(0x500,0x52800028);put(0x600,0xb000f470);put(0x610,0xb000f470);uint64_t code=base+0x8000000;
    assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==3);
    assert(get(0x500)==(0x94000000u|((0x8000000u-0x500)/4)) && get(0x600)==0xb000f470 && get(0x610)==0xb000f470);
-   const uint32_t *t=st;assert(t[0]==0xa9bb7bfd && t[6]==0x1e2118a5 && t[19]==0x1e265800 && t[25]==0xd65f03c0 && t[26]==0x3fe38e39 && t[29]==0x432a0000);
-   int32_t d1=(int32_t)(t[12]<<6)>>6, d2=(int32_t)(t[15]<<6)>>6;
-   assert((t[12]&0xfc000000u)==0x94000000u && (int64_t)code+48+4*(int64_t)d1==(int64_t)(base+0x600) && (int64_t)code+60+4*(int64_t)d2==(int64_t)(base+0x610));
+   // fold22: the factor is the page's FOV_SLOT_KEEP (the screen's shape), s1 (the camera's own) is not read
+   const uint32_t *t=st;assert(t[0]==0xa9bb7bfd && (t[5]&0x9f00001f)==0x90000010 && adrp_imm(t[5])==(uint32_t)(((page>>12)-((code+20)>>12))&0x1fffff) && t[6]==(0xbd400205u|((FOV_SLOT_KEEP/4)<<10)));
+   assert(t[10]==(0x54000000u|(9u<<5)) && t[20]==0x1e265800 && t[26]==0xd65f03c0 && t[27]==0x3c0efa35 && t[28]==0x42e52ee1 && t[29]==0x432a0000 && t[30]==0);   // b.eq to the 170 cap; s1 not read: test_hor_plus_runs
+   int32_t d1=(int32_t)(t[13]<<6)>>6, d2=(int32_t)(t[16]<<6)>>6;
+   assert((t[13]&0xfc000000u)==0x94000000u && (t[16]&0xfc000000u)==0x94000000u && (int64_t)code+52+4*(int64_t)d1==(int64_t)(base+0x600) && (int64_t)code+64+4*(int64_t)d2==(int64_t)(base+0x610));
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,00000094",bid,&p)==-1);   // no tanf / atanf rows
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,1f2003d5;b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,70f400b0;b424be150a8e7d78701cbe7a439d9ebf,fn_atanf,m0x610,70f400b0,70f400b0",bid,&p)==-1);   // the new word is the BL
    assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,1f2003d5",bid,&p)==-1);   // nothing written at a function
@@ -145,6 +148,97 @@ int main(void) {
             exe=pathlib.Path(d)/'t'
             subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
+    @unittest.skipUnless(CC,'no C compiler')
+    def test_many_rows(self):
+        """fold22: up to FOV_ROWS (128) rows of a build, a stub slot each: past 64 the code after the page is a second 16 KiB page; one more refuses the plan"""
+        c=r"""
+#include <assert.h>
+#include <stdlib.h>
+#include "fov_plan.h"
+int main(void){
+  static char spec[FOV_TEXT];static uint8_t image[0x10000];size_t n=0;
+  const char *bid="b424be150a8e7d78701cbe7a439d9ebf";
+  assert(FOV_ROWS==128 && FOV_CODE_BYTES(1)==0x4000 && FOV_CODE_BYTES(64)==0x4000 && FOV_CODE_BYTES(65)==0x8000 && FOV_CODE_BYTES(128)==0x8000);
+  for (unsigned i=0;i<127;i++) { n+=snprintf(spec+n,sizeof spec-n,"%s,clamp_fmul,m0x%x,2008211e,2008211e;",bid,0x1000+4*i); uint32_t w=0x1e210820; memcpy(image+0x1000+4*i,&w,4); }
+  n+=snprintf(spec+n,sizeof spec-n,"%s,word,m0x2000,1f2003d5,1f2003d5",bid); uint32_t nop=0xd503201f; memcpy(image+0x2000,&nop,4);
+  struct fov_plan p; assert(fov_plan_parse(spec,bid,&p)==128 && fov_plan_needs_code(&p));
+  uint64_t base=0x10000000,page=base+0x100000,code=page+0x4000;
+  uint32_t *st=calloc(FOV_CODE_BYTES(p.n)/4,4);
+  assert(fov_plan_apply(&p,image,sizeof image,base,page,code,st)==128);
+  uint32_t last; memcpy(&last,image+0x1000+4*126,4);   // row 126: its stub at slot 126, in the second page
+  int32_t d=(int32_t)(last<<6)>>6; assert((last&0xfc000000u)==0x94000000u && (int64_t)(base+0x1000+4*126)+4*(int64_t)d==(int64_t)(code+4*FOV_STUB_WORDS*126));
+  assert(4*FOV_STUB_WORDS*126+4*FOV_STUB_WORDS<=FOV_CODE_BYTES(p.n) && st[FOV_STUB_WORDS*126]!=0);
+  n+=snprintf(spec+n,sizeof spec-n,";%s,word,m0x2004,d503201f,1f2003d5",bid);
+  assert(fov_plan_parse(spec,bid,&p)==-1);   // 129 rows
+  // hfov (fold22): a cam_matrix field, once
+  assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,cam_matrix,m0x404,e923466d,B,x19,0x50,hfov",bid,&p)==1 && p.row[0].hfov && !p.row[0].fill);
+  assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,cam_matrix,m0x404,e923466d,B,x19,0x50,hfov,hfov",bid,&p)==-1);
+  assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,cam_matrix,m0x404,e923466d,B,x19,0x50",bid,&p)==1 && !p.row[0].hfov);
+  // hor_plus counts as a keep width row (FOV_SLOT_KEEP)
+  assert(fov_plan_parse("b424be150a8e7d78701cbe7a439d9ebf,hor_plus,m0x500,28008052,00000094;b424be150a8e7d78701cbe7a439d9ebf,fn_tanf,m0x600,70f400b0,70f400b0;b424be150a8e7d78701cbe7a439d9ebf,fn_atanf,m0x610,70f400b0,70f400b0",bid,&p)==3 && fov_plan_has_keep(&p));
+  free(st); return 0;
+}"""
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([str(exe)],check=True)
+    @unittest.skipUnless(CC,'no C compiler')
+    def test_hor_plus_runs(self):
+        """fold22: hor_plus's stub run (Unicorn): 2 atan(f tan(a / 2)) with f the page's FOV_SLOT_KEEP whatever s1 holds (the camera's own shape), at most
+        170 degrees; f 1 leaves the angle bit for bit (no tanf / atanf call); x1-x3, s1-s4, sp, x29 and x30 kept"""
+        try:
+            import unicorn as U, unicorn.arm64_const as A
+        except ImportError:
+            self.skipTest('pip install unicorn')
+        import math,struct
+        c=r"""
+#include <stdio.h>
+#include "fov_plan.h"
+int main(void){ uint32_t st[FOV_STUB_WORDS];
+  if (!fov_hor_stub(st,0x20004000ull,0x20000000ull,0x1f000000ull,0x1f000100ull)) return 1;
+  fwrite(st,4,FOV_STUB_WORDS,stdout); return 0; }"""
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            stub=subprocess.run([str(exe)],check=True,capture_output=True).stdout
+        f32=lambda x: struct.unpack('<I',struct.pack('<f',x))[0]
+        b2f=lambda b: struct.unpack('<f',struct.pack('<I',b&0xffffffff))[0]
+        RET=0xd65f03c0
+        def run(angle,f,s1):
+            mu=U.Uc(U.UC_ARCH_ARM64,U.UC_MODE_ARM)
+            mu.mem_map(0x1f000000,0x1000); mu.mem_map(0x20000000,0x8000); mu.mem_map(0x30000000,0x10000)
+            mu.mem_write(0x1f000000,struct.pack('<I',RET)); mu.mem_write(0x1f000100,struct.pack('<I',RET))   # tanf, atanf: hooked
+            mu.mem_write(0x20004000,stub); mu.mem_write(0x20000000+FOV_SLOT_KEEP,struct.pack('<f',f))
+            mu.mem_write(0x30000000,struct.pack('<I',RET))
+            mu.reg_write(A.UC_ARM64_REG_CPACR_EL1,0x300000)
+            calls=[]
+            def hook(mu,addr,size,ud):
+                x=b2f(mu.reg_read(A.UC_ARM64_REG_S0))
+                if addr==0x1f000000: calls.append('tanf'); r=math.tan(x)
+                else: calls.append('atanf'); r=math.atan(x)
+                mu.reg_write(A.UC_ARM64_REG_S0,f32(r))
+                for reg in (A.UC_ARM64_REG_X1,A.UC_ARM64_REG_X2,A.UC_ARM64_REG_X3,A.UC_ARM64_REG_X5,A.UC_ARM64_REG_X16): mu.reg_write(reg,0xdead)   # a callee may change them
+                for reg in (A.UC_ARM64_REG_S1,A.UC_ARM64_REG_S2,A.UC_ARM64_REG_S3,A.UC_ARM64_REG_S4,A.UC_ARM64_REG_S5,A.UC_ARM64_REG_S6): mu.reg_write(reg,f32(-7.0))
+            mu.hook_add(U.UC_HOOK_CODE,hook,begin=0x1f000000,end=0x1f000000); mu.hook_add(U.UC_HOOK_CODE,hook,begin=0x1f000100,end=0x1f000100)
+            mu.reg_write(A.UC_ARM64_REG_SP,0x30008000); mu.reg_write(A.UC_ARM64_REG_X29,0x1234); mu.reg_write(A.UC_ARM64_REG_X30,0x30000000)
+            for i,reg in enumerate((A.UC_ARM64_REG_X1,A.UC_ARM64_REG_X2,A.UC_ARM64_REG_X3)): mu.reg_write(reg,0x111*(i+1))
+            mu.reg_write(A.UC_ARM64_REG_S0,f32(angle)); mu.reg_write(A.UC_ARM64_REG_S1,f32(s1))
+            for i,reg in enumerate((A.UC_ARM64_REG_S2,A.UC_ARM64_REG_S3,A.UC_ARM64_REG_S4)): mu.reg_write(reg,f32(2.5+i))
+            mu.emu_start(0x20004000,0x30000000,count=200)
+            self.assertEqual(mu.reg_read(A.UC_ARM64_REG_SP),0x30008000); self.assertEqual(mu.reg_read(A.UC_ARM64_REG_X29),0x1234)
+            self.assertEqual([mu.reg_read(r) for r in (A.UC_ARM64_REG_X1,A.UC_ARM64_REG_X2,A.UC_ARM64_REG_X3)],[0x111,0x222,0x333])
+            self.assertEqual([b2f(mu.reg_read(r)) for r in (A.UC_ARM64_REG_S1,A.UC_ARM64_REG_S2,A.UC_ARM64_REG_S3,A.UC_ARM64_REG_S4)],[b2f(f32(s1)),2.5,3.5,4.5])
+            return mu.reg_read(A.UC_ARM64_REG_S0)&0xffffffff,calls
+        for angle in (30.0,45.0,60.0,80.0,169.0):
+            for s1 in (16/9,0.8,1008/912,2.35):   # the camera's own shape: never read
+                g,c=run(angle,1.0,s1); self.assertEqual(g,f32(angle)); self.assertEqual(c,[])   # Fit, a wider screen, keep width off: bit for bit
+                for shape in (1008/912,856/1072,0.5):
+                    f=(16/9)/shape; g,c=run(angle,f,s1)
+                    want=min(170.0,math.degrees(2*math.atan(f*math.tan(math.radians(angle)/2))))
+                    self.assertAlmostEqual(b2f(g),want,places=3); self.assertEqual(c,['tanf','atanf'])
+        g,c=run(175.0,1.0,1.0); self.assertEqual(b2f(g),170.0)   # held under 170 degrees
     def test_profile_rows_are_well_formed(self):
         """Every fov_plan row in dm/games: six fields, a known kind, a main build of the same profile (build.gradle fovPlanOf's rule), and the new word's form."""
         seen=0
@@ -181,6 +275,7 @@ int main(void) {
         self.assertIn('getenv("DM_FOV_LIVE")',loader);self.assertIn('fov_apply_plan(m);',loader)
         fold=(ROOT/'android/app/src/main/java/dev/peanuts/FoldBuild.java').read_text(encoding='utf-8')
         self.assertIn('"DM_FOV_LIVE=1"',fold)
+        self.assertIn('static int fill_keep_width(void)',loader);self.assertIn('g_cam_keepw = fill_keep_width();',loader)   # fold22: keep width on with screen render
         jni=(ROOT/'android/app/src/main/cpp/nxlaunch.c').read_text(encoding='utf-8')
         self.assertIn('Java_dev_nxnative_android_Native_fovSet',jni);self.assertIn('Java_dev_nxnative_android_Native_shiftSet',jni);self.assertIn('Java_dev_nxnative_android_Native_fovActive',jni)
 if __name__=='__main__':

@@ -817,6 +817,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (shape != null) env.add("DM_VK_PICTURE_ASPECT=" + shape);
             // PEANUTS(personal build fold13v): Fill keep width (loader.c, cam_matrix fill rows); fold13y: with screen render, the panel's Fill · width kept for this game
             if (!screenRender && GameSettings.keepingWidth(this, id)) env.add("DM_FILL_KEEP_WIDTH=1");   // fold18: one Fill; the old fill_keep_width pref no longer counts
+            // fold22: with screen render the loader takes keep width as on by itself (loader.c fill_keep_width; a cam_matrix row marked hfov is left as the engine made it)
             // PEANUTS(personal build fold13y): screen render: the game renders an image of the screen's shape (the host picks its size, aspect_plan.h asp_render_size;
             // ScreenShape.renderSize is its copy for the touch mapping). About 16:9 (no shape): nothing to do, the game's own 1280x720
             if (screenRender && shape != null) { env.add("DM_SCREEN_RENDER=1"); runScreenRender = ScreenShape.renderSize(shape); }
