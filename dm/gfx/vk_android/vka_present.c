@@ -1032,6 +1032,15 @@ static int present_one(const pq_item *it) {
             if (!it->fg && lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;   // (frame generation's hold is shorter than the limit's period by design)
             // PEANUTS(upstream-candidate): honor the compositor queue deadline, not merely a future desired-present timestamp.
             uint64_t lead = VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0;
+            if (fg_grid) {
+                // With frame generation the deadline alone is not enough: the image's time is chosen when its copy is submitted, not when the GPU has done it, and an
+                // image not done by the compositor's deadline is shown a refresh late or dropped. DM_VK_FG_LEAD_US (live, default 3000, 0 = the deadline alone) is added to
+                // the deadline. On a Galaxy S26 Ultra (30 fps x4 on 120 Hz, 9.3 ms deadline) a generated image was done 3.1 ms after its submission; with the grid,
+                // 3 ms of margin dropped 0 to 1 image a minute, 1 ms 17 a minute and none 31 in 30 s. It goes on top of the half refresh vkgrid_next_deadline takes when
+                // the deadline is shorter or not known, so it is never lost under it. The grid's late count (the panel line) is then against the deadline plus the margin
+                int lu = VKA_ENV("DM_VK_FG_LEAD_US", 3000); if (lead < g_panel.period / 2) lead = g_panel.period / 2;
+                lead += (uint64_t)(lu < 0 ? 0 : lu > 20000 ? 20000 : lu) * 1000ull;
+            }
             grid = vkgrid_next_deadline(&g_grid, g_panel.last, g_panel.period, per, now_ns(), lead, &late);
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; if (it->ticket) { atomic_fetch_add_explicit(&g_grid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_grid_late, 1, memory_order_relaxed); } }
         } else g_grid.last = 0;

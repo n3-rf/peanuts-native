@@ -27,7 +27,9 @@ class PresentDeadline(unittest.TestCase):
 #include <stdint.h>
 #include <stddef.h>
 #include <stdatomic.h>
+#include <string.h>
 #include "dm/gfx/vk_android/vka_panel.h"
+#define DM_GAME_FG_GRID 0
 typedef int VkResult;
 enum { VK_ERROR_DEVICE_LOST = -4, VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE = 1,
        VK_STRUCTURE_TYPE_PRESENT_INFO_KHR = 2 };
@@ -48,7 +50,13 @@ static int submit_error, hung, submitted, presented, unlocked;
 int nxhost_fps_limit_get(void);
 static uint64_t now_ns(void) { return test_now; }
 static int vka_hung(void) { return hung; }
-#define VKA_ENV(k, fallback) (fallback)
+static int env_fg_grid = -1, env_lead_us = -1;   // -1: the code's own default
+static int test_env(const char *k, int fallback) {
+    if (!strcmp(k, "DM_VK_FG_GRID") && env_fg_grid >= 0) return env_fg_grid;
+    if (!strcmp(k, "DM_VK_FG_LEAD_US") && env_lead_us >= 0) return env_lead_us;
+    return fallback;
+}
+#define VKA_ENV(k, fallback) test_env(k, fallback)
 #define VLOG(...) ((void)0) /* PEANUTS: diagnostic sink absent from this clock fixture. */
 static void pthread_mutex_unlock(int *mu) { assert(mu == &V.qmu); unlocked++; }
 void vka_qhold_add(int k, uint64_t ns) { (void)k; (void)ns; }
@@ -64,9 +72,10 @@ static VkResult present(int q, const VkPresentInfoKHR *pi) {
 }
 static struct { VkResult (*vkQueueSubmit)(int, int, const void *, int);
     VkResult (*vkQueuePresentKHR)(int, const VkPresentInfoKHR *); } vk = {submit, present};
-typedef struct { double period, hold; uint64_t ticket; } item;
+typedef struct { double period, hold; uint64_t ticket; const void *src; int fg; } item;
+static item test_item;
 static void exercise(void) {
-    item value = {1. / 120, 0, 7}; const item *it = &value;
+    const item *it = &test_item;
     uint32_t idx = 0; unsigned k = 0; int si = 0; VkResult r;
 '''
         body = early + '\n    test_now += wait_delay;\n' + tail + '\n    (void)pr;\n}\n'
@@ -77,6 +86,7 @@ static void reset(void) {
     g_panel.period = g_refresh_ns; g_panel.last = anchor;
     g_grid.last = anchor; g_last_desired = 0;
     g_grid_timed = g_grid_late = g_grid_presents = 0;
+    test_item = (item){1. / 120, 0, 7, NULL, 0}; g_fg_on = 0; env_fg_grid = env_lead_us = -1; g_presentation_deadline = 0;
     test_now = anchor + 2000000; queue_delay = wait_delay = deadline = 0;
     submit_error = hung = submitted = presented = unlocked = 0;
 }
@@ -98,6 +108,28 @@ int main(void) {
     reset(); g_presentation_deadline = 11333333; test_now = 1000000000 + 27000000; exercise();
     assert(g_grid_late == 1 && g_grid.last >= test_now + g_presentation_deadline);
     g_presentation_deadline = 0;
+    // Frame generation's grid (fg_grid): a game frame after its generated frames, held one refresh. Its first point one hold on (anchor + r) is
+    // 6.4 ms away; with a 5 ms deadline alone it is taken, and with the default 3 ms margin for the GPU the next one is (anchor + 2r)
+    const uint64_t r = g_refresh_ns, anchor = 1000000000;
+    reset(); g_fg_on = 1; env_fg_grid = 1; env_lead_us = 0; test_item.hold = 1. / 120; test_item.fg = 1; g_presentation_deadline = 5000000; exercise();
+    assert(g_grid.last == anchor + r && g_grid_late == 0);
+    reset(); g_fg_on = 1; env_fg_grid = 1; test_item.hold = 1. / 120; test_item.fg = 1; g_presentation_deadline = 5000000; exercise();
+    assert(g_grid.last == anchor + 2 * r && g_grid_late == 1 && g_grid.last >= test_now + g_presentation_deadline + 3000000);
+    assert(deadline == g_grid.last - r / 2);
+    // A 12 ms deadline plus the margin (17 ms from the anchor) takes the third point; the margin is at most 20 ms (27 ms: the fourth)
+    reset(); g_fg_on = 1; env_fg_grid = 1; test_item.hold = 1. / 120; test_item.fg = 1; g_presentation_deadline = 12000000; exercise();
+    assert(g_grid.last == anchor + 3 * r);
+    reset(); g_fg_on = 1; env_fg_grid = 1; env_lead_us = 50000; test_item.hold = 1. / 120; test_item.fg = 1; g_presentation_deadline = 5000000; exercise();
+    assert(g_grid.last == anchor + 4 * r);
+    // With no deadline known, the margin goes on top of the half-refresh fallback instead of under it
+    reset(); g_fg_on = 1; env_fg_grid = 1; test_item.hold = 1. / 120; test_item.fg = 1; exercise();
+    assert(g_grid.last == anchor + 2 * r && g_grid.last >= test_now + r / 2 + 3000000);
+    // Without frame generation the margin is not added: a 29 ms deadline still takes the four-refresh point (33.75 ms)
+    reset(); g_presentation_deadline = 29000000; exercise();
+    assert(g_grid.last == anchor + 4 * r && g_grid_late == 0 && g_last_desired == 0);
+    // Frame generation with fg_grid off: the chain of desired times as before (the last target plus the hold, at least a refresh), no grid
+    reset(); g_fg_on = 1; env_fg_grid = 0; test_item.hold = 1. / 120; test_item.fg = 1; g_last_desired = anchor + 20000000; exercise();
+    assert(g_grid.last == 0 && !g_grid_timed && deadline == anchor + 20000000 + r - g_refresh_ns / 2);
     reset(); submit_error = -1; exercise();
     assert(submitted == 1 && !presented && unlocked == 1 && !g_grid_presents);
     reset(); hung = 1; exercise();
