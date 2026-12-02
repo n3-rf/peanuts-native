@@ -491,7 +491,7 @@ class CamMatrix(unittest.TestCase):
         self.assertIn('camMatrixMatches(mainBuild)', prof)
         loader = (ROOT / 'dm/host/loader.c').read_text(encoding='utf-8')
         self.assertIn('return g_asp_live || g_cam_live;', loader); self.assertIn('cam_aspect_set(shape)', loader)
-        self.assertIn('fill|skip=', gradle); self.assertIn('keepWidthMatches', prof); self.assertIn('nxhost_keep_width_set', loader)   # fold13v
+        self.assertIn('fill|hfov|skip=', gradle); self.assertIn('keepWidthMatches', prof); self.assertIn('nxhost_keep_width_set', loader)   # fold13v
 
 
 if __name__ == '__main__':

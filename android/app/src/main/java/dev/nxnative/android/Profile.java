@@ -132,11 +132,11 @@ final class Profile {
             if (row.contains(",cam_matrix,") && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;
         return false;
     }
-    /** PEANUTS(personal build fold13v): whether Fill keep width rows (fovy_keep, fold13x; or cam_matrix rows with the "fill" field) name this main build (null: not known, any such row) */
+    /** PEANUTS(personal build fold13v): whether Fill keep width rows (fovy_keep, fold13x; hor_plus, fold22; or cam_matrix rows with the "fill" field) name this main build (null: not known, any such row) */
     boolean keepWidthMatches(String mainBuild) {
         if (fovPlan.isEmpty()) return false;
         for (String row : fovPlan.split(";"))
-            if ((row.contains(",fovy_keep,") || (row.contains(",cam_matrix,") && java.util.Arrays.asList(row.split(",")).contains("fill"))) && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;   // fold13x: fovy_keep
+            if ((row.contains(",fovy_keep,") || row.contains(",hor_plus,") || (row.contains(",cam_matrix,") && java.util.Arrays.asList(row.split(",")).contains("fill"))) && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;   // fold13x: fovy_keep
         return false;
     }
     // PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane rows (build.gradle hudPlanOf, dm/host/hud_anchor.h): the HUD placed live, in place of the overlay

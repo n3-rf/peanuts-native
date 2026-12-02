@@ -46,7 +46,9 @@ fps_target	60
 # FSceneViewProjectionData, its ProjectionMatrix at +0x50 (Unreal row vectors: layout B, reversed Z, W 1 at +0x2c). Run in Unicorn on this main (tanf
 # hooked): Fit leaves it bit for bit; Fill 1.2 keeps the 16:9 horizontal FOV and gains height (Vert+), 2.4 keeps the vertical one (Hor+); FOV and View
 # height act. The HUD (UMG) draws at 1280x720 and is stretched with the picture.
-fov_plan	0dbe0a904fd985953f07063934ebe6a8	cam_matrix	m0x285b678	e923466d	B	x19	0x50
+# fold22: hfov: Unreal keeps the horizontal field of view itself (MaintainXFOV), so with screen render (its matrices of the screen's shape) keep width,
+# now on there as everywhere with Fill, leaves its matrices as they were (without the field they would be widened a second time).
+fov_plan	0dbe0a904fd985953f07063934ebe6a8	cam_matrix	m0x285b678	e923466d	B	x19	0x50	hfov
 aspect_plan_untested	1
 # ---- Screen render (personal build fold13y, fiche only) ----
 # Unreal sets its window to 1280x720 (nninitStartup) and every r.SetRes goes through 0x2f3fba0: with DM_SCREEN_RENDER=1 the window's default size (the two MOVZ)

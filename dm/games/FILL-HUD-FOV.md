@@ -204,7 +204,7 @@ One row per game drives all three settings from the 4x4 float projection matrix 
 REDengine, an in-house one). It is a `fov_plan` row, so it goes in with the other camera rows, and it carries Fill too: with it, Display offers Fill
 (`Profile.camMatrixMatches`) and no `aspect_plan` row is needed for the 3D view.
 
-`fov_plan  <build>  cam_matrix  m0x<site>  <expected>  A|B  x<n>  <offset>  [ysign=-]  [native]  [fill]  [skip=<off>:<float>]  [skip=...]`
+`fov_plan  <build>  cam_matrix  m0x<site>  <expected>  A|B  x<n>  <offset>  [ysign=-]  [native]  [fill]  [hfov]  [skip=<off>:<float>]  [skip=...]`
 
 - `site`: a word just after the matrix's last store, while `x<n>` still holds the object (the matrix is at `x<n> + offset`). It must be a load or
   store that is not PC-relative (the last `str`/`stp`/`st1` of the matrix itself is the best site: it runs first in the stub), or the function's `ret`.
@@ -248,6 +248,23 @@ camera's vertical angle in radians (after the Field of view rows) to its sead pr
 from the projection agrees, as with the Field of view slider. Sites: Breath of the Wild 1.9.0 m0x10edadc (bl setFovy, s0), Super Mario Odyssey
 m0x5adf58 / m0x5ae098 (b / bl al's set(near, far, fovy, aspect), s2) and m0x7b3518 (bl setFovy wrapper, s0), Mario Kart 8 Deluxe 4.0.1
 m0x3cc33c (bl setFovy, s0). `fill` cam_matrix rows still parse, but no profile uses them.
+
+fold22, three fixes for every game:
+- **Keep width with screen render.** Screen render (`screen_reg` rows, `DM_SCREEN_RENDER=1`) only ever runs on Fill, and Fill keeps the 16:9 width
+  (fold18), but the launcher never passed `DM_FILL_KEEP_WIDTH=1` there: a vertical field of view engine kept its angle on the taller image and lost
+  its sides unless its profile widened the angle itself. The loader now takes keep width as on with screen render (`DM_FILL_KEEP_WIDTH=0` turns it
+  off): `fovy_keep` and `hor_plus` rows widen the angle, and `cam_matrix` rows scale the matrices of the screen's shape. An engine that keeps the
+  horizontal field of view itself (Unreal's default, MaintainXFOV) would then be widened twice: its `cam_matrix` row says `hfov`, and keep width
+  leaves its matrices as the game made them (Stray's row has it; nothing changes for Stray).
+- **`hor_plus` follows the screen, not the camera.** `fov_plan <build> hor_plus m0x<site> <expected> 00000094` (plus the game's `fn_tanf` and
+  `fn_atanf` rows): the site, a BL or any word, becomes a BL to a stub that turns s0, a vertical angle in degrees, into 2 atan(f tan(s0 / 2)), at most
+  170 degrees, with f the same page factor as `fovy_keep` ((16/9) / s on a screen of shape s taller than 16:9 with keep width on, else 1: the angle
+  then comes back bit for bit, held under 170). It used to take f from s1, the aspect the game passed with the angle: a camera of its own shape (a
+  menu's model view, a portrait camera) was widened even at Fit, and the camera's shape rather than the screen's set how much. s1 is no longer read
+  (it is still kept, with x1-x3 and s2-s4). Xenoblade Chronicles: Definitive Edition's code that computes s1 = (16/9) x the page's `_AY` before its
+  `hor_plus` BL worked around it: it is now unneeded but harmless (same angle, measured on its main in Unicorn), and stays as is.
+- **Rows:** up to 128 `fov_plan` rows a main build (was 32; a plan with more is refused whole). Each row has a 256-byte stub slot after the factor
+  page: one 16 KiB code page up to 64 rows, as before, two past that.
 
 Pitfalls. The stub edits the matrix in place: the site must be where the matrix is made each frame (the producer), not a reader of a matrix nobody
 rewrites, or a field of view would be applied again each frame (Fill alone is caught by the 16:9 band). Whatever the game derives from the matrix
