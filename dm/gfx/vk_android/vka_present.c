@@ -28,6 +28,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+// DM_VK_REFRESH_FOLD (live; default 1, 0 = the driver's figure as before): the driver's refresh period checked against the display's own rate
+// (vka_panel.h vkpanel_fold, Display.Mode.getRefreshRate from GameActivity every 500 ms and before each surface), so a vsync faster than the panel's frames (a driver
+// figure under 5 ms) gives the panel's grid; any other driver figure is kept as it is
+static _Atomic uint32_t g_display_mhz;   // the game's display's mode rate (Display.Mode.getRefreshRate) in mHz, 0 = not known
+static _Atomic int g_refresh_fast;      // the driver's last figure was under VKPN_MIN_NS: only then does the display's rate matter
+void nxhost_display_refresh_set(uint32_t mhz) { atomic_store_explicit(&g_display_mhz, mhz, memory_order_relaxed); }
+static uint64_t refresh_fold(uint64_t ns) {
+    uint32_t mhz = atomic_load_explicit(&g_display_mhz, memory_order_relaxed);
+    atomic_store_explicit(&g_refresh_fast, ns && ns < VKPN_MIN_NS, memory_order_relaxed);
+    if (!VKA_ENV("DM_VK_REFRESH_FOLD", 1) || !mhz) return ns;
+    uint64_t f = vkpanel_fold(ns, 1000000000000ull / mhz);
+    static _Atomic uint64_t told; static _Atomic unsigned nlines;   // (a line at each new figure: the first 8, then at each power of two; the UI and present threads both get here)
+    unsigned lines;
+    if (f != ns && atomic_exchange_explicit(&told, f, memory_order_relaxed) != f && ((lines = atomic_fetch_add_explicit(&nlines, 1, memory_order_relaxed) + 1) <= 8 || !(lines & (lines - 1))))
+        VLOG("display refresh: the driver says %.2f Hz, the display %.2f Hz: the panel's grid is %.2f Hz (DM_VK_REFRESH_FOLD, %u)", 1e9 / ns, mhz / 1e3, 1e9 / f, lines);
+    return f;
+}
 
 __attribute__((weak)) void dm_guest_frame_tick(void) {}
 __attribute__((weak)) void peanuts_tick(void);   // PEANUTS: absent in a build without dm/peanuts
@@ -811,7 +828,7 @@ static int swap_create(void) {
         }
     }
     g_refresh_ns = 0;
-    if (V.display_timing && vk.vkGetRefreshCycleDurationGOOGLE) { VkRefreshCycleDurationGOOGLE rc; if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, sw, &rc)) g_refresh_ns = rc.refreshDuration; }
+    if (V.display_timing && vk.vkGetRefreshCycleDurationGOOGLE) { VkRefreshCycleDurationGOOGLE rc; if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, sw, &rc)) g_refresh_ns = refresh_fold(rc.refreshDuration); }
     g_last_desired = 0; g_recreate = 0;
     g_refresh_n = 0;
     VLOG("swapchain %ux%u, %u images, format %d, FIFO, transform %#x (surface %#x%s), refresh %.2f Hz%s", ext.width, ext.height, g_nimg, pick.format, pre, caps.currentTransform,
@@ -906,11 +923,16 @@ static void refresh_poll(void) {
     if (!V.display_timing || !vk.vkGetRefreshCycleDurationGOOGLE) return;
     // After a window frame rate change every 30 presents until 300; with frame generation on also every 240 after that (the panel may change on its own: LTPO, thermal)
     static unsigned slow;
+    {   // the switch changed, or the display's rate while the driver's figure is under 5 ms (the only one folded): read the refresh again
+        static int fold = -1; static uint32_t mhz_was; uint32_t mhz = atomic_load_explicit(&g_display_mhz, memory_order_relaxed); int f = VKA_ENV("DM_VK_REFRESH_FOLD", 1);
+        if (fold >= 0 && (f != fold || (f && mhz != mhz_was && atomic_load_explicit(&g_refresh_fast, memory_order_relaxed)))) g_refresh_n = 1;
+        fold = f; mhz_was = mhz;
+    }
     if (g_refresh_n ? ++g_refresh_n % 30 : !g_fg_on || ++slow % 240) return;
     VkRefreshCycleDurationGOOGLE rc;
     // A reading within 1 % of the last is the same refresh (the driver's estimate drifts by 0.01-0.02 Hz: 60.22 / 60.23 / 60.24 Hz): taken without a line, and the chain of
     // desired present times goes on; before 2026-11-03 each drift logged a line and restarted the chain (one frame paced from "now" instead of its slot)
-    if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && rc.refreshDuration != g_refresh_ns) {
+    if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && (rc.refreshDuration = refresh_fold(rc.refreshDuration)) != g_refresh_ns) {
         uint64_t a = rc.refreshDuration, b = g_refresh_ns, d = a > b ? a - b : b - a;
         if (b && d * 100 < b) g_refresh_ns = a;
         else { VLOG("display refresh %.2f Hz", 1e9 / rc.refreshDuration); g_refresh_ns = rc.refreshDuration; g_last_desired = 0; }
