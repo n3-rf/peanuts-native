@@ -45,6 +45,20 @@ public final class ScreenShapeJvmTest {
             int[] q = ScreenShape.renderSize(k[0] + ":" + k[1]);
             check(q[0] == k[2] && q[1] == k[3], k[0] + ":" + k[1] + " as the C: " + q[0] + "x" + q[1] + " (wanted " + k[2] + "x" + k[3] + ")");
         }
+        // The host's decision on the start's final lines (asp_screen_render), screen_reg rows for the build given
+        int[] d = ScreenShape.screenRender("1", "2:1", null, true);
+        check(d != null && d[0] == 1352 && d[1] == 680, "on: 2:1");
+        d = ScreenShape.screenRender("1", "16:9", "", true);
+        check(d != null && d[0] == 1280 && d[1] == 720, "16:9 is a shape too");
+        check(ScreenShape.screenRender("1", "2:1", null, false) == null, "no screen_reg rows: off");
+        check(ScreenShape.screenRender("0", "2:1", null, true) == null && ScreenShape.screenRender(null, "2:1", null, true) == null && ScreenShape.screenRender(" 1", "2:1", null, true) == null, "not exactly 1: off");
+        check(ScreenShape.screenRender("1", null, null, true) == null, "no shape: off");
+        check(ScreenShape.screenRender("1", "2:1 ", null, true) == null && ScreenShape.screenRender("1", "2:1x", null, true) == null && ScreenShape.screenRender("1", "2.0:1", null, true) == null
+                && ScreenShape.screenRender("1", "2", null, true) == null, "not strictly w:h: off");
+        check(ScreenShape.screenRender("1", " 2: 1", null, true) != null, "sscanf's blanks before a number");
+        check(ScreenShape.screenRender("1", "0:1", null, true) == null && ScreenShape.screenRender("1", "-2:1", null, true) == null, "not positive: off");
+        check(ScreenShape.screenRender("1", "2:5", null, true) == null && ScreenShape.screenRender("1", "4:1", null, true) == null && ScreenShape.screenRender("1", "399:100", null, true) != null, "0.4..4 only");
+        check(ScreenShape.screenRender("1", "2:1", "/a/mods/x:/a/hud_fill/2_1", true) == null && ScreenShape.screenRender("1", "2:1", "/a/mods/x", true) != null, "a hud_fill overlay: off");
         for (double s : new double[] {0.8, 0.9, 1.0, 1.1098, 1.5, 2.0, 2.1667, 2.4, 3.99}) {
             int[] q = ScreenShape.renderSize(s, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN);
             check((long) q[0] * q[1] <= ScreenShape.RENDER_BUDGET && q[0] % 8 == 0 && q[1] % 8 == 0, "within the budget, multiples of 8: " + s);

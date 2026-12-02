@@ -1182,7 +1182,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String ctl = null;
             boolean fovLive = false;   // PEANUTS(personal build fold12): DM_FOV_LIVE, the last line
             boolean fillLive = false, aspectPlanPassed = false;   // PEANUTS(personal build fold13): DM_FILL_LIVE, and an aspect plan in force
-            boolean screenOn = false;   // PEANUTS(personal build fold13y): DM_SCREEN_RENDER=1, the last line
+            String screenSw = null, screenAspect = null, screenOverlay = null, screenPlan = null;   // PEANUTS(personal build fold13y): the last DM_SCREEN_RENDER, DM_VK_PICTURE_ASPECT, DM_ROMFS_OVERLAY and DM_ASPECT_PLAN, as the host reads them
             for (String kv : env) {   // the last line wins, as for the host
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
@@ -1195,13 +1195,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (kv.startsWith("DM_FOV_LIVE=")) fovLive = kv.substring(12).trim().equals("1");   // PEANUTS(personal build fold12)
                 if (kv.startsWith("DM_FILL_LIVE=")) fillLive = kv.substring(13).trim().equals("1");   // PEANUTS(personal build fold13)
                 if (kv.startsWith("DM_ASPECT_PLAN=")) aspectPlanPassed = !kv.substring(15).trim().isEmpty();
-                if (kv.startsWith("DM_SCREEN_RENDER=")) screenOn = kv.substring(17).trim().equals("1");   // PEANUTS(personal build fold13y)
+                if (kv.startsWith("DM_SCREEN_RENDER=")) screenSw = kv.substring(17);   // PEANUTS(personal build fold13y)
+                if (kv.startsWith("DM_VK_PICTURE_ASPECT=")) screenAspect = kv.substring(21);
+                if (kv.startsWith("DM_ROMFS_OVERLAY=")) screenOverlay = kv.substring(17);
+                if (kv.startsWith("DM_ASPECT_PLAN=")) screenPlan = kv.substring(15);
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
             runFov = fovLive && fovPlanOk;   // PEANUTS
             runFillLive = fillLive && (aspectPlanPassed || camPlanOk) && GameSettings.fillable(this, id); runLiveShape = runFill ? runShape : null;   // PEANUTS
-            if (!screenOn) runScreenRender = null;   // PEANUTS(personal build fold13y): an env.txt line of the player's turned it off
+            // PEANUTS(personal build fold13y): the host's own decision (aspect_plan.h asp_screen_render) on the final lines, env.txt and Advanced included: on, off or
+            // a size of their own, the touch maps the image the game will draw; and the mode needs screen_reg rows for this pack's main build
+            runScreenRender = ScreenShape.screenRender(screenSw, screenAspect, screenOverlay, Profile.screenRegIn(screenPlan, BuildCheck.builds(pack).get("main")));
             if (runScreenRender != null) picAspect = runScreenRender[0] / (float) runScreenRender[1];   // the picture at the image's own shape (vka_present.c)
             controls.setAspect(picAspect);
             controls.setFillNear(runScreenRender != null);   // PEANUTS(personal build fold13y): within 1 % of the screen's shape it fills (vka_fit_near)

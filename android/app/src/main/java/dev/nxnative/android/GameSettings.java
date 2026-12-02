@@ -767,9 +767,11 @@ final class GameSettings {
     static String displayLabel(android.content.Context a, String id) { return screenRendering(a, id) ? "Fill, screen-shaped image" : keepingWidth(a, id) ? "Fill, keep width" : filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
     // PEANUTS(personal build fold13y): Display › Fill, screen-shaped image (DM_SCREEN_RENDER=1): Fill, and the game renders straight into an image of the screen's
     // shape (within a 1280x720 frame's pixels, its size fixed at the start: ScreenShape.renderSize), so a HUD that anchors to the window's edges (Unreal, Unity)
-    // sits at the screen's edges. Offered with Fill (any fillable game); a fold or a turn shows that image with bars until the next start
+    // sits at the screen's edges. Offered with Fill when the profile has screen_reg rows for the pack's main build; a fold or a turn shows that image with bars until the next start
     static final String SCREEN_RENDER_NAME = "Fill, screen-shaped image (as Fill; the game renders an image of the screen's shape, its HUD at the screen's edges; a fold or a turn shows bars until the next start)";
-    static boolean screenRendering(android.content.Context a, String id) { return filling(a, id) && Prefs.screenRender(a, id); }
+    static boolean screenRendering(android.content.Context a, String id) { return filling(a, id) && Prefs.screenRender(a, id) && screenRenderable(a, id); }
+    /** Offered when the profile has aspect_plan screen_reg rows for the pack's main build (the host turns the mode down without them: asp_screen_render) */
+    static boolean screenRenderable(android.content.Context a, String id) { Profile p = Profile.of(id); return p != null && fillable(a, id) && p.screenRegMatches(mainBuild(a, id)); }
     // PEANUTS(personal build fold13v): Display › Fill, keep width: Fill, and on a screen taller than 16:9 the camera keeps the 16:9 width and shows more above
     // and below (cam_matrix "fill" rows, DM_FILL_KEEP_WIDTH=1) instead of cutting the sides. Offered when the profile has such rows for the pack's main build
     static final String KEEP_WIDTH_NAME = "Fill, keep width (as Fill; on a taller screen the 16:9 width is kept and more shows above and below)";
@@ -790,7 +792,7 @@ final class GameSettings {
         String[] names = fill ? new String[] {Prefs.DISPLAY_NAMES[0], Prefs.DISPLAY_NAMES[1], FILL_NAME + (guess ? ". Untested on this game: it may look wrong or not start; pick Fit to go back" : "")} : Prefs.DISPLAY_NAMES;   // PEANUTS
         if (fill && keepWidthable(a, g.titleId)) { names = java.util.Arrays.copyOf(names, 4); names[3] = KEEP_WIDTH_NAME; }   // PEANUTS(personal build fold13v)
         int[] codes = {0, 1, 2, 3};   // PEANUTS(personal build fold13y): each row's setDisplay choice (the screen-shaped image is 4, after keep width when it is offered)
-        if (fill) { names = java.util.Arrays.copyOf(names, names.length + 1); names[names.length - 1] = SCREEN_RENDER_NAME; codes = java.util.Arrays.copyOf(codes, names.length); codes[names.length - 1] = 4; }
+        if (fill && screenRenderable(a, g.titleId)) { names = java.util.Arrays.copyOf(names, names.length + 1); names[names.length - 1] = SCREEN_RENDER_NAME; codes = java.util.Arrays.copyOf(codes, names.length); codes[names.length - 1] = 4; }
         int now = screenRendering(a, g.titleId) ? 4 : keepingWidth(a, g.titleId) ? 3 : filling(a, g.titleId) ? 2 : Prefs.stretch(a, g.titleId) ? 1 : 0, checked = 0;
         for (int k = 0; k < names.length; k++) if (codes[k] == now) checked = k;
         final int[] rows = codes;

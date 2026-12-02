@@ -55,6 +55,26 @@ final class ScreenShape {
         return bw == 0 ? null : new int[] {(int) bw, (int) bh};
     }
 
+    // asp_screen_render's "%d:%d" read with nothing after it (sscanf skips blanks and takes a sign before each number)
+    private static final java.util.regex.Pattern ASPECT = java.util.regex.Pattern.compile("\\s*[+-]?\\d+:\\s*[+-]?\\d+");
+
+    /**
+     * The host's decision (aspect_plan.h asp_screen_render) from a start's final lines, the last of each key: DM_SCREEN_RENDER exactly "1", DM_VK_PICTURE_ASPECT
+     * "w:h" with a shape within 0.4..4, no "hud_fill/" in DM_ROMFS_OVERLAY, and screen_reg rows for the pack's main build in DM_ASPECT_PLAN (screenReg). {w, h} of
+     * the image, or null: the mode is off
+     */
+    static int[] screenRender(String sw, String aspect, String overlay, boolean screenReg) {
+        if (!"1".equals(sw) || aspect == null || !screenReg || !ASPECT.matcher(aspect).matches()) return null;
+        if (overlay != null && overlay.contains("hud_fill/")) return null;
+        String[] c = aspect.split(":");
+        int aw, ah;
+        try { aw = Integer.parseInt(c[0].trim()); ah = Integer.parseInt(c[1].trim()); } catch (NumberFormatException e) { return null; }
+        if (aw <= 0 || ah <= 0) return null;
+        double shape = (double) aw / ah;
+        if (!(shape > 0.4 && shape < 4.0)) return null;
+        return renderSize(shape, RENDER_BUDGET, RENDER_ALIGN);
+    }
+
     /** The same for a "w:h" (ratio's), at the host's budget and alignment; null for none */
     static int[] renderSize(String ratio) {
         if (ratio == null) return null;
