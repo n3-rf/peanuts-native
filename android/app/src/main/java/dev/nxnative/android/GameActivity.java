@@ -1108,6 +1108,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (modOverlay != null) env.add(modOverlay);
             String[] hudNote = {null};   // PEANUTS(personal build fold11): Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
             String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
+            String userHud = HudFill.last(user, "DM_HUD_PLAN");   // PEANUTS(personal build fold14): a DM_HUD_PLAN= line of the player's turns the live placement off: the overlay then
+            if (userHud != null && userHud.isEmpty()) hudLive = false;
             String hudLine = hudLive ? null : HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
                     nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
             if (hudLine != null) env.add(hudLine);
@@ -1274,7 +1276,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (!Native.aspectSet(w, h)) return false;   // not followed: the shape is sent again at the next change
         runLiveShape = shape;
         if (controls != null) controls.setAspect(shape == null ? 16f / 9f : w / (float) h);
-        Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));
+        Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !hudLive && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));
         // PEANUTS(personal build fold13): the game read its HUD layouts at the start (a folded or unfolded screen's overlay): on a screen whose layer differs,
         // the HUD stays drawn for the other one (stretched across a wider cover screen) until a start on this screen, with its overlay from Prepare
         Profile hp = Profile.of(titleId());

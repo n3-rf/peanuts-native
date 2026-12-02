@@ -350,8 +350,8 @@ def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
     anchors.each { c ->
-        if (c.size() < 7 || c.size() > 9 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/) || !(c[5] ==~ /x[0-9]+/)
-                || (c.size() > 6 && !c[6..-1].every { it ==~ /gate=w[0-9]+|axes=(y|x|xy)/ }))
+        if (c.size() < 6 || c.size() > 8 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/) || !(c[5] ==~ /x[0-9]+/)
+                || (c.size() > 6 && !c[6..-1].every { it ==~ /gate=w[0-9]+|axes=(y|x|xy)/ }) || (c.size() == 8 && c[6].substring(0, 4) == c[7].substring(0, 4)))
             throw new GradleException("$game: invalid hud_anchor row")
         out << ([c[1], 'anchor'] + c[2..-1]).join(',')
     }
@@ -360,14 +360,21 @@ def hudPlanOf = { String game ->
         out << ([c[1], 'word'] + c[2..-1]).join(',')
     }
     tsvRows(game, 'hud_pane').each { c ->
-        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[^,;]{1,63}/) || !(c[3] ==~ /[^,;]{1,24}/) || !(c[4] ==~ /(up|down|left|right|auto_y|auto_x|stretch_y|stretch_x)(,(up|down|left|right|auto_y|auto_x|stretch_y|stretch_x))*/))
+        def acts = c.size() == 5 ? c[4].split(',') as List : []
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[\x21-\x7e&&[^,;"\\]]{1,63}/) || !(c[3] ==~ /[\x21-\x7e&&[^,;"\\\/]]{0,24}\/[\x21-\x7e&&[^,;"\\\/]]{1,24}/)
+                || acts.isEmpty() || !acts.every { it in ['up', 'down', 'left', 'right', 'auto_y', 'auto_x', 'stretch_y', 'stretch_x'] } || acts.unique(false).size() != acts.size()
+                || (acts.contains('up') && acts.contains('down')) || (acts.contains('left') && acts.contains('right')))
             throw new GradleException("$game: invalid hud_pane row")
         out << [c[1], 'pane', c[2], c[3], c[4].replace(',', '+')].join(',')
     }
     def builds = anchors.collect { it[1] }.unique()
-    tsvRows(game, 'hud_edge_at').each { c ->   // the engines' row (the 1280x720 frame's y, x) serves the stub's auto_y / auto_x too
+    def edges = tsvRows(game, 'hud_edge_at')   // the engines' row (the 1280x720 frame's y, x) serves the stub's auto_y / auto_x too
+    if (edges.size() > 1) throw new GradleException("$game: several hud_edge_at rows: one row")
+    edges.each { c ->
         def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
-        if (v.size() == 2) builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(v[0].toDouble() > 0 && v[0].toDouble() < 360 && v[1].toDouble() > 0 && v[1].toDouble() < 640))
+            throw new GradleException("$game: hud_edge_at row: <y> <x> in the 1280x720 frame, 0 < y < 360, 0 < x < 640")
+        builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
     }
     out.join(';')
 }

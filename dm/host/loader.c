@@ -994,6 +994,7 @@ static uint64_t fpslocker_reserve(module_t *m,uint64_t size) {
 int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;   // the picture's shape set while the game runs (vka_present.c reads it): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h; here so every host links
 static volatile uint32_t *g_asp_page;
 static int g_asp_live;
+static int g_asp_layers;   // PEANUTS(personal build fold14): the applied aspect plan has a row that makes the 2D layers grow (the HUD's live placement needs one)
 static void cam_aspect_set(double shape);   // PEANUTS: cam_matrix rows (fov_plan.h), below
 static void hud_aspect_set(double shape);   // PEANUTS(personal build fold14): hud_anchor rows (hud_anchor.h), below
 static int g_cam_live;   // PEANUTS: cam_matrix rows applied: their page's Fill numbers follow nxhost_aspect_set
@@ -1036,6 +1037,7 @@ static void aspect_apply_plan(module_t *m) {
         plat_icache_invalidate((uint8_t *)code,0x4000);
     }
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
+    for (unsigned i=0;i<p.n;i++) if (strchr("HLDERMVXJK",p.row[i].kind)) g_asp_layers=1;   // PEANUTS(personal build fold14): layout_height_bl, page_ldr_tall, page_ldp_half, page_ldp_h360, page_ldr_h360, tall_f32_movz, wide_f32_movz, page_ldr_w640, call_layer_h, call_layer_w
     int all_live=1; for (unsigned i=0;i<p.n;i++) if (!asp_live_kind(p.row[i].kind)) all_live=0;   // a row that keeps the start's shape (ratio_fmov, *_movz, tall_word) would leave the view half moved
     if (live && page && all_live) { g_asp_page=page; g_asp_live=1; }
     else if (live && page) LOG("%s: aspect plan: rows of kinds that keep the shape of the start: Fill follows at the next start only",m->name);
@@ -1175,14 +1177,59 @@ static void fov_apply_plan(module_t *m) {
 // (the launcher passes no overlay with DM_HUD_PLAN). The page follows nxhost_aspect_set only when the aspect rows do (the layers then grow live)
 #include "hud_anchor.h"
 static volatile uint32_t *g_hud_page;
-static uint8_t g_hud_axes;
+static uint8_t g_hud_axes, g_hud_place;
 static void hud_aspect_set(double shape) {
-    if (!g_hud_page || !g_asp_live) return;
+    if (!g_hud_page || !g_asp_live || !g_hud_place) return;
     float v[6]; uint32_t on; hud_page_values(shape, g_hud_axes, v, &on);
-    __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], 0u, __ATOMIC_RELAXED);   // off while the four numbers change (a pane may keep the old place one frame)
+    __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], 0u, __ATOMIC_RELAXED);   // off while the four numbers change: the stub reads them with plain loads, so a frame may still mix old and new once (one frame, never more)
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
     for (unsigned i = 0; i < 4; i++) { uint32_t b; memcpy(&b, &v[i], 4); __atomic_store_n(&g_hud_page[i], b, __ATOMIC_RELAXED); }
     __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], on, __ATOMIC_RELEASE);
     LOG("HUD placement: layer grows %.0f x %.0f (live)", (double)v[0] * 2, (double)v[1] * 2);
+}
+// DM_HUD_TRACE=1: the stub sends each layout/parent/pane it sees, once, and this thread logs it as
+//   hud_trace <layout> <parent>/<pane> <actions of the plan, or -> [stale]
+// every pane the game works out a world matrix for (the HUD, menus, map, messages, the names of places: all nn::ui2d), so a profile's author sees what
+// the rows miss by playing (dm/tools/hud_trace_report.py sorts a log). Names are read when logged: a pane freed meanwhile reads as stale.
+static const struct hud_plan *g_hud_trace_plan;
+static void hud_trace_name(char *out, const char *s, unsigned max) {
+    unsigned i = 0;
+    if (s) for (; i < max && s[i]; i++) out[i] = s[i] >= 0x20 && s[i] < 0x7f ? s[i] : '?';
+    out[i] = 0;
+}
+static void *hud_trace_thread(void *arg) {
+    volatile uint32_t *pg = arg;
+    uint32_t last = 0;
+    for (;;) {
+        uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
+        if (cur - last > HUD_TRACE_N) {   // the ring went round before this thread read it: those keys sit in the seen set, so it is emptied for them to come again
+            LOG("hud_trace: %u entries lost (a screen with many new panes): the seen set is emptied, they come again", cur - last - HUD_TRACE_N);
+            memset((void *)(pg + HUD_TRACE_SEEN / 4), 0, 4 * 4096);
+            last = cur - HUD_TRACE_N;
+        }
+        for (; last != cur; last++) {
+            volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
+            unsigned spin = 0;
+            while (__atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE) != last + 1 && spin++ < 20) usleep(50);   // a writer between its two stores, or an entry a lapped ring never got: 1 ms at most
+            if (spin > 20) continue;
+            uint32_t key = *(volatile uint32_t *)e;
+            const char *lay = *(const char *volatile *)(e + 8);
+            const uint8_t *pane = *(const uint8_t *volatile *)(e + 16);
+            char l[65], pa[25], pn[25], acts[96] = "-";
+            const uint8_t *parent = *(const uint8_t *const *)(pane + HUD_PANE_PARENT);
+            hud_trace_name(l, lay, 64); hud_trace_name(pn, (const char *)pane + HUD_PANE_NAME, 24);
+            hud_trace_name(pa, parent ? (const char *)parent + HUD_PANE_NAME : NULL, 24);
+            const struct hud_plan *p = g_hud_trace_plan;
+            for (unsigned i = 0; p && i < p->np; i++) if (p->key[i] == key) {
+                static const char *names[8] = {"up", "down", "right", "left", "stretch_y", "stretch_x", "auto_y", "auto_x"};
+                acts[0] = 0;
+                for (unsigned k = 0; k < 8; k++) if (p->act[i] >> k & 1) { if (acts[0]) strcat(acts, ","); strcat(acts, names[k]); }
+            }
+            LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key(l, pa, pn) == key ? "" : "\tstale");
+        }
+        usleep(2000);
+    }
+    return NULL;
 }
 static void hud_apply_plan(module_t *m) {
     if (strcmp(m->name, "main") || m->nro) return;
@@ -1192,12 +1239,20 @@ static void hud_apply_plan(module_t *m) {
     int n = hud_plan_parse(spec, m->build_id, &p);
     if (n < 0) { LOG("[RED] HUD placement plan is malformed: the HUD stays at the centre"); return; }
     if (!n) { LOG("HUD placement plan: no rows for main build %s", m->build_id); return; }
-    const char *lv = getenv("DM_FILL_LIVE");
+    const char *lv = getenv("DM_FILL_LIVE"), *tr = getenv("DM_HUD_TRACE");
+    int trace = tr && !strcmp(tr, "1");
     double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
-    if (!shape && !(lv && !strcmp(lv, "1"))) return;   // 16:9 and nothing that could follow later: the game as shipped
+    int place = 1;
+    if (!shape && !(lv && !strcmp(lv, "1"))) place = 0;   // 16:9 and nothing that could follow later: the game as shipped
+    else if (!shape && !g_asp_live) place = 0;   // Fit, and layers that cannot follow later: nothing to place (and no matrix worked out each frame for nothing)
+    else if (!g_asp_layers) { LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
+    if (!place && !trace) return;
     uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(0x4000) : NULL;
     if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }
     hud_page_fill(&p, page, shape);
+    if (!place) page[HUD_SLOT_ON / 4] = 0;   // tracing only
+    page[HUD_SLOT_TRACE / 4] = (uint32_t)trace;
+    g_hud_place = (uint8_t)place;
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
     n = hud_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
     if (n < 0) { LOG("[RED] HUD placement plan for %s failed its %s check (%d); nothing written, the HUD stays at the centre", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
@@ -1205,7 +1260,16 @@ static void hud_apply_plan(module_t *m) {
     plat_icache_invalidate((uint8_t *)code, 0x4000);
     for (unsigned i = 0; i < p.na; i++) if (p.a[i].off < m->text_end) plat_icache_invalidate(m->base + p.a[i].off, 4);
     for (unsigned i = 0; i < p.nw; i++) if (p.w[i].off < m->text_end) plat_icache_invalidate(m->base + p.w[i].off, 4);
-    g_hud_page = page; g_hud_axes = p.axes;
+    g_hud_axes = p.axes;
+    __atomic_store_n(&g_hud_page, (volatile uint32_t *)page, __ATOMIC_RELEASE);
+    if (trace) {
+        pthread_t t; g_hud_trace_plan = &p;
+        if (pthread_create(&t, NULL, hud_trace_thread, page)) LOG("[RED] hud_trace: no thread"); else { pthread_detach(t); LOG("hud_trace: on (every layout/parent/pane worked out, once each)"); }
+    }
+    {   // a shape the launcher sent while the plan was being written (nxhost_aspect_set ran before g_hud_page was there): the page follows it now
+        int lw = __atomic_load_n(&g_vk_picture_live_w, __ATOMIC_RELAXED), lh = __atomic_load_n(&g_vk_picture_live_h, __ATOMIC_RELAXED);
+        if (lw >= 0 && g_asp_live) { char b[32]; if (lw > 0 && lh > 0) snprintf(b, sizeof b, "%d:%d", lw, lh); else b[0] = 0; hud_aspect_set(lw > 0 && lh > 0 ? asp_shape(b) : 0); }
+    }
     float v[6]; uint32_t on; hud_page_values(shape, p.axes, v, &on);
     LOG("%s: HUD placement: %u site%s, %u word%s, %u panes, page %p; layer grows %.0f x %.0f%s", m->name, p.na, p.na == 1 ? "" : "s", p.nw, p.nw == 1 ? "" : "s", p.np, (void *)page,
         (double)v[0] * 2, (double)v[1] * 2, g_asp_live ? " (live)" : " (the start's shape)");
