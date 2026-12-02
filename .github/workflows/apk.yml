@@ -1,7 +1,7 @@
 # Private build: the "Peanuts dev" APK (dev.nxnative.android.peanutsdev, beside the official app), release -O2 arm64, signed with the peanutsdev key,
-# as build-peanuts.ps1 does on the PC. Each build is uploaded as an artifact; on the release branch (repository variable APK_RELEASE_BRANCH; without it
-# every fold* branch) or on a manual run with "release" ticked, it is also published as a GitHub Release (tag v<VERSION>-<branch>.<run>), which Obtainium on the
-# phone follows.
+# as build-peanuts.ps1 does on the PC. Each build is uploaded as an artifact and published as a GitHub pre-release (tag v<VERSION>-<branch>.<run>),
+# which Obtainium on the phone ignores (pre-releases off). A full release, the one Obtainium installs, only when the pushed head commit's message holds
+# [release] or on a manual run with "release" ticked.
 # Inputs not in the repository:
 #   - secrets PEANUTSDEV_JKS_B64 (the keystore, base64) and PEANUTSDEV_PASS (its password; alias peanutsdev)
 #   - the packer stage and the release prewarm seeds: taken from the official APK of the same version (peanuts/VERSION) on igawa6/peanuts-native's releases,
@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Publish a Release (Obtainium picks it up)
+        description: Full release, the one Obtainium installs (otherwise a pre-release)
         type: boolean
-        default: true
+        default: false
       games:
         description: Only these title IDs, comma-separated (empty = every release game)
         type: string
@@ -152,16 +152,13 @@ jobs:
           retention-days: 14
 
       - name: Release
-        # A push to another branch whose commit message holds [release] publishes a pre-release: there to download, but Obtainium (pre-releases off by default)
-        # keeps following the release branch
-        if: env.PN_THROWAWAY_KEY != '1' && ((github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && ((vars.APK_RELEASE_BRANCH && github.ref_name == vars.APK_RELEASE_BRANCH) || (!vars.APK_RELEASE_BRANCH && startsWith(github.ref_name, 'fold')) || contains(github.event.head_commit.message, '[release]'))))
+        # every build is a pre-release (to download, Obtainium ignores it); [release] in the head commit's message, or a manual run, makes a full release
+        if: env.PN_THROWAWAY_KEY != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          MAIN_BRANCH: ${{ vars.APK_RELEASE_BRANCH }}
+          FULL: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')) }}
         run: |
           set -euo pipefail
           notes="Branche ${GITHUB_REF_NAME}, commit ${GITHUB_SHA:0:8}: $(git log -1 --format=%s)"
-          # a full release from the release branch (without APK_RELEASE_BRANCH: every fold* branch, the phone's personal builds), else a pre-release
-          pre=(--prerelease)
-          if [ -n "$MAIN_BRANCH" ]; then [ "$GITHUB_REF_NAME" = "$MAIN_BRANCH" ] && pre=(); else case "$GITHUB_REF_NAME" in fold*) pre=();; esac; fi
+          pre=(--prerelease); [ "$FULL" = true ] && pre=()
           gh release create "$PN_TAG" $RUNNER_TEMP/out/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$PN_TAG" --notes "$notes" "${pre[@]}"
