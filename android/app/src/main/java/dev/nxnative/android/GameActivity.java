@@ -789,7 +789,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (fovPlanOk) { env.add("DM_FOV_PLAN=" + prof.fovPlan); env.add("DM_FOV_PCT=" + Prefs.fovPct(this, id)); env.add("DM_FOV_SHIFT=" + Prefs.shiftPct(this, id)); }
         hudLive = prof != null && prof.hudPlanMatches(BuildCheck.builds(pack).get("main"));   // PEANUTS(personal build fold14): the HUD placed live, no overlay
         if (hudLive) env.add("DM_HUD_PLAN=" + prof.hudPlan);
-        runShape = null;   // PEANUTS(personal build fold11): the Fill shape passed at this start (HudFill), set below
+        startLandscape = false; runShape = null;   // PEANUTS(personal build fold11): the Fill shape passed at this start (HudFill), set below
         runScreenRender = null;   // PEANUTS(personal build fold13y): the screen render image of this start, set below
         runFill = aspectPlanOk && variant == null && ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"));   // PEANUTS: Display > Fill at this start
         if (fpsVariantAtStart != null) {   // PEANUTS: the frame rate's variant (its code; its RomFS overlay goes in with the start's other overlays) wins over an aspect variant: one main a run
@@ -813,6 +813,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             boolean screenRender = GameSettings.screenRendering(this, id);
             boolean keepsStart = screenRender || (Profile.of(id) != null && !Profile.of(id).aspectPlanLive(BuildCheck.builds(pack).get("main")));
             String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed() || keepsStart);
+            startLandscape = orientationFixed() || keepsStart;   // PEANUTS(personal build fold19): a turn keeps that shape (shapeWatch)
             if (shape != null) env.add("DM_VK_PICTURE_ASPECT=" + shape);
             // PEANUTS(personal build fold13v): Fill keep width (loader.c, cam_matrix fill rows); fold13y: with screen render, the panel's Fill · width kept for this game
             if (!screenRender && GameSettings.keepingWidth(this, id)) env.add("DM_FILL_KEEP_WIDTH=1");   // fold18: one Fill; the old fill_keep_width pref no longer counts
@@ -2007,6 +2008,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     // PEANUTS(personal build fold19): the game is made for the screen's shape at its start (Fill, the HUD, Stray's screen-shaped image); a fold, an unfold or a
     // turn is not followed while it runs any more (owner 2026-12-02: simpler). The game pauses and the player picks: restart it for this screen, or carry on as it is
+    private static boolean startLandscape;   // the start's Fill shape was the landscape one whatever the orientation: a turn changes nothing
+    private boolean shapeAskUp;   // the question up is the screen's (not the panel's)
     private static float startAspect;   // the window's width / height at this process's start, 0 before
     private AlertDialog shapeAsk;
     private boolean askWasPaused;   // whether the game was paused before the question paused it
@@ -2019,20 +2022,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void shapeWatch() {
         // only a run started with Fill: its picture is made for the start's shape; Fit and Stretch fit the new window live, a restart would change nothing
         if (!started || isFinishing() || startAspect <= 0 || !runFill) return;
-        float now = windowAspect();
-        if (sameShape(now, startAspect)) {   // back to the start's shape: nothing to ask, and a shape question still up goes as Continue would (not the panel's)
-            if (shapeAsk != null && shapeAsked > 0) { shapeAsk.dismiss(); shapeAsk = null; if (!askWasPaused) unpause(); }
+        float now = windowAspect(), start = startAspect;
+        if (now <= 0) return;
+        if (startLandscape) { now = Math.max(now, 1f / now); start = Math.max(start, 1f / start); }
+        if (sameShape(now, start)) {   // back to the start's shape: nothing to ask, and a shape question still up goes as Continue would (not the panel's)
+            if (shapeAsk != null && shapeAskUp) { shapeAsk.dismiss(); shapeAsk = null; if (!askWasPaused) unpause(); }
             shapeAsked = 0; return;
         }
         if (sameShape(now, shapeAsked)) return;   // asked for this shape already (up, or answered Continue): once a change
         shapeAsked = now;
         Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", startAspect) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + " now): game paused, restart asked");
         askRestart("The screen changed", "The game was started for the other screen shape. Restart it to fit this screen (unsaved progress is lost), or continue as it is.");
+        shapeAskUp = true;
     }
     /** Pause, and ask: restart the game (what changed applies at the start) or continue as it is. Also the in-game panel's Display change on a run whose picture is fixed at the start */
     void askRestart(String title, String message) {
         if (shapeAsk != null) shapeAsk.dismiss();
         else askWasPaused = paused;   // the first question's: a second one while it is up keeps it
+        shapeAskUp = false;
         pause();
         shapeAsk = new AlertDialog.Builder(this).setTitle(title)
                 .setMessage(message)
