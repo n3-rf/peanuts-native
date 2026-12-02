@@ -42,12 +42,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -115,7 +115,9 @@ jobs:
               -validity 30 -dname CN=throwaway > /dev/null
             echo "PN_THROWAWAY_KEY=1" >> $GITHUB_ENV
           else
-            printf '%s' "$JKS_B64" | base64 -d > $RUNNER_TEMP/peanutsdev.jks
+            # set from Windows PowerShell, the secrets may end in a CR/LF: base64 and the password are taken without them
+            printf '%s' "$JKS_B64" | tr -d '\r\n\t ' | base64 -d > $RUNNER_TEMP/peanutsdev.jks
+            JKS_PASS=$(printf '%s' "$JKS_PASS" | tr -d '\r\n')
           fi
           echo "NX_SIGN_STORE=$RUNNER_TEMP/peanutsdev.jks" >> $GITHUB_ENV
           echo "NX_SIGN_ALIAS=peanutsdev" >> $GITHUB_ENV
@@ -139,7 +141,7 @@ jobs:
           cp out/peanuts-native-$PN_VERSION.apk "$RUNNER_TEMP/out/PeanutsDev-$PN_VERSION-$b.${GITHUB_RUN_NUMBER}.apk"
           cd $RUNNER_TEMP/out && sha256sum *.apk | tee SHA256SUMS && ls -la
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PeanutsDev-${{ env.PN_TAG }}
           path: ${{ runner.temp }}/out/*
