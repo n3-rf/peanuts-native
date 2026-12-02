@@ -971,6 +971,7 @@ static inline int hud_plan_apply(const struct hud_plan *p, uint8_t *image, uint6
     const struct hud_anchor *a = &p->a[i];
     uint32_t old;
     if (a->off > size || size - a->off < 4) return -1;
+    if (a->scale.kind == HUD_PATH_MOD && (a->scale.moff > size || size - a->scale.moff < 8)) return -1;   // scale='s module word within the module (review)
     memcpy(&old, image + a->off, 4);
     if (old != a->expected) return -2;
     uint64_t at = code + 4 * HUD_STUB_WORDS * i;
