@@ -140,20 +140,21 @@ the user's request.
 `ml::WorkRoot::getWidth` / `getHeight` and the NVN window's `grlib::CGLibDisplay::setup`), and 30 `fov_plan` rows widen the camera's vertical
 angle where `fw::CameraLayer::update` writes it each frame (one Fill: the 16:9 width kept, more above and below), with the Field of view slider
 on the same angle. The HUD (Monolith's own layer library, which draws from the top-left corner at s = min(W / 1280, H / 720)) keeps drawing
-over the whole render, and six `hud_anchor` rows move every root object live by the layer's growth half, so it is centred for now; the menus'
-3D markers (target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout as it is shown. A first try (fold23)
+over the whole render, and six `hud_anchor` rows move every root object live by the layer's growth half (centred), and 13 `hud_pane` rows glue each HUD block,
+moved whole, to its own edge or corner (party top-left, enemy plate top, arts palette bottom, minimap top-right...); the menus' 3D markers
+(target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout as it is shown, and the target cursor's and
+balloons' clamps take the whole screen instead of the 16:9 frame. A first try (fold23)
 gave the layer a 16:9 band instead: its gauges, sized from the real target, did not follow the texts (party bars at 0.79 of the text spacing,
-the enemy bar over its name, seen on the Fold on 2026-12-02), so the band is gone. Still to do: glue each block to its screen edge (party
-plates left, arts palette bottom, enemy plate top), which needs the groups' names (below). The details and how each address was found are in
-the comments above the rows. To see on the Fold: the picture fills the unfolded screen without stretching, no text or bar over another, the
-markers on their objects, lights and shadows at the new top and bottom, cinematics, menus (the blurred backgrounds behind them may be offset:
+the enemy bar over its name, seen on the Fold on 2026-12-02), so the band is gone. The details and how each address was found are in
+the comments above the rows. To see on the Fold: the picture fills the unfolded screen without stretching, each HUD block against its edge,
+no text or bar over another, the target cursor reaching the screen's edges, the markers on their objects, lights and shadows at the new top and bottom, cinematics, menus (the blurred backgrounds behind them may be offset:
 the layer filters' UVs were not changed), saving (the save
 thumbnail), the Field of view slider. No View height yet.
 
-### HUD placed per block (`hud_anchor`): centred so far (read in the disassembly of main 1.1.2, 2026-12-02)
+### HUD placed per block (`hud_anchor`): each block glued to its edge (read in the disassembly of main 1.1.2, 2026-12-02)
 
 How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by the row) reaches this library. The per-frame sites, the unit
-(`scale=`) and a default move (`default=centre`) are now in the rows; per-block names are not yet.
+(`scale=`) and a default move (`default=centre`) are in the rows, and each block's key (below).
 
 - Where it is: `layer::LayerObjManager::apply` (0x8aee80) calls `apply` (vtable + 0x28) on every root object each frame. A root
   `LayerObjTopGrp::apply` (0x8bd2d0) rebuilds its own `LayerResMatrix` (2x3 floats: translation first, x at + 0x1fc, y at + 0x200) from its base
@@ -183,7 +184,8 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   settled (not read further, not seen).
 - Which blocks (read in the layout files from the phone, `menu/image/*.wilay`, 2026-12-02): every HUD block is its own TopGrp root, made from
   its own LAGP file by `MenuLayerBuilderManager::createBuilder` (0x2145c0) → `LayerObjManager::createStaticObj` (0x8acca0), + 0xc0 the file's
-  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) differs for each of the 181 LAGP files read: the rows' key. Party plates
+  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) is the rows' key: each of the 13 used belongs to one file only among the 181
+  LAGP files read (9 other offsets are shared by 23 files: a new row must check its key is not one of them). Party plates
   mnu023_cont01 and party gauge mnu022_cont01 top-left; enemy plate mnu021_cont01, vision mnu028_cont01, quest update mnu019_cont01 top;
   arts palette mnu026_cont01 bottom; minimap mnu013_cont01 and button prompts mnu012_cont01 top-right; quest navigator mnu053_cont01 and Nopon
   bonus mnu067_cont02 bottom-right; info pop-ups mnu003_cont01 right; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
