@@ -698,6 +698,8 @@ static int ovl_image(uint32_t w, uint32_t h) {
 #include "vka_freespace.inc"   // PEANUTS: the free space of a foldable: the stats block in bands, a part of a block sent alone, the companion's page (dev.peanuts.FreeSpace)
 // PEANUTS: the picture's shape set while the game runs (loader.c nxhost_aspect_set): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h
 extern int g_vk_picture_live_w, g_vk_picture_live_h;   // loader.c
+// PEANUTS(personal build fold13y): screen render (DM_SCREEN_RENDER=1): the size of the image the game renders into, the screen's shape at the start (0 0: off)
+extern int g_screen_render_w, g_screen_render_h;   // screen_render.c, set once by the loader
 // Frame k: the blocks set since the last upload into the overlay image (frame k's upload buffer is free: its fence was waited for), then each block drawn over swapchain
 // image idx (in PRESENT_SRC, the picture in it) in its corner of the display. Nothing at all while no block is set
 static void ovl_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
@@ -1111,10 +1113,13 @@ static int present_one(const pq_item *it) {
     // sends the switches through DM_CTL and gives the launcher's touch mapping the same rectangle, PictureFit.rect)
     // DM_VK_PICTURE_ASPECT=<w>:<h> (live; the launcher's Aspect ratio 4:3 sets 4:3): the picture's shape on screen when it is fitted, in place of the crop's own (a native 4:3
     // mod lays its 4:3 picture out in the game's 16:9 frame: shown at 4:3 it fills a 4:3 screen and gets side bars on a 16:9 one). Stretch still fills the screen
-    int fw = cw; { const char *pa = getenv("DM_VK_PICTURE_ASPECT"); int aw = 0, ah = 0; if (pa && sscanf(pa, "%d:%d", &aw, &ah) == 2 && aw > 0 && ah > 0) fw = (int)((long)ch * aw / ah);
+    // PEANUTS(personal build fold13y): screen render: the game's image already has the screen's shape (of the start): shown at its own shape (the crop's), filling
+    // the display when within 1 % of it (vka_fit_near: a few pixels of the size's rounding), else fitted with bars (a fold or a turn since the start), never stretched
+    int screen = g_screen_render_w > 0 && g_screen_render_h > 0;
+    int fw = cw; if (!screen) { const char *pa = getenv("DM_VK_PICTURE_ASPECT"); int aw = 0, ah = 0; if (pa && sscanf(pa, "%d:%d", &aw, &ah) == 2 && aw > 0 && ah > 0) fw = (int)((long)ch * aw / ah);
         int lw = __atomic_load_n(&g_vk_picture_live_w, __ATOMIC_RELAXED), lh = __atomic_load_n(&g_vk_picture_live_h, __ATOMIC_RELAXED);   // PEANUTS(personal build fold13): Fill live (loader.c nxhost_aspect_set)
         if (lw >= 0) fw = lw > 0 && lh > 0 ? (int)((long)ch * lw / lh) : cw; }
-    int fr[4]; vka_fit_rect(ew, eh, fw, ch, stretch_wanted(), picture_size(), g_place_x, g_place_y, fr);
+    int fr[4]; vka_fit_rect(ew, eh, fw, ch, stretch_wanted() || (screen && vka_fit_near(ew, eh, fw, ch)), picture_size(), g_place_x, g_place_y, fr);
     int dx = fr[0], dy = fr[1], dw = fr[2], dh = fr[3];
     static VkFormat s_last_fmt; static VkFormatProperties s_last_fp;
     VkFormatProperties fp = {0};

@@ -195,6 +195,14 @@ static void t_fit(void) {
     vka_fit_rect(1200, 900, 1920, 1080, 1, 50, 5000, 5000, r); CHECK(r[0] == 300 && r[1] == 225 && r[2] == 600 && r[3] == 450, "stretch at 50 %%: %d %d %d %d", r[0], r[1], r[2], r[3]);
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 10, 5000, 5000, r); CHECK(r[2] == 960 && r[3] == 540, "below 50 %% reads as 50: %d %d", r[2], r[3]);
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 0, 5000, 5000, r); CHECK(r[2] == 1920 && r[3] == 1080, "0 (unset) reads as 100");
+    // PEANUTS(personal build fold13y): screen render's 1008x912 image (2184x1968 inner screen, asp_render_size) is 0.4 % off the screen's shape: fitted it leaves
+    // 4-pixel bars, within 1 % (vka_fit_near) the present fills; turned or folded since the start (another shape), it is fitted with bars, never stretched
+    vka_fit_rect(2184, 1968, 1008, 912, 0, 100, 5000, 5000, r); CHECK(r[0] == 4 && r[1] == 0 && r[2] == 2175 && r[3] == 1968, "1008x912 fitted: %d %d %d %d", r[0], r[1], r[2], r[3]);
+    CHECK(vka_fit_near(2184, 1968, 1008, 912), "1008x912 within 1 %% of 2184x1968");
+    vka_fit_rect(2184, 1968, 1008, 912, vka_fit_near(2184, 1968, 1008, 912), 100, 5000, 5000, r); CHECK(r[0] == 0 && r[1] == 0 && r[2] == 2184 && r[3] == 1968, "1008x912 fills: %d %d %d %d", r[0], r[1], r[2], r[3]);
+    CHECK(!vka_fit_near(1968, 2184, 1008, 912) && !vka_fit_near(2400, 1080, 1008, 912) && !vka_fit_near(2184, 1968, 1280, 720), "another shape is not near");
+    vka_fit_rect(1968, 2184, 1008, 912, vka_fit_near(1968, 2184, 1008, 912), 100, 5000, 5000, r); CHECK(r[0] == 0 && r[1] == 201 && r[2] == 1968 && r[3] == 1781, "turned: bars: %d %d %d %d", r[0], r[1], r[2], r[3]);
+    CHECK(vka_fit_near(1080, 1350, 856, 1072) && vka_fit_near(1920, 1080, 1280, 720) && !vka_fit_near(0, 1080, 1280, 720), "4:5 and 16:9 near; no display, not");
 }
 int main(void) {
     t_map(); t_fit();

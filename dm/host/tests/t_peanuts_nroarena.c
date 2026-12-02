@@ -9,6 +9,7 @@
 //      right before main; the plain pack has neither.
 // make GAME=<id> peanuts-nro (part of peanuts-host). No game files.
 #include "../loader.c"
+#include "../screen_render.c"   // PEANUTS(personal build fold13y): the screen render size loader.c reads
 #include <assert.h>
 #include <sys/wait.h>
 

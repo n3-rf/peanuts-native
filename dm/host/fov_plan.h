@@ -232,6 +232,20 @@ static inline void fov_cam_keep(double shape, int on, float v[4]) {
   else
     v[0] = v[1] = 1.0f, v[2] = v[3] = 0.0f;
 }
+// PEANUTS(personal build fold13y): screen render (DM_SCREEN_RENDER=1, aspect_plan.h asp_render_size): the game renders into an image of the screen's shape s
+// itself, so its cameras build matrices of shape s, already right for the picture: the band is s (+-1 %) and ax = ay = 1 (no second aspect correction),
+// the field of view and View height act as at 16:9. Keep width on and a shape taller than 16:9: P00 and P11 x s / (16/9), the 16:9 width kept and more
+// shown above and below (Vert+), as fov_cam_native. No shape (s 0): the band is empty and every matrix is left as the game made it
+static inline void fov_cam_screen(double shape, int keepw, float v[4]) {
+  const double n = 16.0 / 9.0;
+  if (!(shape > 0)) {
+    v[0] = v[1] = 1.0f, v[2] = v[3] = 0.0f;
+    return;
+  }
+  v[0] = v[1] = keepw && shape < n ? (float)(shape / n) : 1.0f;
+  v[2] = (float)(shape * 0.99);
+  v[3] = (float)(shape * 1.01);
+}
 static inline void fov_cam_values(double shape, float v[4]) {
   const double n = 16.0 / 9.0;
   v[0] = shape > n ? (float)(n / shape) : 1.0f;
