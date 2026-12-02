@@ -30,8 +30,9 @@ import android.widget.TextView;
 public final class AskCard {
     private AskCard() {}
 
-    /** Shows the question; `safe` runs on its button and on B, `go` on the other. The dialog returned is dismissed by either, or by its caller */
-    public static Dialog show(Activity a, String icon, CharSequence title, CharSequence message, String safeLabel, Runnable safe, String goLabel, Runnable go) {
+    /** Shows the question; `keys`: the controller's confirm and back keycodes (the game's Switch A and B, PadPanel.confirmBack; null: BUTTON_A, BUTTON_B).
+     * `safe` runs on its button and on back, `go` on the other. The dialog returned is dismissed by either, or by its caller */
+    public static Dialog show(Activity a, int[] keys, String icon, CharSequence title, CharSequence message, String safeLabel, Runnable safe, String goLabel, Runnable go) {
         Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         d.setCancelable(false);
@@ -113,21 +114,29 @@ public final class AskCard {
         int cw = Math.min(Look.dp(a, 420), wpx - 2 * Look.dp(a, 16));
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(cw, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(card, cl);
+        root.addOnLayoutChangeListener((v, l, t2, r, bt, ol, ot, or, ob) -> {   // a fold or a turn while it is up: the width follows the new screen
+            int nw = Math.min(Look.dp(a, 420), (r - l) - 2 * Look.dp(a, 16));
+            if (nw > 0 && nw != cl.width) { cl.width = nw; card.post(() -> card.setLayoutParams(cl)); }
+        });
         d.setContentView(root);
 
         // The controller: left / right between the two, A (or Enter / the D-pad's centre) chooses, B is the safe choice
         d.setOnKeyListener((dd, code, ev) -> {
             if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) return false;
-            if (ev.getAction() != KeyEvent.ACTION_DOWN) return true;
+            if (ev.getAction() != KeyEvent.ACTION_DOWN || ev.getRepeatCount() > 0) return true;   // a held button (the A that picked Fill in the panel) chooses nothing
             boolean first = sel[1] == 0;
             sel[1] = 1;
+            int ok = keys != null && keys.length > 1 ? keys[0] : KeyEvent.KEYCODE_BUTTON_A, no = keys != null && keys.length > 1 ? keys[1] : KeyEvent.KEYCODE_BUTTON_B;
+            if (code == ok) code = KeyEvent.KEYCODE_ENTER;   // the game's A, as the in-game menus take it
+            else if (code == no) code = KeyEvent.KEYCODE_ESCAPE;   // the game's B
+            else if (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B) return true;   // the other face buttons do nothing
             switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT: sel[0] = 0; paint(a, b, sel); return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: sel[0] = 1; paint(a, b, sel); return true;
-                case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
                     if (first) { paint(a, b, sel); return true; }   // the first press shows the ring on the safe choice, as the menus do
                     b[sel[0]].performClick(); return true;
-                case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
+                case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
                     b[0].performClick(); return true;
                 default: return true;   // nothing else reaches the paused game
             }
