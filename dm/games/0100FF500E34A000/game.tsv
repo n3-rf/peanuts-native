@@ -52,194 +52,100 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 # mode's render size (1008x912 on the Fold unfolded). No 16:9 float is used for the picture: the only three 16/9 constants in ro are a camera shake and
 # a menu message (read in a disassembler).
 # The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850, from LayerManager::finalRender) reads the
-# target's size (+0x580 / +0x584 of the draw info, kept at +0x5b0 / +0x5b4) and draws every layout at one scale, min(width / 1280, height / 720)
-# (FMINNM, +0x5d8), anchored at the top-left corner (about twelve functions build x = 2 s x - 1, y = 1 - 2 s (W/H) y): on the Fold unfolded the HUD
-# would fill rows 0-567 only. So the layer library is given the largest 16:9 image within the render (screen_reg W:s2 / H:s3 on beginShader's two
-# UCVTF: 1008x567 unfolded, 1109x624 folded; every layer reader of +0x5b0 / +0x5b4 / +0x5d8 / +0x5e4 / +0x5e8 follows) and draws into that band,
-# centred. Code over the same dead function (0x26100 on, root = ml::WorkRoot::getWidth / getHeight, the render size):
-# - 0x26100: the layer's calls to grlib::CGLibState::setViewport (viewport and scissor from one rect: beginShader, resetViewPort, selectViewPort,
-#   setViewPort, setShaderMaskMode) move a copy of the rect by (root - band) / 2, unless the layer draws into a target of its own (+0x378 set).
-#   beginShader always sets it (its CBZ on +0x5a8 a NOP: endShader clears the flag, so its reset block now runs every frame); endShader (its CBZ a NOP) puts back the whole render (0x26108).
-# - 0x261e8 / 0x261fc / 0x26210: where the layer binds its default target again after drawing into one of its own (LayerObjTopFilter::finalRender,
-#   LayerObjTopMemObj::setupRender, LayerObjTopBitMaskObj::updateBitMaskTexture: getDefRenderTarget then CGLibRenderTarget::setRenderTarget();
-#   LayerShdManager::setupMainRenderTarget) or binds the main target with its depth (prepareFinalRender, right after beginShader), the whole-target
-#   viewport that call sets becomes the band again (0x26220), when that target is the main one (+0x378 clear).
-# - 0x26268: the menus' 3D markers (target cursor, overhead HUD, talk balloons, field popups, character info: MenuActorDataAccessor x2,
+# target's size (+0x580 / +0x584 of the draw info, kept at +0x5b0 / +0x5b4) and draws every layout at one scale s = min(width / 1280, height / 720)
+# (FMINNM, +0x5d8), from the top-left corner. It is left drawing over the whole render (layer size = target size: its gauges, which take the
+# target's own size, and its texts then agree), and the hud_anchor rows further down move it live. An earlier build (fold23) gave the layer a
+# 16:9 band instead (screen_reg on beginShader's two UCVTF); the gauges did not follow it (party bars 0.79 of the text spacing, the enemy bar over
+# its name: seen on the Fold, 2026-12-02), so the band is gone. What stays here, over the same dead function (0x26100 on, root = ml::WorkRoot::
+# getWidth / getHeight, the render size; the 16:9 size the HUD covers is s x the layout's size, +0x5d8 x +0x5d0 / +0x5d4):
+# - the menus' 3D markers (target cursor, overhead HUD, talk balloons, field popups, character info: MenuActorDataAccessor x2,
 #   MenuObjPosUtil::GetTargetCursorPos, MenuPartsFieldPopup::refreshPos, MenuSeqCharacterInfo) call game::CameraUtil::calcScreenPos, which gives
-#   pixels of the whole render; their five calls go through code that turns them into the layout: (p - (root - band) / 2) x 1280 / band. The target
-#   cursor's own projection for some actors, MenuActorDataAccessor::getActorScreenPosEp350 (output in x3), likewise (0x2627c, its three calls). The game's
-#   own on-screen tests (Awareness, automatic talk) keep the render's pixels. LayerManager::getScreenWidth / getHeight, read by those menus (clamps,
-#   the Kizunagram and area maps) return the layout's 1280 x 720 (+0x5d0 / +0x5d4) instead of the target's size, as when the target was 1280x720.
-# - 0x2619c: layer::LayerAccManager::getScreenPos (no caller found; kept consistent) multiplies NDC by root / band.
-# A root of exactly 1280x720 (Fill without the screen mode, where the word rows are written and the screen_reg rows keep the game's words) leaves
-# every rect and position as the game gave it, whatever the layer's target (a docked 1920x1080 included); only the two getters then say 1280x720.
-# Fit writes nothing. Not changed, may show on a phone: the layer filters (menu blur, LayerFilterObj::calcFilterUvParam: UVs 0..1 over the band) may
-# show the whole scene squeezed into the band. Accepted limits of the band: a world marker (name plate, damage number) of a point above or below
-# the band falls outside its viewport and is not drawn, and the target cursor stops at the band's edge; menus with 3D models (MenuModelView) draw
-# them over the whole render, so they look larger than the band's 2D around them. 158 aspect rows: ASP_ROWS 64 -> 256, ASP_TEXT 8192 -> 16384.
+#   pixels of the whole render; their five calls go through code that turns them into the layout as the centred HUD shows it:
+#   (p - (root - 1280 s, 720 s) / 2) / s. MenuActorDataAccessor::getActorScreenPosEp350 (output in x3, its three calls) likewise. The game's own
+#   on-screen tests (Awareness, automatic talk) keep the render's pixels. LayerManager::getScreenWidth / getHeight, read by those menus (clamps,
+#   the Kizunagram and area maps), return the layout's 1280 x 720 (+0x5d0 / +0x5d4) instead of the target's size.
+# - layer::LayerAccManager::getScreenPos (no caller found; kept consistent) multiplies NDC by root / (1280 s, 720 s).
+# A root of exactly 1280x720 leaves every position as the game gave it. Fit writes nothing. 76 aspect rows (ASP_ROWS 256 since fold20).
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c8c	165a8052	h:w22
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x8c78b4	02d8217e	W:s2
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x8c78c0	03d8217e	H:s3
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26100	1509201e	e9031f2a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26104	3609201e	02000014
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26108	7f0e00b9	29008052
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2610c	07092b1e	fd7bbda9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26110	7f4203f8	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26114	7fc202f8	0000c03d
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26118	b7082b1e	010840f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2611c	a508201e	e007803d
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26120	664a042d	e11300f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26124	260a2b1e	cf251b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26128	200a201e	ea03002a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2612c	12092a1e	d1251b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26130	f12a341e	5f011471
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26134	a538301e	0b5a8052
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26138	602a201e	00004b7a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2613c	c638361e	80020054
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26140	a88b00f0	4201231e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26144	032944fd	0300231e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26148	a88b00d0	62040c6e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2614c	016544fd	e9010035
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26150	a88b00d0	e89d00f0
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26154	7f1e00b9	089942f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26158	022145fd	080140f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2615c	a88b00d0	082540f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26160	722a00bd	0bbd41f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26164	046d46fd	4b0100b5
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26168	711e002d	03d942fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2616c	6556022d	42d4a30e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26170	660a00bd	03f4030f
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26174	601a00bd	42dc232e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26178	880a40f9	e30b40fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2617c	891a40b9	42d4230e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26180	681a00f9	e20b00fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26184	668240ad	02000014
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26188	693a00b9	e20f00fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2618c	6502c03d	e0430091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26190	a88b00d0	a80a1c94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26194	670ec03d	fd7bc3a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26198	b038804e	c0035fd6
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2619c	a078804e	e07bbfa9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a0	c578874e	b0251b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a4	1140006e	ea03002a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a8	1268854e	b2251b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ac	1338850e	5f011471
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b0	b440056e	0b5a8052
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b4	1240126e	00004b7a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b8	313a940e	20010054
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261bc	0078854e	4701231e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c0	c538874e	30b145bd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c4	4742126e	e718301e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c8	1240006e	2108271e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261cc	0042106e	0700231e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d0	063a854e	30b545bd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d4	147a854e	e718301e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d8	103a850e	a508271e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261dc	b540056e	e07bc1a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e0	161eb04e	a308241e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e4	0522102e	d7d12114
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e8	1006186e	fd7bbfa9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ec	1538950e	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f0	771eb34e	00ae1b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f4	6022132e	fd7bc1a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f8	7306186e	0a000014
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261fc	3a1eb14e	fd7bbfa9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26200	f704186e	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26204	b81eb54e	7f081c94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26208	9442146e	fd7bc1a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2620c	c740066e	05000014
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26210	7b02020e	fd7bbfa9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26214	3a06186e	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26218	5c03020e	8aae1b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2621c	9806186e	fd7bc1a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26220	3422112e	fd7bbda9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26224	5106186e	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26228	123d43fd	e89d00f0
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2622c	f604186e	089942f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26230	0702030e	080140f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26234	e504186e	082540f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26238	e702010e	09bd41f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2623c	6707186e	290100b5
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26240	3b02010e	00d942fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26244	3d02120e	ff0b00f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26248	3102040e	e00f00fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2624c	b922152e	a98b00f0
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26250	3d06186e	212942fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26254	f102120e	e11300fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26258	f702040e	e0430091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2625c	b506186e	a9ffff97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26260	9b07186e	fd7bc3a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26264	7302030e	c0035fd6
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26268	f106186e	fd7bbda9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2626c	dc02120e	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26270	6006186e	e00b00f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26274	5303030e	035d0194
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26278	d702040e	05000014
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2627c	7406186e	fd7bbda9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26280	fc06186e	fd030091
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26284	a302030e	e30b00f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26288	f3dc3d6e	96480694
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2628c	b502020e	e01b00b9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26290	37de3b6e	74251b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26294	1203120e	ea03002a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26298	7904186e	76251b94
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2629c	0403040e	5f011471
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262a0	73d6b74e	0b5a8052
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262a4	1703010e	00004b7a
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262a8	0202020e	60020054
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262ac	c102010e	4201231e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262b0	a88b00b0	0300231e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262b4	03dc3d6e	62040c6e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262b8	9ade316e	e89d00f0
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262bc	9204186e	089942f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262c0	84de276e	080140f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262c4	63d4ba4e	082540f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262c8	b706186e	03d942fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262cc	4104186e	04e942fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262d0	15dc3b6e	42d4a30e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262d4	30df336e	05f4030f
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262d8	f0cea34e	42dc252e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262dc	a4d6a44e	e10b40f9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262e0	90cc324e	250040fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262e4	82df376e	a5d4a20e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262e8	36dc326e	a5dc242e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262ec	b8dc326e	a5fc232e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262f0	95df396e	250000fd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262f4	c2d6a24e	e01b40b9
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262f8	b6dc376e	fd7bc3a8
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262fc	37df216e	c0035fd6
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7b94	2784f997	5b79dd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7c14	0784f997	3b79dd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7d3c	bd83f997	f178dd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7e88	6a83f997	9e78dd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7f84	2b83f997	5f78dd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7ca0	e483f997	1a79dd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8ba928	325cf997	30aedd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b34cc	4979f997	47cbdd97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b8acc	c963f917	c7b5dd17
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7cc0	d081f917	4f79dd17
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c82b0	6426f917	d877dd17
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d164	dfecf597	46a4ef97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d84c	25ebf597	8ca2ef97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43da6c	9deaf597	04a2ef97
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8160	4815fb97	42b8f997
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b81f0	2415fb97	1eb8f997
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8da8	3612fb97	30b5f997
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262024	976df897	9110f797
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x3a8e38	1252f397	0cf5f197
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26100	1509201e	e07bbfa9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26104	3609201e	d7251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26108	7f0e00b9	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2610c	07092b1e	d9251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26110	7f4203f8	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26114	7fc202f8	0b5a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26118	b7082b1e	00004b7a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2611c	a508201e	80010054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26120	664a042d	31d945bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26124	260a2b1e	4701231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26128	200a201e	30d145bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2612c	12092a1e	100a311e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26130	f12a341e	e718301e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26134	a538301e	2108271e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26138	602a201e	0700231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2613c	c638361e	30d545bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26140	a88b00f0	100a311e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26144	032944fd	e718301e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26148	a88b00d0	a508271e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2614c	016544fd	e07bc1a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26150	a88b00d0	a308241e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26154	7f1e00b9	fbd12114
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26158	022145fd	fd7bbda9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2615c	a88b00d0	fd030091
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26160	722a00bd	e00b00f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26164	046d46fd	475d0194
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26168	711e002d	05000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2616c	6556022d	fd7bbda9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26170	660a00bd	fd030091
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26174	601a00bd	e30b00f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26178	880a40f9	da480694
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2617c	891a40b9	e01b00b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26180	681a00f9	b8251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26184	668240ad	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26188	693a00b9	ba251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2618c	6502c03d	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26190	a88b00d0	0b5a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26194	670ec03d	00004b7a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26198	b038804e	80020054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2619c	a078804e	4201231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a0	c578874e	0300231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a4	1140006e	62040c6e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a8	1268854e	e89d00f0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ac	1338850e	089942f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b0	b440056e	080140f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b4	1240126e	082540f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b8	313a940e	04e942fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261bc	0078854e	06d945bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c0	c538874e	8390860f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c4	4742126e	42d4a30e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c8	1240006e	05f4030f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261cc	0042106e	42dc252e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d0	063a854e	e10b40f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d4	147a854e	250040fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d8	103a850e	a5d4a20e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261dc	b540056e	a5dc242e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e0	161eb04e	a5fc232e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e4	0522102e	250000fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e8	1006186e	e01b40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ec	1538950e	fd7bc3a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f0	771eb34e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8160	4815fb97	feb7f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b81f0	2415fb97	dab7f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8da8	3612fb97	ecb4f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262024	976df897	4d10f797
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x3a8e38	1252f397	c8f4f197
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d164	dfecf597	02a4ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d84c	25ebf597	48a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43da6c	9deaf597	c0a1ef97
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6b4	00b145bd	00d145bd
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6e4	00b545bd	00d545bd
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7b48	88020034	1f2003d5
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7c4c	c8020034	1f2003d5
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	182ede17
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	f12dde17
 aspect_plan_untested	1
-# The HUD placed live, centred (dm/host/hud_anchor.h; read in the disassembly, run in Unicorn on this main, not yet seen on a phone). Meant to
-# replace the 16:9 band above (screen_reg W:s2 / H:s3 and the viewport / rebind code): with the band rows gone the layer library keeps drawing
-# over the whole render at s = min(W / 1280, H / 720) from the top-left corner (layer size = target size), and these rows move every root
-# object by the layer's growth half, ((W - 1280 s) / 2, (H - 720 s) / 2) in pixels; not with the band rows too (the two would add up).
+# The HUD placed live, centred (dm/host/hud_anchor.h; read in the disassembly, run in Unicorn on this main, not yet seen on a phone). The
+# layer library draws over the whole render at s = min(W / 1280, H / 720) from the top-left corner (layer size = target size), and these rows move every root
+# object by the layer's growth half, ((W - 1280 s) / 2, (H - 720 s) / 2) in pixels.
 # layer::LayerObjManager::apply (0x8aee80) calls apply (vtable + 0x28) on every root object each frame; six classes have one (LayerObj,
 # LayerObjTopDef, TopLayout, TopListObj, TopGrp, and TopBitMaskObj, which runs LayerObj::apply then applies its copy). Each builds its root
 # matrix (layer::LayerResMatrix, 2x3 floats, the translation first) from its base position each frame, then hands it to its meshes and, through
