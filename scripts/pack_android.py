@@ -1225,7 +1225,7 @@ def hud_overlays(g, romfs, out):
     in the pack)]. A failure is a [RED] line and no overlay: the pack is made all the same, and Fill then shows the HUD at the centre"""
     d = out / 'hud_fill'
     shutil.rmtree(d, ignore_errors=True)
-    if not g.values('hud_fill_layout'): return []
+    if not g.values('hud_fill_layout') or g.values('hud_anchor'): return []   # PEANUTS(personal build fold14): hud_anchor rows place the HUD live, no overlay
     sys.path.insert(0, str(REPO / 'dm/tools'))
     import hud_fill
     try:

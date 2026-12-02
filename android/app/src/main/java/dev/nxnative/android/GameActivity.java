@@ -775,6 +775,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         fovPlanOk = prof != null && prof.fovPlanMatches(BuildCheck.builds(pack).get("main"));
         camPlanOk = fovPlanOk && prof.camMatrixMatches(BuildCheck.builds(pack).get("main"));   // PEANUTS: cam_matrix rows carry Fill too
         if (fovPlanOk) { env.add("DM_FOV_PLAN=" + prof.fovPlan); env.add("DM_FOV_PCT=" + Prefs.fovPct(this, id)); env.add("DM_FOV_SHIFT=" + Prefs.shiftPct(this, id)); }
+        hudLive = prof != null && prof.hudPlanMatches(BuildCheck.builds(pack).get("main"));   // PEANUTS(personal build fold14): the HUD placed live, no overlay
+        if (hudLive) env.add("DM_HUD_PLAN=" + prof.hudPlan);
         runShape = null;   // PEANUTS(personal build fold11): the Fill shape passed at this start (HudFill), set below
         runFill = aspectPlanOk && variant == null && ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"));   // PEANUTS: Display > Fill at this start
         if (fpsVariantAtStart != null) {   // PEANUTS: the frame rate's variant (its code; its RomFS overlay goes in with the start's other overlays) wins over an aspect variant: one main a run
@@ -1106,7 +1108,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (modOverlay != null) env.add(modOverlay);
             String[] hudNote = {null};   // PEANUTS(personal build fold11): Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
             String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
-            String hudLine = HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
+            String hudLine = hudLive ? null : HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
                     nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
             if (hudLine != null) env.add(hudLine);
             if (hudNote[0] != null) quietNotes.add(hudNote[0]);
@@ -1236,6 +1238,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static String runShape;   // PEANUTS(personal build fold11): the screen shape Fill passed at this start, null for none (HudFill)
     private static boolean runFill;   // PEANUTS: this run started with Display > Fill (the screen's own shape asked of the game), for the in-game panel's restart line
     boolean runFill() { return runFill; }   // PEANUTS
+    private static boolean hudLive;   // PEANUTS(personal build fold14): DM_HUD_PLAN passed (the overlay is then left out)
     private static boolean fovPlanOk;   // PEANUTS: settingsEnv passed fov_plan rows for this pack's main build
     private static boolean camPlanOk;
     /** PEANUTS(personal build fold13u, review): a native cam_matrix row of this main build (an unknown build: none, as the host gets no plan for it then) */

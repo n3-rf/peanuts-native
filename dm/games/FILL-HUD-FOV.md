@@ -102,6 +102,31 @@ folder that holds the `packs` folder of the pack (`<files>/hud_shapes.txt` for `
 profile with `hud_fill_layout` rows gets the device's sizes even without a `hud_fill` row. botw takes about 30 s a size (the 33 MB Yaz0 of
 Common.sblarc compressed again); a size is made once. `hud_fill.py <romfs> --show --shape 20:9` prints what moves.
 
+## HUD placed live (`hud_anchor`, fold14): no overlay, no Prepare
+
+The same moves as `hud_fill`, made while the game runs instead of in files: nn::ui2d works out each pane's world matrix in `Pane::Calculate`, and an
+`hud_anchor` row makes the word just after it a B to a stub (`dm/host/hud_anchor.h`) that, for a pane its `hud_pane` rows name, adds the 2D layer's
+extra half height (half width) to the matrix's translation or scales a full-screen picture. The numbers are in a page the host rewrites when Fill, a fold
+or a turn changes the shape (`nxhost_aspect_set`, with live aspect rows): the HUD follows at once. With these rows the launcher passes `DM_HUD_PLAN`
+and no overlay, and Prepare makes none (an older pack's overlay is left out).
+
+```
+hud_anchor	<build>	m0x<off>	<expected>	x<pane>	x<drawinfo>	[gate=w<n>]	[axes=y|x|xy]
+hud_word	<build>	m0x<off>	<expected>	<new word>
+hud_pane	<build>	<layout>	<pane>	<action>[,<action>...]     up down left right auto_y auto_x stretch_y stretch_x
+```
+- The site: the word after the world matrix is stored, reached by every path that leaves one, with the pane and the DrawInfo in registers (not x9-x13,
+  x16, x17). The word must be a load or store (not PC-relative) or a MOV-type immediate; it runs first in the stub. `gate=w<n>`: nothing when w<n> is 0.
+  `axes`: the layer growths the game's 2D rows draw (y by default). Panes whose flags (+0x58) have bit 6 (the game's own world matrix) are left alone.
+- `hud_word`: Layout::Calculate's `AND W3,W20,#1` made `MOV W3,#1` (every matrix worked out each frame), so a pane that does not move follows a fold too.
+- `hud_pane` rows: `dm/tools/hud_anchor_rows.py <romfs> --build <build> --game <id>` runs the profile's `hud_fill` engine on a 1280x1152 and a 2240x720
+  layer and prints what changed, by the layout's lyt1 name (what the game's Layout keeps). `auto_y` / `auto_x` (a pane an animation slides into a
+  corner) move only while the pane stands at an edge (`hud_edge_at`'s y and x).
+- nn::ui2d's fields, the same in the three games: DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its name, the pane's name + 0xb8,
+  its world matrix + 0x70 (3 rows of 4 floats). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
+  Super Mario Odyssey 1.4.1 m0x9095d0 (MOV W22,#1, x19, x21; AND m0x903d38), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
+  x19, x21, gate=w22; AND m0x591424). Only Breath of the Wild has rows yet.
+
 ## Field of view (`fov_plan`, live)
 
 With `DM_FOV_LIVE=1` (the personal build sets it), Display › Field of view (100 % to ×3; below 100 % showed nothing on the Fold) changes the 3D view while the game runs: the camera code

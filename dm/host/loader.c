@@ -995,11 +995,13 @@ int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;   // the picture's shape 
 static volatile uint32_t *g_asp_page;
 static int g_asp_live;
 static void cam_aspect_set(double shape);   // PEANUTS: cam_matrix rows (fov_plan.h), below
+static void hud_aspect_set(double shape);   // PEANUTS(personal build fold14): hud_anchor rows (hud_anchor.h), below
 static int g_cam_live;   // PEANUTS: cam_matrix rows applied: their page's Fill numbers follow nxhost_aspect_set
 __attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
     char s[32]; if (w > 0 && h > 0) snprintf(s, sizeof s, "%d:%d", w, h); else s[0] = 0;
     double shape = w > 0 && h > 0 ? asp_shape(s) : 0;
     if (!g_asp_page && !g_cam_live) { LOG("aspect: %s not followed: this run's rows keep the shape of the start", shape > 0 ? s : "16:9"); return 0; }   // the picture keeps it too: no stretch
+    hud_aspect_set(shape);   // PEANUTS(personal build fold14): the HUD's live placement follows the 2D layers (only when they follow: g_asp_page)
     __atomic_store_n(&g_vk_picture_live_h, shape > 0 ? h : 0, __ATOMIC_RELAXED); __atomic_store_n(&g_vk_picture_live_w, shape > 0 ? w : 0, __ATOMIC_RELAXED);
     if (g_cam_live) cam_aspect_set(shape);   // PEANUTS
     if (g_asp_page) {
@@ -1168,9 +1170,50 @@ static void fov_apply_plan(module_t *m) {
     LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)%s", m->name, n, (void *)page, pct,
         g_fov_has_fov ? "" : " (no rows)", g_fov_has_shift ? "on" : "no rows", fov_plan_has_cam(&p) ? (g_cam_live ? "; camera matrix Fill live" : "; camera matrix Fill at the start's shape") : "");
 }
+// PEANUTS(personal build fold14): the HUD placed live (game.tsv hud_anchor / hud_word / hud_pane rows, hud_anchor.h): the stubs move the named panes of the
+// game's nn::ui2d layouts by the 2D layer's growth, read from a page the host rewrites when the shape changes. In place of the hud_fill RomFS overlay
+// (the launcher passes no overlay with DM_HUD_PLAN). The page follows nxhost_aspect_set only when the aspect rows do (the layers then grow live)
+#include "hud_anchor.h"
+static volatile uint32_t *g_hud_page;
+static uint8_t g_hud_axes;
+static void hud_aspect_set(double shape) {
+    if (!g_hud_page || !g_asp_live) return;
+    float v[6]; uint32_t on; hud_page_values(shape, g_hud_axes, v, &on);
+    __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], 0u, __ATOMIC_RELAXED);   // off while the four numbers change (a pane may keep the old place one frame)
+    for (unsigned i = 0; i < 4; i++) { uint32_t b; memcpy(&b, &v[i], 4); __atomic_store_n(&g_hud_page[i], b, __ATOMIC_RELAXED); }
+    __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], on, __ATOMIC_RELEASE);
+    LOG("HUD placement: layer grows %.0f x %.0f (live)", (double)v[0] * 2, (double)v[1] * 2);
+}
+static void hud_apply_plan(module_t *m) {
+    if (strcmp(m->name, "main") || m->nro) return;
+    const char *spec = getenv("DM_HUD_PLAN");
+    if (!spec || !*spec) return;
+    static struct hud_plan p;
+    int n = hud_plan_parse(spec, m->build_id, &p);
+    if (n < 0) { LOG("[RED] HUD placement plan is malformed: the HUD stays at the centre"); return; }
+    if (!n) { LOG("HUD placement plan: no rows for main build %s", m->build_id); return; }
+    const char *lv = getenv("DM_FILL_LIVE");
+    double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
+    if (!shape && !(lv && !strcmp(lv, "1"))) return;   // 16:9 and nothing that could follow later: the game as shipped
+    uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(0x4000) : NULL;
+    if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }
+    hud_page_fill(&p, page, shape);
+    uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
+    n = hud_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
+    if (n < 0) { LOG("[RED] HUD placement plan for %s failed its %s check (%d); nothing written, the HUD stays at the centre", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
+    if (mprotect(code, 0x4000, PROT_READ | PROT_EXEC)) die("HUD placement: code page permissions");
+    plat_icache_invalidate((uint8_t *)code, 0x4000);
+    for (unsigned i = 0; i < p.na; i++) if (p.a[i].off < m->text_end) plat_icache_invalidate(m->base + p.a[i].off, 4);
+    for (unsigned i = 0; i < p.nw; i++) if (p.w[i].off < m->text_end) plat_icache_invalidate(m->base + p.w[i].off, 4);
+    g_hud_page = page; g_hud_axes = p.axes;
+    float v[6]; uint32_t on; hud_page_values(shape, p.axes, v, &on);
+    LOG("%s: HUD placement: %u site%s, %u word%s, %u panes, page %p; layer grows %.0f x %.0f%s", m->name, p.na, p.na == 1 ? "" : "s", p.nw, p.nw == 1 ? "" : "s", p.np, (void *)page,
+        (double)v[0] * 2, (double)v[1] * 2, g_asp_live ? " (live)" : " (the start's shape)");
+}
 static void fpslocker_apply_plan(module_t *m) {
     aspect_apply_plan(m);   // PEANUTS: aspect rows, at the same pre-seal point
     fov_apply_plan(m);   // PEANUTS(personal build fold12): field of view rows
+    hud_apply_plan(m);   // PEANUTS(personal build fold14): the HUD placed live
     struct fpw_plan *p=m->fpslocker_plan;if (!p) return;
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
     int n=fpw_plan_apply(p,m->base,original,m->fpslocker_code_off,m->fpslocker_data_off,!m->fpslocker_active);

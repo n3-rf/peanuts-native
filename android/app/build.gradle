@@ -344,13 +344,40 @@ def fovPlanOf = { String game ->
         c[1..-1].join(',')
     }.join(';')
 }
+// PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane / hud_edge_at rows (dm/host/hud_anchor.h): the HUD placed live, no overlay.
+// "<build>,anchor,m0x<off>,<expected>,x<pane>,x<drawinfo>[,gate=w<n>][,axes=..]", "<build>,word,...", "<build>,pane,<layout>,<pane>,<a>+<b>", "<build>,edge_at,<y>,<x>"
+def hudPlanOf = { String game ->
+    def anchors = tsvRows(game, 'hud_anchor'), out = []
+    if (anchors.isEmpty()) return ''
+    anchors.each { c ->
+        if (c.size() < 7 || c.size() > 9 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/) || !(c[5] ==~ /x[0-9]+/)
+                || (c.size() > 6 && !c[6..-1].every { it ==~ /gate=w[0-9]+|axes=(y|x|xy)/ }))
+            throw new GradleException("$game: invalid hud_anchor row")
+        out << ([c[1], 'anchor'] + c[2..-1]).join(',')
+    }
+    tsvRows(game, 'hud_word').each { c ->
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /[0-9a-f]{8}/)) throw new GradleException("$game: invalid hud_word row")
+        out << ([c[1], 'word'] + c[2..-1]).join(',')
+    }
+    tsvRows(game, 'hud_pane').each { c ->
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[^,;]{1,63}/) || !(c[3] ==~ /[^,;]{1,24}/) || !(c[4] ==~ /(up|down|left|right|auto_y|auto_x|stretch_y|stretch_x)(,(up|down|left|right|auto_y|auto_x|stretch_y|stretch_x))*/))
+            throw new GradleException("$game: invalid hud_pane row")
+        out << [c[1], 'pane', c[2], c[3], c[4].replace(',', '+')].join(',')
+    }
+    def builds = anchors.collect { it[1] }.unique()
+    tsvRows(game, 'hud_edge_at').each { c ->   // the engines' row (the 1280x720 frame's y, x) serves the stub's auto_y / auto_x too
+        def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
+        if (v.size() == 2) builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
+    }
+    out.join(';')
+}
 def aspectsOf = { String game -> tsvRows(game, 'aspect').findAll { it.size() > 1 && it[1].trim() }.collect { it[1].trim() }.join(',') }   // game.tsv aspect rows: the picture shapes whose 3D cameras the host follows, no module variant ("21:9,4:3"); Game settings > Aspect ratio
 def handheldGames = nxGames.findAll { g -> tsvRows(g, 'op_mode').any { it.size() > 1 && it[1].trim() == 'handheld' } }.join(' ')   // PEANUTS: the games whose profile says op_mode handheld (ScreenMode's default for them)
 // Whether the game has cheat files (game.tsv cheats rows: pack_android.py place_cheats copies them into the pack): "1", or empty. The launcher then offers Game settings › Cheats (Cheats.java)
 def cheatsOf = { String game -> tsvRows(game, 'cheats').isEmpty() ? '' : '1' }
 def timeOfDayOf = { String game -> tsvRows(game, 'time_of_day').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }   // the Game tab's Time of day row only for profiles whose day/night cycle follows the user clock
 // PEANUTS: include each game's supported options in the launcher profile.
-def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), fovPlanOf(g), tsvRows(g, 'hud_fill_layout').isEmpty() ? '' : '1'].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then fov_plan (Profile.fovPlan, personal build fold12), then whether hud_fill_layout rows are there (Profile.hudFill, personal build fold13), the last column
+def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), fovPlanOf(g), (tsvRows(g, 'hud_fill_layout').isEmpty() || !tsvRows(g, 'hud_anchor').isEmpty()) ? '' : '1', hudPlanOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then fov_plan (Profile.fovPlan, personal build fold12), then whether hud_fill_layout rows are there and no hud_anchor row (Profile.hudFill, personal build fold13; fold14: the live placement wins), then the hud_anchor plan (Profile.hudPlan, fold14), the last column
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
 android {

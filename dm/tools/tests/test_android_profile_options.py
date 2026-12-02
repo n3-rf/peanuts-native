@@ -67,7 +67,7 @@ class OptionTsv(unittest.TestCase):
         self.assertIn("needs=", gradle)
         # PEANUTS: group= is written as a <key>=<value> token only when set, so an option without a group keeps the 7-field encoding
         self.assertIn("(group ? ['group=' + group] : [])", gradle)
-        self.assertIn("tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), fovPlanOf(g), tsvRows(g, 'hud_fill_layout').isEmpty() ? '' : '1'].join", gradle)   # PEANUTS(personal build fold12, fold13): fov_plan after the option groups, then hud_fill_layout
+        self.assertIn("tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), fovPlanOf(g), (tsvRows(g, 'hud_fill_layout').isEmpty() || !tsvRows(g, 'hud_anchor').isEmpty()) ? '' : '1', hudPlanOf(g)].join", gradle)   # PEANUTS(personal build fold12, fold13, fold14): fov_plan after the option groups, then hud_fill_layout (not with hud_anchor rows), then the hud_anchor plan
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
