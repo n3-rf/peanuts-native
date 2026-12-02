@@ -110,6 +110,9 @@ final class Prefs {
     /** PEANUTS(personal build fold13v): Display › Fill · keep width (cam_matrix "fill" rows): kept for this game, with Fill */
     static boolean fillKeepWidth(Context c, String titleId) { return of(c).getBoolean(gameKey("fill_keep_width", titleId), false); }
     static void fillKeepWidth(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("fill_keep_width", titleId), on).commit(); }
+    /** PEANUTS(personal build fold13y): Display › Fill, screen-shaped image (DM_SCREEN_RENDER=1, GameSettings.screenRendering), kept per game; off by default */
+    static boolean screenRender(Context c, String titleId) { return of(c).getBoolean(gameKey("screen_render", titleId), false); }
+    static void screenRender(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("screen_render", titleId), on).commit(); }
     /** PEANUTS(personal build fold13): the in-game panel's View height, % of the view height the picture moves (shift_add rows, dm/host/fov_plan.h), kept per game; 0 by default */
     static final int SHIFT_MIN = -50, SHIFT_MAX = 50, SHIFT_STEP = 5;
     static int shiftPct(int pct) { return pct >= SHIFT_MIN && pct <= SHIFT_MAX ? Math.round(pct / (float) SHIFT_STEP) * SHIFT_STEP : 0; }

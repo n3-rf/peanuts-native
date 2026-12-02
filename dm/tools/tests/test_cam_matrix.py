@@ -43,6 +43,7 @@ int main(int argc, char **argv) {
     v[0] = k; v[1] = rad; v[2] = fov_shift_value(atoi(argv[5]));
     if (argc > 6 && !strcmp(argv[6], "native")) fov_cam_native(shape, v + 3);   // fold13l
     else if (argc > 6 && !strncmp(argv[6], "keep", 4)) fov_cam_keep(shape, !strcmp(argv[6], "keep"), v + 3);   // fold13v: keep / keepoff
+    else if (argc > 6 && !strncmp(argv[6], "screen", 6)) fov_cam_screen(shape, !strcmp(argv[6], "screenkeep"), v + 3);   // fold13y: screen / screenkeep
     else fov_cam_values(shape, v + 3);
     for (unsigned i = 0; i < 7; i++) { uint32_t w; memcpy(&w, &v[i], 4); printf("%08x ", w); }
     printf("\n");
@@ -289,6 +290,44 @@ class CamMatrix(unittest.TestCase):
                     got = self.run_stub(site, st, self.page(w, h, 150, 20, native=True), mem169)
                     self.assertEqual([bits(x) for x in got], [bits(x) for x in mem169], (name, 'a 16:9 matrix', w, h))
         self.assertEqual(runs, 36)
+
+    # fold13y: screen render (DM_SCREEN_RENDER=1): the game renders an image of the screen's shape s (asp_render_size), its cameras build matrices of shape s:
+    # the band is s, no second aspect correction (ax = ay = 1), the field of view and View height act; keep width scales P00 and P11 by s / (16/9) on a taller
+    # screen (as fov_cam_native); a 16:9 matrix (another camera) is left alone
+    @unittest.skipUnless(uc, 'optional ARM64 execution dependency: unicorn')
+    def test_screen_render(self):
+        n = N169
+        for (w, h) in ((1008, 912), (856, 1072), (1280, 720), (7, 3)):
+            s = w / h
+            self.assertEqual([fl(x) for x in self.page(w, h, 150, 20, mode='screen')[3:]], [1.0, 1.0, f32(s * 0.99), f32(s * 1.01)], (w, h))
+            f = f32(s / n) if s < n else 1.0
+            self.assertEqual([fl(x) for x in self.page(w, h, 150, 20, mode='screenkeep')[3:]], [f, f, f32(s * 0.99), f32(s * 1.01)], (w, h))
+            self.assertEqual(self.page(w, h, 100, 0, mode='screenkeep'), self.page(w, h, 100, 0, native=True), 'keep width is the native page')
+        self.assertEqual([fl(x) for x in self.page(0, 0, 100, 0, mode='screen')[3:]], [1.0, 1.0, 0.0, 0.0], 'no shape: off')
+        runs = 0
+        for name, layout, kind in (('d3d', 'B', 'd3d'), ('sead', 'A', 'gl'), ('ue', 'B', 'ue')):
+            n_, a, site, st = self.apply(row(STR_Q3, layout, 'x0', '0x1a0'), STR_Q3)
+            self.assertEqual((n_, a), (1, 1))
+            for (w, h) in ((1008, 912), (856, 1072), (7, 3)):
+                s = w / h
+                mem = persp(55.0, s, 0.2, 2000.0, layout, kind)
+                for pct, shift in ((100, 0), (150, 0), (100, 20), (130, -15)):
+                    for mode in ('screen', 'screenkeep'):
+                        page = self.page(w, h, pct, shift, mode=mode)
+                        got = self.run_stub(site, st, page, mem)
+                        self.assertEqual([bits(x) for x in got], [bits(x) for x in expect(mem, layout, page)], (name, w, h, pct, shift, mode))
+                        tx0, ty0, tx, ty = 1 / abs(mem[0]), 1 / abs(mem[5]), 1 / abs(got[0]), 1 / abs(got[5])
+                        z = pct / 100
+                        if mode == 'screenkeep' and s < n:   # Vert+: the 16:9 width at the game's vertical angle
+                            self.assertAlmostEqual(tx, ty0 * n * z, places=4, msg=(name, w, h))
+                            self.assertAlmostEqual(ty, ty0 * (n / s) * z, places=4, msg=(name, w, h))
+                        else:   # the game's own shape, only the field of view
+                            self.assertAlmostEqual(tx, tx0 * z, places=5, msg=(name, w, h)); self.assertAlmostEqual(ty, ty0 * z, places=5, msg=(name, w, h))
+                        runs += 1
+                mem169 = persp(55.0, n, 0.2, 2000.0, layout, kind)
+                got = self.run_stub(site, st, self.page(w, h, 150, 20, mode='screen'), mem169)
+                self.assertEqual([bits(x) for x in got], [bits(x) for x in mem169], (name, 'a 16:9 matrix', w, h))
+        self.assertEqual(runs, 72)
 
     # fold13v: Fill keep width ("fill" rows): the camera already has the screen's shape s from aspect_plan rows (Hor-); keep width on scales P00 and
     # P11 by s / (16/9) on a taller screen (the 16:9 width back, more above and below), leaves a wider one (already Hor+), and never applies the

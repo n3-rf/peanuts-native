@@ -99,6 +99,17 @@ final class Profile {
     }
     // PEANUTS end
 
+    /** PEANUTS(personal build fold13y): whether aspect_plan screen_reg rows name this main build (null: not known, any such row): Display › Fill, screen-shaped image needs them */
+    boolean screenRegMatches(String mainBuild) { return screenRegIn(aspectPlan, mainBuild); }
+    /** The same for a DM_ASPECT_PLAN value ("<main build>,<kind>,...", ';' between rows), as a start passes it */
+    static boolean screenRegIn(String plan, String mainBuild) {
+        if (plan == null || plan.isEmpty()) return false;
+        for (String row : plan.split(";")) {
+            String[] f = row.split(",");
+            if (f.length > 1 && f[1].equals("screen_reg") && (mainBuild == null || f[0].equals(mainBuild))) return true;
+        }
+        return false;
+    }
     // PEANUTS(personal build fold13): the aspect_plan kinds the host follows while the game runs (dm/host/aspect_plan.h asp_live_kind)
     private static final java.util.Set<String> LIVE_ASPECT_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("word", "page_adrp", "page_ldr_scale", "page_ldr_tall",
         "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_w640", "call_ratio", "tail_ratio", "call_layer_h", "call_layer_w"));

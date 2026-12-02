@@ -94,6 +94,170 @@ int main(void) {
             exe=pathlib.Path(d)/'t'
             subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
+    def test_screen_render(self):
+        """PEANUTS(personal build fold13y): the screen mode's render size (asp_render_size) and screen_reg rows: parse and refusals, the stub's words
+        for w / x / s / d, the MOVZ shortcut, the neutral 1280x720 with the mode off, and nothing written when a row fails."""
+        c=r'''
+#include <assert.h>
+#include "aspect_plan.h"
+static unsigned char image[0x200];
+static void put(unsigned o,uint32_t v) { memcpy(image+o,&v,4); }
+static uint32_t get(unsigned o) { uint32_t v;memcpy(&v,image+o,4);return v; }
+static void seed(void) { memset(image,0,sizeof image);put(0x100,0xb9401268);put(0x104,0x1e220820);put(0x108,0x8b030041);put(0x10c,0xd2805a05); }
+#define B "a6ce40dc3aedb1becacd2f1ff4515307"
+static int parses(const char *row) { struct asp_plan p;return asp_plan_parse(row,B,&p)==1; }
+int main(void) {
+ int w,h;
+ // the table: the unfolded Fold, 21:9, 4:5, 16:9
+ assert(asp_render_size(2184.0/1968.0,ASP_RENDER_BUDGET,ASP_RENDER_ALIGN,&w,&h) && w==1008 && h==912);
+ assert(asp_render_size(21.0/9.0,ASP_RENDER_BUDGET,ASP_RENDER_ALIGN,&w,&h) && w==1464 && h==624);
+ assert(asp_render_size(0.8,ASP_RENDER_BUDGET,ASP_RENDER_ALIGN,&w,&h) && w==856 && h==1072);
+ assert(asp_render_size(16.0/9.0,ASP_RENDER_BUDGET,ASP_RENDER_ALIGN,&w,&h) && w==1280 && h==720);
+ for (double s=0.45;s<3.9;s+=0.013) { assert(asp_render_size(s,ASP_RENDER_BUDGET,8,&w,&h) && w%8==0 && h%8==0 && (long)w*h<=921600 && (long)w*h>880000 && fabs((double)w/h-s)/s<0.01); }
+ assert(!asp_render_size(0,ASP_RENDER_BUDGET,8,&w,&h) && !asp_render_size(1.5,10,8,&w,&h));
+ // the switch's decision: DM_SCREEN_RENDER=1, a shape, no hud_fill/ overlay
+ assert(asp_screen_render("1","2184:1968","/a/mods",&w,&h) && w==1008 && h==912);
+ assert(!asp_screen_render("0","2184:1968",NULL,&w,&h) && !asp_screen_render("1",NULL,NULL,&w,&h) && !asp_screen_render("1","9:1",NULL,&w,&h) && !asp_screen_render("1","4:5","/p/hud_fill/1280x1600",&w,&h));
+ // parse: <w|h>:<w|x|s|d><n>, n 0..30 (31 for s and d), a word the stub can run
+ assert(parses(B",screen_reg,m0x100,681240b9,w:w8") && parses(B",screen_reg,m0x100,681240b9,h:s31") && parses(B",screen_reg,m0x100,681240b9,w:d0"));
+ const char *bad[]={B",screen_reg,m0x100,681240b9",B",screen_reg,m0x100,681240b9,q:w1",B",screen_reg,m0x100,681240b9,w:w32",B",screen_reg,m0x100,681240b9,w:w01",
+   B",screen_reg,m0x100,681240b9,w:w",B",screen_reg,m0x100,681240b9,w:v1",B",screen_reg,m0x100,681240b9,w:w31",B",screen_reg,m0x100,681240b9,w:x1x",
+   B",screen_reg,m0x102,681240b9,w:w8",B",screen_reg,m0x100,10000094,w:w8",B",screen_reg,m0x100,00000090,w:w8",B",screen_reg,m0x100,40000018,w:w8",
+   B",screen_reg,m0x100,c0035fd6,w:w8",B",screen_reg,m0x100,1f2003d5,w:w8",B",screen_reg,m0x100,00000000,w:w8",B",screen_reg,m0x100,05000054,w:w8"};
+ for (unsigned i=0;i<sizeof bad/sizeof *bad;i++) { struct asp_plan p;assert(asp_plan_parse(bad[i],B,&p)==-1); }
+ const char *s=B",screen_reg,m0x100,681240b9,w:w8;"B",screen_reg,m0x104,2008221e,h:s0;"B",screen_reg,m0x108,4100038b,w:d3;"B",screen_reg,m0x10c,055a80d2,h:x5";
+ struct asp_plan p;assert(asp_plan_parse(s,B,&p)==4 && !asp_plan_needs_code(&p) && !asp_plan_needs_page(&p) && !asp_live_kind('G'));   // (review) the mode off: no code page
+ assert(asp_plan_screen_rows(&p)==4);
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_needs_code(&p));
+ static uint32_t stubs[4*ASP_STUB_WORDS];
+ // the mode on, 1008x912: image at 0x10000, stubs at 0x20000 (64 bytes a row)
+ p.screen_w=1008;p.screen_h=912;seed();
+ assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==4);
+ assert(get(0x100)==0x14003fc0 && stubs[0]==0xb9401268 && stubs[1]==0x52807e08 && stubs[2]==0x17ffc03f);           // ldr w8 ; movz w8,#1008 ; b back
+ assert(get(0x104)==0x14003fcf && stubs[16]==0x1e220820 && stubs[17]==0x1c000060 && stubs[18]==0x17ffc030 && stubs[20]==0x44640000);   // fmul ; ldr s0,=912.0f
+ assert(get(0x108)==0x14003fde && stubs[32]==0x8b030041 && stubs[33]==0x5c000063 && stubs[36]==0 && stubs[37]==0x408f8000);   // add ; ldr d3,=1008.0
+ assert(get(0x10c)==0xd2807205);                                                                                  // movz x5,#720 -> #912, no stub
+ // Fit at the start (no shape): the size is still the start's
+ seed();assert(asp_plan_apply_full(&p,image,sizeof image,0,0x10000,0,0x20000,stubs)==4 && get(0x10c)==0xd2807205 && stubs[1]==0x52807e08);
+ // the mode off: the game's own words, as shipped (a docked 1920x1080 stays)
+ p.screen_w=p.screen_h=0;seed();
+ assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==4 && get(0x100)==0xb9401268 && get(0x104)==0x1e220820 && get(0x108)==0x8b030041 && get(0x10c)==0xd2805a05);
+ // all or nothing: a stub row without a code page, or a word that is not the expected one, writes no row
+ p.screen_w=1008;p.screen_h=912;seed();
+ assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0,NULL)==-4 && get(0x100)==0xb9401268 && get(0x10c)==0xd2805a05);
+ seed();put(0x108,0);assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==-2 && get(0x100)==0xb9401268 && get(0x10c)==0xd2805a05);
+ // a MOVZ alone needs no code page
+ assert(asp_plan_parse(B",screen_reg,m0x10c,055a80d2,h:x5",B,&p)==1 && !asp_plan_needs_code(&p));
+ p.screen_w=1008;p.screen_h=912;seed();assert(asp_plan_apply(&p,image,sizeof image,21.0/9.0)==1 && get(0x10c)==0xd2807205);
+ return 0;
+}'''
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([str(exe)],check=True)
+    def test_screen_review(self):
+        """PEANUTS(personal build fold13y, review): the MOVZ shortcut only for the dimension's own 1280 (w) or 720 (h), else a stub; the exclusives
+        (LDXR, STXR, LDAXR, STLXR) refused as stub words (LDAR still taken); asp_spec_has_screen: the mode only for a build with a screen_reg row."""
+        c=r'''
+#include <assert.h>
+#include "aspect_plan.h"
+#define B "a6ce40dc3aedb1becacd2f1ff4515307"
+#define O "00000000000000000000000000000001"
+static int parses(const char *row) { struct asp_plan p;return asp_plan_parse(row,B,&p)==1; }
+int main(void) {
+ struct asp_plan p;
+ // movz x5,#720 (055a80d2): h takes it as its immediate; w would not (a stub runs it, then sets x5)
+ assert(asp_plan_parse(B",screen_reg,m0x10c,055a80d2,h:x5",B,&p)==1 && asp_screen_movz(&p.row[0]));
+ assert(asp_plan_parse(B",screen_reg,m0x10c,055a80d2,w:x5",B,&p)==1 && !asp_screen_movz(&p.row[0]));
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_needs_code(&p));
+ // movz w8,#1280 (08a08052): w only
+ assert(asp_plan_parse(B",screen_reg,m0x10c,08a08052,w:w8",B,&p)==1 && asp_screen_movz(&p.row[0]));
+ assert(asp_plan_parse(B",screen_reg,m0x10c,08a08052,h:w8",B,&p)==1 && !asp_screen_movz(&p.row[0]));
+ // the exclusives: ldxr w0,[x0] ; stxr w1,w0,[x2] ; ldaxr w0,[x0] ; stlxr w1,w0,[x2] ; ldxp w0,w1,[x2]
+ const char *ex[]={B",screen_reg,m0x100,007c5f88,w:w8",B",screen_reg,m0x100,407c0188,w:w8",B",screen_reg,m0x100,00fc5f88,w:w8",B",screen_reg,m0x100,40fc0188,w:w8",
+   B",screen_reg,m0x100,40047f88,w:w8"};
+ for (unsigned i=0;i<sizeof ex/sizeof *ex;i++) assert(!parses(ex[i]));
+ assert(!asp_movable(0x885f7c00u) && !asp_movable(0xc85ffc00u) && asp_movable(0x88dffc00u) && asp_movable(0xb9401268u));   // ldaxr x0 refused; ldar w0, ldr w8 taken
+ assert(parses(B",screen_reg,m0x100,00fcdf88,w:w8"));   // ldar w0,[x0]
+ // the mode's decision needs a screen_reg row for the main build
+ const char *spec=B",ratio_f32,m0x100,398ee33f;"O",screen_reg,m0x10c,08a08052,w:w8";
+ assert(!asp_spec_has_screen(spec,B) && asp_spec_has_screen(spec,O) && !asp_spec_has_screen(NULL,O) && !asp_spec_has_screen(spec,"") && !asp_spec_has_screen(spec,NULL));
+ assert(!asp_spec_has_screen("junk",O));   // a malformed plan: off
+ return 0;
+}'''
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([str(exe)],check=True)
+    def test_render_size_matches_java(self):
+        """PEANUTS(personal build fold13y, review): the launcher's ScreenShape.renderSize (its touch mapping's size) and the host's asp_render_size (the
+        game's image) give the same size for every shape from 0.4 to 4 (0.001 apart) and for real screens' shapes; skipped without javac."""
+        javac,java=shutil.which('javac'),shutil.which('java')
+        if not javac or not java: self.skipTest('no javac / java')
+        real=[(2184,1968),(1968,2184),(2352,2172),(2172,2352),(2400,1080),(2448,1080),(2340,1080),(2160,1080),(1080,2400),(2560,1600),(1920,1080),(1280,720),
+              (2208,1768),(2316,904),(2520,1080),(2800,1260),(1812,2176),(2076,2152),(4,5),(399,100),(273,246),(34,15),(13,6),(196,181)]
+        args=[f'{w}:{h}' for w,h in real]
+        c=r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include "aspect_plan.h"
+static void one(double s) { int w=0,h=0; if (!asp_render_size(s,ASP_RENDER_BUDGET,ASP_RENDER_ALIGN,&w,&h)) w=h=0; printf("%d %d\n",w,h); }
+int main(int argc,char **argv) {
+ for (int i=400;i<=4000;i++) one(i/1000.0);
+ for (int i=1;i<argc;i++) { int a,b; sscanf(argv[i],"%d:%d",&a,&b); one((double)a/b); }
+ return 0;
+}'''
+        j=r'''
+package dev.nxnative.android;
+public final class RenderSizeDump {
+    static void one(double s) { int[] r = ScreenShape.renderSize(s, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN); System.out.println(r == null ? "0 0" : r[0] + " " + r[1]); }
+    public static void main(String[] a) {
+        for (int i = 400; i <= 4000; i++) one(i / 1000.0);
+        for (String x : a) { String[] p = x.split(":"); one((double) Integer.parseInt(p[0]) / Integer.parseInt(p[1])); }
+    }
+}'''
+        with tempfile.TemporaryDirectory() as d:
+            d=pathlib.Path(d)
+            src=d/'t.c';src.write_text(c);exe=d/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            got_c=subprocess.run([str(exe)]+args,check=True,capture_output=True,text=True).stdout.splitlines()
+            jd=d/'j';jd.mkdir();(jd/'RenderSizeDump.java').write_text(j)
+            cls=d/'cls'
+            r=subprocess.run([javac,'-nowarn','-d',str(cls),str(ROOT/'android/app/src/main/java/dev/nxnative/android/ScreenShape.java'),str(jd/'RenderSizeDump.java')],capture_output=True,text=True)
+            if r.returncode: self.skipTest('ScreenShape.java does not compile alone: '+r.stderr[:200])
+            got_j=subprocess.run([java,'-cp',str(cls),'dev.nxnative.android.RenderSizeDump']+args,check=True,capture_output=True,text=True).stdout.splitlines()
+        self.assertEqual(len(got_c),3601+len(real));self.assertEqual(len(got_j),len(got_c))
+        shapes=[f'{i/1000:.3f}' for i in range(400,4001)]+args
+        bad=[(s,a,b) for s,a,b in zip(shapes,got_c,got_j) if a!=b]
+        self.assertEqual(bad[:10],[],f'{len(bad)} shapes differ (shape, C, Java)')
+    def test_stray_screen_rows(self):
+        """PEANUTS(personal build fold13y): Stray 1.0.0's screen_reg rows (its window's default 1280x720, r.SetRes's receiver): read from its profile, written on
+        an image holding the expected words: the two MOVZ get 1008 and 912, the three loads a stub that sets w20 / w21."""
+        tsv=(ROOT/'dm/games/010075101EF84000/game.tsv').read_text(encoding='utf-8')
+        rows=[l.split('\t') for l in tsv.splitlines() if l.startswith('aspect_plan\t') and l.split('\t')[2]=='screen_reg']
+        self.assertEqual([(r[3],r[5]) for r in rows],[('m0xb730c4','w:w8'),('m0xb730d0','h:w8'),('m0x2f3fc50','w:w20'),('m0x2f3fc78','h:w21'),('m0x2f3fca0','h:w21')])
+        c=r"""
+#include <assert.h>
+#include <stdlib.h>
+#include "aspect_plan.h"
+int main(int argc,char **argv) {
+ struct asp_plan p;assert(asp_plan_parse(argv[2],argv[1],&p)==5);
+ uint64_t size=0x2f40000,base=0x80000000ull,code=base+size;uint8_t *image=calloc(1,size);static uint32_t stubs[5*ASP_STUB_WORDS];
+ for (unsigned i=0;i<p.n;i++) memcpy(image+p.row[i].off,&p.row[i].expected,4);
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_apply_full(&p,image,size,2184.0/1968.0,base,0,code,stubs)==5);
+ uint32_t w;
+ memcpy(&w,image+0xb730c4,4);assert(w==0x52807e08);memcpy(&w,image+0xb730d0,4);assert(w==0x52807208);
+ unsigned regs[5]={0,0,20,21,21},vals[5]={0,0,1008,912,912};
+ for (unsigned i=2;i<5;i++) { memcpy(&w,image+p.row[i].off,4);assert((w>>26)==5 && stubs[16*i]==p.row[i].expected && stubs[16*i+1]==(0x52800000u|(vals[i]<<5)|regs[i]) && (stubs[16*i+2]>>26)==5); }
+ return 0;
+}"""
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([str(exe),rows[0][1],';'.join(','.join(r[1:]) for r in rows)],check=True)
     def test_profile_rows_are_well_formed(self):
         """Every aspect_plan row in dm/games: five fields, a known kind, and a main build of the same profile (build.gradle aspectPlanOf's rule)."""
         seen=0
@@ -103,11 +267,11 @@ int main(void) {
             seen+=len(rows)
             text=tsv.read_text(encoding='utf-8')
             for r in rows:
-                five=r[2] in FIVE   # PEANUTS(personal build fold12): the kinds with a new word
+                five=r[2] in FIVE+('screen_reg',)   # PEANUTS(personal build fold12): the kinds with a new word (fold13y: screen_reg its register)
                 self.assertEqual(len(r),6 if five else 5,f'{tsv}: {r}')
-                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('ratio_f32','width_movz','width_u32','area_width_u32','area_height_u32','nop','ratio_fmov','ratio_movz','ratio_movk','layout_height_bl','tall_f32_movz','call_ratio','tail_ratio','call_layer_h','call_layer_w','wide_f32_movz')+FIVE)
+                self.assertRegex(r[1],r'^[0-9a-f]{32}$');self.assertIn(r[2],('ratio_f32','width_movz','width_u32','area_width_u32','area_height_u32','nop','ratio_fmov','ratio_movz','ratio_movk','layout_height_bl','tall_f32_movz','call_ratio','tail_ratio','call_layer_h','call_layer_w','wide_f32_movz','screen_reg')+FIVE)
                 self.assertRegex(r[3],r'^m0x[0-9a-f]+$');self.assertRegex(r[4],r'^[0-9a-f]{8}$')
-                if five: self.assertRegex(r[5],r'^[0-9a-f]{8}$')
+                if five: self.assertRegex(r[5],r'^[wh]:[wxsd]([0-9]|[12][0-9]|3[01])$' if r[2]=='screen_reg' else r'^[0-9a-f]{8}$')
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
         self.assertGreater(seen,0)
     def test_every_profile_plan_passes_the_loader_parser(self):

@@ -139,6 +139,8 @@ DM_HID_STYLE_EARLY	developer	Input			text			both
 DM_HITCH_DUMP	developer	Diagnostics			text			both						
 DM_HLECOUNT	developer	Diagnostics			text			both						
 DM_HLECOUNT_AT	developer	Diagnostics			text			both						
+DM_HUD_PLAN	developer	Game			text			both						
+DM_HUD_TRACE	developer	Game			text			both						
 DM_ICON	developer	Diagnostics			text			both						
 DM_IMPORTS	developer	Diagnostics			text			both						
 DM_IN_PROCESS	internal	Packing			text			both						Set by the packer for a tool it runs in process [PEANUTS]
@@ -423,8 +425,10 @@ DM_SAVE_SYNC	internal	Game			text			both						Mac or iOS only
 DM_SAVE_WATCH	developer	Diagnostics			text			both						
 DM_SCHEME_NAME	developer	Game			text			both						
 DM_SCREEN_MATCH	internal	Game			text			both						Mac or iOS only
+DM_SCREEN_RENDER	developer	Game			text			both						
 DM_SDCARD	internal	Diagnostics			text			both						set by the app
 DM_SDCARD_OVERLAY	internal	Diagnostics			text			both						set by the app
+DM_SEAD_IMAGES	developer	Diagnostics			text			both						
 DM_SF_TRACE	developer	Diagnostics			text			both						
 DM_SHAKE_G	internal	Game			text			both						Mac or iOS only
 DM_SHARED_FONT	developer	Diagnostics			text			both						
@@ -479,6 +483,7 @@ DM_THR	developer	Diagnostics			text			both
 DM_THRCPU	internal	Diagnostics			text			both						Mac or iOS only
 DM_TIME	developer	Game			text			both						
 DM_TIME_OFFSET	developer	Game			text			both						
+DM_TOOLS	developer	Diagnostics			text			both						
 DM_TOUCH_HAPTICS	developer	Input			text			both						
 DM_TOUCH_LOG	developer	Diagnostics			text			both						
 DM_TZ	developer	Game			text			both						

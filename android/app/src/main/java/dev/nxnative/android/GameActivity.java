@@ -790,6 +790,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         hudLive = prof != null && prof.hudPlanMatches(BuildCheck.builds(pack).get("main"));   // PEANUTS(personal build fold14): the HUD placed live, no overlay
         if (hudLive) env.add("DM_HUD_PLAN=" + prof.hudPlan);
         runShape = null;   // PEANUTS(personal build fold11): the Fill shape passed at this start (HudFill), set below
+        runScreenRender = null;   // PEANUTS(personal build fold13y): the screen render image of this start, set below
         runFill = aspectPlanOk && variant == null && ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"));   // PEANUTS: Display > Fill at this start
         if (fpsVariantAtStart != null) {   // PEANUTS: the frame rate's variant (its code; its RomFS overlay goes in with the start's other overlays) wins over an aspect variant: one main a run
             env.add("DM_PATCH_VARIANT=" + fpsVariantAtStart);
@@ -808,12 +809,19 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
             // PEANUTS(personal build fold13): rows that keep the shape of the start (not live): the landscape shape whatever the phone's orientation now, as the
             // game is played in landscape (Mario Kart 8 Deluxe started upright on the Fold kept an upright shape: a bar once turned)
-            boolean keepsStart = Profile.of(id) != null && !Profile.of(id).aspectPlanLive(BuildCheck.builds(pack).get("main"));
+            // PEANUTS(personal build fold13y): screen render keeps the start's image too (its size is fixed at the start): the landscape shape as for such rows
+            boolean screenRender = GameSettings.screenRendering(this, id);
+            boolean keepsStart = screenRender || (Profile.of(id) != null && !Profile.of(id).aspectPlanLive(BuildCheck.builds(pack).get("main")));
             String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed() || keepsStart);
             if (shape != null) env.add("DM_VK_PICTURE_ASPECT=" + shape);
-            if (GameSettings.keepingWidth(this, id)) env.add("DM_FILL_KEEP_WIDTH=1");   // PEANUTS(personal build fold13v): Fill keep width (loader.c, cam_matrix fill rows)
+            // PEANUTS(personal build fold13v): Fill keep width (loader.c, cam_matrix fill rows); fold13y: with screen render, the panel's Fill · width kept for this game
+            if (GameSettings.keepingWidth(this, id) || (screenRender && Prefs.fillKeepWidth(this, id))) env.add("DM_FILL_KEEP_WIDTH=1");
+            // PEANUTS(personal build fold13y): screen render: the game renders an image of the screen's shape (the host picks its size, aspect_plan.h asp_render_size;
+            // ScreenShape.renderSize is its copy for the touch mapping). About 16:9 (no shape): nothing to do, the game's own 1280x720
+            if (screenRender && shape != null) { env.add("DM_SCREEN_RENDER=1"); runScreenRender = ScreenShape.renderSize(shape); }
             runShape = shape;   // PEANUTS(personal build fold11): HudFill
-            shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() || keepsStart ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape));
+            shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() || keepsStart ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape)
+                    + (runScreenRender != null ? ", screen render " + runScreenRender[0] + "x" + runScreenRender[1] : ""));
         }
         int picSize = Prefs.pictureSize(this, id);   // the in-game panel's Picture size; 100 (the default) is not passed
         if (picSize < PictureFit.SIZE_MAX) env.add("DM_VK_PICTURE_SIZE=" + picSize);
@@ -1138,8 +1146,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String[] hudNote = {null};   // PEANUTS(personal build fold11): Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
             String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
             String userHud = HudFill.last(user, "DM_HUD_PLAN");   // PEANUTS(personal build fold14): a DM_HUD_PLAN= line of the player's turns the live placement off: the overlay then
-            if (userHud != null && userHud.isEmpty()) hudLive = false;
-            String hudLine = hudLive ? null : HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null, hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
+            if (userHud != null) hudLive = !userHud.isEmpty();   // fold15 review: a plan line of the player's places live too (no overlay as well)
+            String hudLine = hudLive ? null : HudFill.envLine(env, pack.huds, packDir, runFill && runScreenRender == null ? runShape : null,   // PEANUTS(personal build fold13y): no HUD overlay with screen render (the HUD anchors to the image's edges itself); none with the HUD placed live (hudLive)
+                    hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
                     nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
             if (hudLine != null) env.add(hudLine);
             if (hudNote[0] != null) quietNotes.add(hudNote[0]);
@@ -1177,6 +1186,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String ctl = null;
             boolean fovLive = false;   // PEANUTS(personal build fold12): DM_FOV_LIVE, the last line
             boolean fillLive = false, aspectPlanPassed = false;   // PEANUTS(personal build fold13): DM_FILL_LIVE, and an aspect plan in force
+            String screenSw = null, screenAspect = null, screenOverlay = null, screenPlan = null;   // PEANUTS(personal build fold13y): the last DM_SCREEN_RENDER, DM_VK_PICTURE_ASPECT, DM_ROMFS_OVERLAY and DM_ASPECT_PLAN, as the host reads them
             for (String kv : env) {   // the last line wins, as for the host
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
@@ -1189,12 +1199,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (kv.startsWith("DM_FOV_LIVE=")) fovLive = kv.substring(12).trim().equals("1");   // PEANUTS(personal build fold12)
                 if (kv.startsWith("DM_FILL_LIVE=")) fillLive = kv.substring(13).trim().equals("1");   // PEANUTS(personal build fold13)
                 if (kv.startsWith("DM_ASPECT_PLAN=")) aspectPlanPassed = !kv.substring(15).trim().isEmpty();
+                if (kv.startsWith("DM_SCREEN_RENDER=")) screenSw = kv.substring(17);   // PEANUTS(personal build fold13y)
+                if (kv.startsWith("DM_VK_PICTURE_ASPECT=")) screenAspect = kv.substring(21);
+                if (kv.startsWith("DM_ROMFS_OVERLAY=")) screenOverlay = kv.substring(17);
+                if (kv.startsWith("DM_ASPECT_PLAN=")) screenPlan = kv.substring(15);
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
             runFov = fovLive && fovPlanOk;   // PEANUTS
             runFillLive = fillLive && (aspectPlanPassed || camPlanOk) && GameSettings.fillable(this, id); runLiveShape = runFill ? runShape : null;   // PEANUTS
+            // PEANUTS(personal build fold13y): the host's own decision (aspect_plan.h asp_screen_render) on the final lines, env.txt and Advanced included: on, off or
+            // a size of their own, the touch maps the image the game will draw; and the mode needs screen_reg rows for this pack's main build
+            runScreenRender = ScreenShape.screenRender(screenSw, screenAspect, screenOverlay, Profile.screenRegIn(screenPlan, BuildCheck.builds(pack).get("main")));
+            if (runScreenRender != null) picAspect = runScreenRender[0] / (float) runScreenRender[1];   // the picture at the image's own shape (vka_present.c)
             controls.setAspect(picAspect);
+            controls.setFillNear(runScreenRender != null);   // PEANUTS(personal build fold13y): within 1 % of the screen's shape it fills (vka_fit_near)
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
             int r = Native.start(args, env.toArray(new String[0]), log.getPath(), files.getPath());
@@ -1270,6 +1289,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     boolean live() { return hostRunning && runCtl != null; }
     boolean runStretch() { return runStretch; }
     private static String runShape;   // PEANUTS(personal build fold11): the screen shape Fill passed at this start, null for none (HudFill)
+    private static int[] runScreenRender;   // PEANUTS(personal build fold13y): the image screen render renders into at this start ({w, h}, ScreenShape.renderSize), null for none
     private static boolean runFill;   // PEANUTS: this run started with Display > Fill (the screen's own shape asked of the game), for the in-game panel's restart line
     boolean runFill() { return runFill; }   // PEANUTS
     private static boolean hudLive;   // PEANUTS(personal build fold14): DM_HUD_PLAN passed (the overlay is then left out)
@@ -1300,6 +1320,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     /** Tell the host the shape Fill wants now, if it changed (the panel's Fit / Stretch / Fill, a fold, a turn); true when the host follows it live */
     boolean fillLiveUpdate() {
+        if (runScreenRender != null) return false;   // PEANUTS(personal build fold13y): screen render keeps the start's image (bars after a fold or a turn): the touch mapping keeps its shape
         if (!runFillLive()) return false;
         String shape = fillShapeNow();
         if (java.util.Objects.equals(shape, runLiveShape)) return true;

@@ -120,7 +120,7 @@ class Tool(unittest.TestCase):
         self.assertIn("('hud_fill', f'{h}\\t{p}')", pk)
         self.assertIn('rows.getOrDefault("hud_fill"', (SRC / 'Pack.java').read_text(encoding='utf-8'))
         act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
-        self.assertIn('HudFill.envLine(env, pack.huds, packDir, runFill ? runShape : null', act)
+        self.assertIn('HudFill.envLine(env, pack.huds, packDir, runFill && runScreenRender == null ? runShape : null', act)   # fold13y: none with screen render
         self.assertLess(act.index('if (modOverlay != null) env.add(modOverlay);'), act.index('HudFill.envLine('), 'after the mods\' line, whose chain it keeps')
 
 

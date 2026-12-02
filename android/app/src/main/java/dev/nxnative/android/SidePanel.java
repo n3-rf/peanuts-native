@@ -737,7 +737,8 @@ final class SidePanel extends FrameLayout {
         boolean canFill = GameSettings.fillable(act, game());   // PEANUTS: Display > Fill for a game whose view follows the screen's shape (GameSettings.fillable)
         boolean fillRun = ga != null && ga.runFill();   // PEANUTS: whether this run started with Fill
         // PEANUTS(personal build fold13v): Fill · width, Fill with the 16:9 width kept on a taller screen (cam_matrix fill rows): live when this run has them
-        boolean canWidth = canFill && (live ? Native.keepWidthActive() : GameSettings.keepWidthable(act, game()));
+        // fold13y: not with Fill, screen-shaped image (Display): the panel's Fill keeps that mode, Fill · width is not offered on top of it
+        boolean canWidth = canFill && !GameSettings.screenRendering(act, game()) && (live ? Native.keepWidthActive() : GameSettings.keepWidthable(act, game()));
         String[] names = canWidth ? new String[] {"Fit", "Stretch", "Fill", "Fill · width"} : canFill ? new String[] {"Fit", "Stretch", "Fill"} : new String[] {"Fit", "Stretch"};   // PEANUTS: Fill
         for (int i = 0; i < names.length; i++) { RadioButton b = new RadioButton(act); b.setId(ID_FIT + i); b.setText(names[i]); fit.addView(b); }
         fit.check(ID_FIT + (canWidth && GameSettings.keepingWidth(act, game()) ? 3 : canFill && GameSettings.filling(act, game()) ? 2 : st ? 1 : 0));   // PEANUTS: Fill, keep width
@@ -764,6 +765,7 @@ final class SidePanel extends FrameLayout {
             if (canFill) {
                 if (id == ID_FIT + 2 || id == ID_FIT + 3) Prefs.aspect(act, game(), ScreenShape.CHOICE);
                 else if (GameSettings.filling(act, game())) Prefs.aspect(act, game(), null);
+                if (id != ID_FIT + 2 && id != ID_FIT + 3) Prefs.screenRender(act, game(), false);   // PEANUTS(personal build fold13y): Fit or Stretch leaves the screen-shaped image too (a later Fill is plain Fill)
                 if (canWidth) { Prefs.fillKeepWidth(act, game(), id == ID_FIT + 3); if (live) Native.keepWidthSet(id == ID_FIT + 3); }   // PEANUTS(personal build fold13v)
                 fillNote.run();
             }

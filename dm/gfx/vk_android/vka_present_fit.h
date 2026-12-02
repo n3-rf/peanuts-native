@@ -6,6 +6,15 @@
 
 static inline int vka_fit_size(int pct) { return pct <= 0 || pct > 100 ? 100 : pct < 50 ? 50 : pct; }
 
+// PEANUTS(personal build fold13y): whether a cw x ch picture is within 1 % of the ew x eh display's shape. Screen render (DM_SCREEN_RENDER=1) then fills the display
+// (stretch): its image has the screen's shape but for the rounding of its size to multiples of 8 (1008x912 on a 2184x1968 screen: 0.4 %), and bars of a few
+// pixels would be all that fitting it gave. PictureFit.near is its twin
+static inline int vka_fit_near(int ew, int eh, int cw, int ch) {
+    if (ew <= 0 || eh <= 0 || cw <= 0 || ch <= 0) return 0;
+    double d = ((double)cw / ch) / ((double)ew / eh) - 1;
+    return d < 0.01 && d > -0.01;
+}
+
 static inline void vka_fit_rect(int ew, int eh, int cw, int ch, int stretch, int size_pct, int place_x, int place_y, int r[4]) {
     if (cw <= 0) cw = 1;
     if (ch <= 0) ch = 1;
