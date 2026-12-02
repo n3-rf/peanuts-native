@@ -409,14 +409,19 @@ MK8_MOVE = ('rc_RaceView_', 'rc_L_Timer_00', 'rc_Highlight_00', 'rc_Control_00',
 
 
 def mk8_parts(fl):
-    """(part pane, layout it shows) of every prt1 of a BFLYT (the last xx_Name string after the pane's data)"""
+    """(part pane, layout it shows) of every prt1 of a BFLYT: the name after the pane (0x4c bytes), its property count and magnify (12) and the
+    property table (0x28 each), as hud_inventory.parse reads it. fold14: no longer the last xx_Name string of the section,
+    which a part holding a txt1 override (rc_Pause_Sg_00's L_SwitchBtnT_00..03, T_BtnText_00) read as 'xt_00'"""
     nsec = struct.unpack_from('<H', fl, 16)[0]; o = struct.unpack_from('<H', fl, 6)[0]; res = []
     for _ in range(nsec):
         m = fl[o:o + 4]; sz = struct.unpack_from('<I', fl, o + 4)[0]
         if m == b'prt1':
-            pname = fl[o + 12:o + 36].split(b'\0')[0].decode('latin1')
-            s = re.findall(rb'[a-z]{2}_[A-Za-z0-9_]+', fl[o + 8 + 76:o + sz])
-            res.append((pname, s[-1].decode() if s else '?'))
+            d = o + 8
+            pname = fl[d + 4:d + 28].split(b'\0')[0].decode('latin1')
+            cnt = struct.unpack_from('<I', fl, d + 0x4c)[0] if d + 0x50 <= o + sz else 0
+            po = d + 0x4c + 12 + 0x28 * cnt
+            ln = bytes(fl[po:o + sz]).split(b'\0')[0].decode('latin1') if po < o + sz else ''
+            res.append((pname, ln if re.fullmatch(r'[A-Za-z0-9_]+', ln) else '?'))
         o += sz
     return res
 
@@ -697,3 +702,166 @@ def mk8(raw, size, log, what, ru=None):
 
 
 ENGINES = {'botw': botw, 'mk8': mk8}
+
+
+# ---- fold14: Mario Kart 8 Deluxe's hud_pane rows (the HUD placed live, dm/host/hud_anchor.h) ----
+
+# The layouts 4.0.1's main names in a getter `adrp x0 / add x0 / ret` (a page or control class's layout: loaded by itself, or a part it looks up by name;
+# rows under both names cost nothing but room): read with capstone in main 4.0.1. The race views (rc_RaceView_*P*, chosen by name at
+# 0x5479ac..0x548d50) and every layout no other one uses are calculated by themselves too.
+MK8_OWN = ('am_GetWin_00', 'am_Window_00', 'bt_TitleLoading_00', 'cm_L_Scroll_List_BG', 'cm_LoadPlayerList_00', 'cm_Page_Cursor', 'cm_Page_Dialog',
+           'cm_Page_Dummy', 'cm_Page_Fader', 'cm_Page_FaderPause', 'cm_Page_PartsCursor', 'cm_ScrollList_Slct_00', 'cm_UnderBase_00', 'mn_Background_00',
+           'mn_BattleCourseSlct_00', 'mn_CompeData', 'mn_CompeInfo_00', 'mn_FriendInfo_00', 'mn_GhostSlct_00', 'mn_GrprClassSlct_00', 'mn_GrprCupSlct_00',
+           'mn_ItemSwitch_00', 'mn_LABOToyCon_00', 'mn_L_BlurBG_00', 'mn_L_CharaWin_00', 'mn_L_WiFiLobbyListWin_00', 'mn_MiiSlct_00', 'mn_ModeSlct_00',
+           'mn_Page_Credit', 'mn_Page_Dialog_Catalog', 'mn_Page_Dialog_Movie', 'mn_Page_Dialog_Shop', 'mn_Page_WiFi_Matching', 'mn_Page_WiFi_MiiComment',
+           'mn_RaceStart_00', 'mn_ScrollList_CompeIcon_00', 'mn_ScrollList_Ghost_00', 'mn_ScrollList_List_00', 'mn_ScrollList_PlayerData_00',
+           'mn_TeamSlctNX_00', 'mn_TitleScene_00', 'mn_TopMenuNX_00', 'mn_WifiCourseRoulette_00', 'mn_WifiCourseSlct_00', 'mn_WifiModeSlct_00',
+           'mn_WifiTop_00', 'rc_Intro_00', 'rc_Page_RaceReplay_Award', 'rc_Page_RaceTAResult', 'rc_Page_RaceTelop', 'rc_Page_TitleRace',
+           'rc_Page_WatchRace', 'rc_Pause_Cmn_00', 'rc_RaceView_Cmn_00', 'tv_Page_TheaterMenu', 'tv_Page_TheaterNext', 'tv_Page_TheaterRace')
+
+
+# The layout archives of 4.0.1 (UI/cmn/tv_result.sarc repeats eight of race.sarc's layouts byte for byte; filter.sarc holds no layout)
+MK8_ARCHIVES = tuple(f'UI/cmn/{n}.sarc' for n in ('race', 'common', 'menu', 'tv', 'ending', 'am', 'bgm_player'))
+
+
+def mk8_explode(b, tag=''):
+    """({path: FLYT or FLAN bytes}, {layout: FLYT bytes}) of an archive of Yaz0 layout archives; a layout's animations are the FLANs of its own .szs"""
+    out, info = {}, {}
+    for n, a, z in sarc_list(b):
+        if b[a:a + 4] != b'Yaz0': continue
+        d = yaz0_decode(b[a:z]); lay = n[:-4]
+        if d[:4] != b'SARC': continue
+        k = 0
+        for _m, x, y in sarc_list(d):
+            if d[x:x + 4] == b'FLYT': out[f'{tag}{n}/blyt/{lay}'] = bytes(d[x:y]); info[lay] = bytes(d[x:y])
+            elif d[x:x + 4] == b'FLAN': out[f'{tag}{n}/anim/{lay}_{k}'] = bytes(d[x:y]); k += 1
+    return out, info
+
+
+# the TV / replay copies of the race HUD (UI/cmn/tv.sarc), edge layouts for the live rows only: the overlay pack never had tv.sarc, so the profile's
+# hud_edge rows (the overlay's rules, test_profiles_hold_what_the_code_had) stay as they were
+MK8_TV_EDGE = ('tv_Highlight_00*', 'tv_Control_00*', 'tv_Intro_00*')
+# layouts left without rows, for the plan's size (a column of NX_PROFILES, build.gradle: one Java string of at most 65,535 bytes for every profile): the
+# hidden sound test and the staff roll's movie page, full-screen pictures only
+MK8_UNKEYED = ('bgm_SoundTest_01', 'mn_Page_Credit')
+
+
+def mk8_live(raws, ru=None, own=MK8_OWN, log=None):
+    """{(layout, 'parent/pane'): set(actions)}: what the mk8 engine does to the layout archives (one raw, or a list: UI/cmn/race.sarc, menu.sarc...) on a
+    1280x1152 and a 2240x720 layer, as the stub's keys. dm/tools/hud_anchor_rows.py's comparison, run on each .szs with its own animations (the inner
+    files have no names: by folder, every animation of an archive would go to every layout with a pane of that name), then each row moved up to the
+    layouts the game calculates: a part's panes are worked out under the name of the layout holding it, its root's children under the part pane's name
+    (hud_inventory.py's rule), only through a part placed over the whole frame (at (0, 0), scale 1, the same size: what the engine takes for screen space)
+    and not stretched whole by its holder (rc_Viewer_00 in tv_Page_RaceReplay: its picture would be stretched twice). Left out: a translation along an axis whose frame is not 1280 x 720
+    (the split-screen views 640 x 720, 640 x 360, 424 x 360: the stub adds half the layer's growth of a 1280 x 720 frame, twice what such a frame grows
+    by), and a split-screen divider's move along x (the engine puts it at its fraction of the width, not at an edge)"""
+    import hud_anchor_rows as R
+    ru = ru or hud_fill.Rules(); log = log if log is not None else []
+    if isinstance(raws, (bytes, bytearray)): raws = [raws]
+    orig, info, tall, wide = {}, {}, {}, {}
+    for i, raw in enumerate(raws):
+        o, inf = mk8_explode(raw, f'{i}:')
+        for lay in inf:
+            if lay in info: raise Error(f'{lay}: in two archives')
+        orig.update(o); info.update(inf)
+        tall.update(mk8_explode(mk8(raw, R.TALL, [], f'archive {i}', ru)[0], f'{i}:')[0])
+        wide.update(mk8_explode(mk8(raw, R.WIDE, [], f'archive {i}', ru)[0], f'{i}:')[0])
+    acts = R.actions(orig, tall, wide, log)
+    drop_x, drop_y, lines, size = set(), set(), set(), {}
+    for lay, fl in info.items():
+        ps, wh, _e = lyt_panes(fl, 0); size[lay] = wh
+        if abs(wh[0] - 1280) > 0.5: drop_x.add(lay)
+        if abs(wh[1] - 720) > 0.5: drop_y.add(lay)
+        par = {i: (ps[p['parent']]['name'] if p['parent'] >= 0 else '') for i, p in enumerate(ps)}
+        lines |= {(lay, par[i] + '/' + p['name']) for i, p in enumerate(ps) if p['kind'] == 'pic1' and p['w'] <= 8 and p['h'] >= 0.95 * wh[1] and abs(p['tx']) >= 1}
+    users, placed = {}, set()
+    for host, fl in info.items():
+        ps, _wh, _e = lyt_panes(fl, 0); pm = dict(mk8_parts(fl)); ab = mk8_absolute(ps)
+        for i, p in enumerate(ps):
+            ln = pm.get(p['name']) if p['kind'] == 'prt1' else None
+            if ln not in info: continue
+            users.setdefault(ln, []).append((host, p['name']))
+            if abs(ab[i][0]) < 1 and abs(ab[i][1]) < 1 and abs(ab[i][2] - 1) < 1e-3 and abs(ab[i][3] - 1) < 1e-3 and size[ln] == size[host]: placed.add((host, p['name']))
+    out = {}
+
+    def add(lay, key, a):
+        if (lay, key) in out and out[(lay, key)] != a:
+            log.append(f'[warn] {lay} {key}: {sorted(out[(lay, key)])} and {sorted(a)} from two parts: left out'); out[(lay, key)] = None; return
+        if (lay, key) not in out: out[(lay, key)] = a
+
+    def put(lay, key, a, seen):
+        if lay in seen: return
+        if lay in own or lay not in users: add(lay, key, a)
+        pa, _s, pn = key.partition('/')
+        for host, part in users.get(lay, ()):
+            if (host, part) in placed and (host, part) not in scaled: put(host, (part if pa == 'RootPane' else pa) + '/' + pn, a, seen | {lay})
+    scaled = {(lay, key.partition('/')[2]) for (lay, key), a in acts.items() if a & {'stretch_x', 'stretch_y'}}   # a part its holder stretches whole
+    for (lay, key), a in sorted(acts.items()):
+        a = set(a)
+        if lay in drop_x or (lay, key) in lines: a -= {'left', 'right', 'auto_x'}
+        if lay in drop_y: a -= {'up', 'down', 'auto_y'}
+        if a: put(lay, key, frozenset(a), frozenset())
+    return mk8_merge({k: set(v) for k, v in out.items() if v}, info, own)
+
+
+def mk8_tree(info, own=MK8_OWN):
+    """[(key, kind, parent index or -1)] of every pane the game calculates: the layouts it loads as their own (own, or held by no other), each part opened
+    under the holder's name, its root's children under the part pane's name (mk8_live's keys)"""
+    users = {ln for fl in info.values() for _p, ln in mk8_parts(fl)}; out = []
+
+    def walk(lay, host, part, at, depth):
+        fl = info[lay]; ps, _wh, _e = lyt_panes(fl, 0); pm = dict(mk8_parts(fl)); mine = {}
+        for i, p in enumerate(ps):
+            if p['parent'] < 0 and part is not None: mine[i] = at; continue
+            par = ps[p['parent']] if p['parent'] >= 0 else None
+            pn = '' if par is None else part if (par['parent'] < 0 and part is not None) else par['name']
+            out.append(((host, pn + '/' + p['name']), p['kind'], -1 if par is None else mine[p['parent']])); mine[i] = len(out) - 1
+            if p['kind'] == 'prt1' and pm.get(p['name']) in info and depth < 6: walk(pm[p['name']], host, p['name'], mine[i], depth + 1)
+    for lay in info:
+        if lay in own or lay not in users: walk(lay, lay, None, -1, 0)
+    return out
+
+
+def mk8_merge(rows, info, own=MK8_OWN):
+    """rows with the children of a null or part pane folded into one row on that pane, where every one of its children (in every pane of its key) has
+    the same plain move (up down left right, no auto, no stretch) and no pane of a child's key sits elsewhere (a layout's root is left: its children
+    keep their rows): the stub adds the move to the parent's
+    matrix and its children's matrices follow (theirs is the parent's times their own), the same result in fewer rows (the plan is a string of
+    NX_PROFILES, build.gradle: at most 65,535 bytes for every profile's columns)"""
+    tree = mk8_tree(info, own); kids, at = {}, {}
+    for i, (k, _kind, par) in enumerate(tree):
+        at.setdefault(k, []).append(i)
+        if par >= 0: kids.setdefault(par, []).append(i)
+    r = dict(rows); plain = lambda a: bool(a) and a <= {'up', 'down', 'left', 'right'}
+    again = True
+    while again:
+        again = False
+        for k, inst in at.items():
+            if k in r or any(tree[i][1] not in ('pan1', 'prt1') or tree[i][2] < 0 or not kids.get(i) for i in inst): continue   # not a layout's root
+            ck = {tree[c][0] for i in inst for c in kids[i]}; acts = {frozenset(r.get(c, ())) for c in ck}
+            if len(ck) < 2 or len(acts) != 1 or not plain(set(next(iter(acts)))): continue   # one row for several, never a row for one
+            if any(tree[m][2] not in inst for c in ck for m in at[c]): continue
+            for c in ck: del r[c]
+            r[k] = set(next(iter(acts))); again = True
+    return r
+
+
+if __name__ == '__main__':   # fold14: hud_fill_games.py mk8-rows <romfs> --build <main build> [--game ID]: the hud_pane rows of mk8_live
+    import argparse, sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'games'))
+    ap = argparse.ArgumentParser(description="Mario Kart 8 Deluxe's hud_pane rows (the HUD placed live) from UI/cmn/race.sarc and the profile's rules")
+    ap.add_argument('cmd', choices=['mk8-rows']); ap.add_argument('romfs'); ap.add_argument('--build', required=True)
+    ap.add_argument('--game', default='0100152000022000')
+    ap.add_argument('--archive', action='append', help='a layout archive under the RomFS (repeatable; default MK8_ARCHIVES, those present)')
+    a = ap.parse_args()
+    import game
+    g = game.load(a.game); lg = []
+    paths = a.archive or [p for p in MK8_ARCHIVES if (Path(a.romfs) / p).is_file()]
+    lg += [f'missing in this RomFS: {p}' for p in MK8_ARCHIVES if not a.archive and p not in paths]
+    ru = hud_fill.rules(g)
+    if ru.edge is not None: ru.edge = list(ru.edge) + [e for e in MK8_TV_EDGE if e not in ru.edge]
+    rows = mk8_live([(Path(a.romfs) / p).read_bytes() for p in paths], ru, log=lg)
+    for line in lg: print('# ' + line)
+    for (lay, key), s in sorted(rows.items()):
+        if lay not in MK8_UNKEYED: print(f'hud_pane\t{a.build}\t{lay}\t{key}\t{",".join(sorted(s))}')

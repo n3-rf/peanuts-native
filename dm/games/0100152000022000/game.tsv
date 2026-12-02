@@ -161,3 +161,317 @@ hud_edge	rc_L_RaceInfo_00* rc_TitleSceneWait_00* rc_L_RTGO_00* rc_L_RTFinish_00*
 hud_hold	MiniMap TvMap
 hud_edge_at	136.8 243.2
 # PEANUTS(personal build fold12) end
+# fold14: the HUD placed live, no overlay and no Prepare (dm/host/hud_anchor.h, dm/games/FILL-HUD-FOV.md "HUD placed live"): with these rows the launcher
+# passes DM_HUD_PLAN and no hud_fill overlay. The hud_fill rows above stay the record the rows are made from. [lu] read in main 4.0.1, [déduit] worked out, [non testé] not seen on a device.
+# [lu] nn::ui2d::Pane::Calculate 0x592808 (x0 pane -> x19, x1 DrawInfo -> x21): every path that leaves a world matrix (+0x70) reaches one of the two
+# LDR X23,[X19,#0x28] that start the children's loop: 0x592dec after the alpha pass (flags bit 1 and alpha != 255), else 0x592e2c. W22 is 1 on the
+# computed paths (0x592da8, 0x59294c from the user matrix, 0x592b54) and on the bit-6 path (0x592914, the game's own matrix: the stub leaves it), 0 when
+# the matrix was not recomputed (0x5929bc): gate=w22 on both. Layout::Calculate 0x5913dc keeps the Layout at DrawInfo + 0xc0, lyt1's name at Layout + 0x30
+# (Build 0x590bc8), the pane's name at + 0xb8 and its parent at + 0x18: as in Breath of the Wild. Window, Picture, TextBox and the game's own pane classes
+# (0x72e8b0, 0x73028c, 0x731048, 0x731580, 0x7317c0, 0x733600, 0x735224) call Pane::Calculate first. Unicorn run of the stub on these two sites of the
+# game's code: a pane moved by 216 (1280x1152) or 480 (2240x720), a stretch 1.6, nothing at 16:9, with the gate at 0 or bit 6.
+# axes=xy: the 2D views grow both ways (the tall_f32_movz and wide_f32_movz rows of 0x3ceb78 above).
+# [lu] The 2D layer is set at launch only: the views' rectangle table is written by the loader (tall/wide_f32_movz, not live) and each view's distance at its
+# creation (0x3ca44c, page_ldr_tall). This plan's page follows Fill, a fold and a turn live: after such a change the HUD is placed for the new shape on
+# the old layer, until the game is started again. No row here or in aspect_plan makes the layer live (0x3ce73c, which sets the 2D projection from the table,
+# does not update the views' matrices).
+hud_anchor	158c0c7399aabd7bf83795c2ef3484c7	m0x592dec	771640f9	x19	x21	gate=w22	axes=xy
+hud_anchor	158c0c7399aabd7bf83795c2ef3484c7	m0x592e2c	771640f9	x19	x21	gate=w22	axes=xy
+# Layout::Calculate's AND W3,W20,#1 made MOV W3,#1 (every pane's matrix each frame): nn::ui2d's 0x591424, and the game's own Layout::Calculate 0x732600
+# (vtables 0x12bed58 and 0x12d5ee0, the same body) at 0x732658
+hud_word	158c0c7399aabd7bf83795c2ef3484c7	m0x591424	83020012	23008052
+hud_word	158c0c7399aabd7bf83795c2ef3484c7	m0x732658	83020012	23008052
+# The panes, made by: python3 dm/tools/hud_fill_games.py mk8-rows <romfs> --build 158c0c7399aabd7bf83795c2ef3484c7 (223 rows, from the 4.0.1 RomFS's
+# UI/cmn race, common, menu, tv, ending, am and bgm_player.sarc; tv_result.sarc repeats eight race layouts byte for byte, filter.sarc holds no layout).
+# mk8_live: the mk8 engine (the hud_edge rules above, and the TV copies tv_Highlight_00, tv_Control_00, tv_Intro_00) on a 1280x1152 and a 2240x720 layer,
+# each .szs with its own animations; every other layout's full-screen pictures stretched. The rows go up to the layouts the game calculates: those its
+# code names (MK8_OWN, read in main) and those no other layout holds; a part's root children under the part pane's name. [déduit] A null or part pane
+# whose children (two or more) all take the same plain move takes it in their place (their matrices follow their parent's): 10 rows fewer.
+# [déduit] The split-screen views (2P and 8P 640x720, 4P 640x360, 6P 424x360) keep only their moves along a 720 high axis and their stretches: the stub
+# adds half a 1280x720 frame's growth, twice what a 640 wide or 360 high frame grows by. The dividers P_Partition_y3l..y4r keep their stretch only.
+# Left without rows for the plan's size (one string of NX_PROFILES, at most 65,535 bytes for every profile): bgm_SoundTest_01 and mn_Page_Credit.
+# hud_anchor_rows.py itself is not for this game: the inner files have no names, so it gives every animation to every layout (44 false
+# RootPane/N_All_00 auto_x) and names each part by its own file, not by the layout that holds it.
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_GetWin_00	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_WindowOunce_00	N_All_00/P_BGBase_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_WindowOunce_00	N_All_00/P_BGBase_01	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_WindowOunce_00	N_All_00/P_BGBase_02	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_WindowOunce_00	N_All_00/P_Blur_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_Window_00	N_All_00/P_BGBase_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_Window_00	N_All_00/P_BGBase_01	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_Window_00	N_All_00/P_BGBase_02	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	am_Window_00	N_All_00/P_Blur_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_L_Scroll_List_BG	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_L_Scroll_List_BG	N_All_00/P_Blur_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_LoadPlayerList_00	N_All_00/P_Blur_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_LoadPlayerList_00	N_BG_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_Dialog	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_Dialog	P_Bar_00/P_Line_00	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_Fader	N_All_00/P_FadeBG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_FaderPause	cm_Fade_Pause_00/P_Fade_Pause_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_FaderPause	cm_Fade_Pause_01/P_Fade_Pause_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	ed_Page_Award	ed_TotalResultBG_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	ed_Page_Award_Team	RootPane/ed_TotalResult_Team	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	ed_Page_Award_Team	ed_TotalResultBG_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Background_00	N_Monogram_00/P_BlueBG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Background_00	N_TitelePicAll_00/P_TiteleBGBack_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Background_00	N_TitelePicAll_00/P_TiteleBG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Background_00	N_TitelePicAll_00/P_TiteleBG_01	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_Bg_00/P_Bg_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_Bg_00/P_Bg_02	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_MiiSlct_00	RootPane/P_BGBlr_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Dialog_Camera	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Dialog_Movie	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Present_Chara	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Present_Chara	N_All_00/P_BG_01	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Present_Parts	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Present_Parts	N_All_00/P_BG_01	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_RaceStart_00	N_All_00/P_Blur_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_RaceStart_00	N_All_00/P_Flag_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_RaceStart_00	N_All_00/P_HighLight_01	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_RaceStart_00	P_Line_T_01/P_TextBaseSh_02	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_ScrollList_List_00	P_TitleBase_00/P_TitleBase_01	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_ScrollList_PlayerData_00	P_TitleBase_00/P_TitleBase_01	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_All_00/N_CupIcon_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_All_00/W_BG_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_BGPtn_00/P_BattleIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_BGPtn_00/P_ClassIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_BGPtn_00/P_CupIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_BGPtn_00/P_ModeIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_BGPtn_00/P_MtCheck_32x32	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Battle_00/BT_Icon_BL	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Class_00/P_ClassIconDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Team_00/N_TeamName_Compe	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Team_00/N_TeamName_Local	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Team_00/W_TeamBG_Blue	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Team_00/W_TeamBG_Red	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Text_00/T_ClassicName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Text_00/T_CompeName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Text_00/T_CourseName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Intro_00	N_Text_00/T_CupName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_Sg	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/L_Lap_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/N_CupIcon_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/N_Timer_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/P_LogoMKTV_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/P_View_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/W_BG_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_All_00/W_Control_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_BGPtn_00/P_BattleIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_BGPtn_00/P_ClassIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_BGPtn_00/P_CupIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_BGPtn_00/P_ModeIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_BGPtn_00/P_MtCheck_32x32	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Battle_00/BT_Icon_BL	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Class_00/P_ClassIconDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Player_00/L_Rank_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Player_01/P_NationalFlagDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Player_01/T_PlayerName_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Player_01/T_TotalTime_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Team_00/N_TeamName_Compe	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Team_00/N_TeamName_Local	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Team_00/W_TeamBG_Blue	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Team_00/W_TeamBG_Red	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Text_00/T_ClassicName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Text_00/T_CompeName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Text_00/T_CourseName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay	N_Text_00/T_CupName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_BlackOutBG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_BlurMask_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_Blur_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_View_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceTAResult	N_All_00/P_Bar_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceTelop	N_All_00/P_Bar_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	L_Timer_00/N_All_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/L_TimerLap_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_Partition_x	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_Partition_y	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_Partition_y3l	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_Partition_y3r	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_Partition_y4l	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_Partition_y4r	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_TitleLogo_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_00/P_View_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_All_01/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/L_BtKeidoroWantedPos00	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/L_BtTeamScore_00	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/L_BtTimer_Ml	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/L_RaceNum_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/L_ShineScore_00	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/N_BtInfoView_00	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/N_BtInfoView_01	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_All_00/L_Lap_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_All_00/N_Timer_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_All_00/P_LogoMKTV_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_All_00/T_LIVE_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_All_00/W_BG_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_Player_00/L_Rank_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_Player_01/P_NationalFlagDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_Player_01/T_PlayerName_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_WatchRace	N_Player_01/T_TotalTime_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Pause_Cmn_00	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_All_00/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_Pause_00/L_Alarm_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_Pause_00/L_Alarm_01	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_Pause_00/L_CameraPlay_03	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_Pause_00/L_LapCoin_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_Pause_00/L_Rank_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	N_Pause_00/N_ItemBoxPos_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_1P_00	RootPane/N_Pause_01	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_All_00/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_00/L_Alarm_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_00/L_Alarm_01	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_00/L_CameraPlay_03	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_00/L_LapCoin_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_00/L_Rank_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_00/N_ItemBoxPos_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_01/L_BtCoinCount_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_01/L_BtKeidoroCoin_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_2P_Ml	N_Pause_01/N_BtScore_MlTeamPos_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_4P_Ml	N_All_00/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_6P_Ml	N_All_00/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_All_00/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_00/L_Alarm_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_00/L_Alarm_01	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_00/L_LapCoin_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_00/L_Rank_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_00/N_ItemBoxPos_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_01/L_BtCoinCount_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_01/L_BtKeidoroCoin_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_8P_Ml	N_Pause_01/N_BtScore_MlTeamPos_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	L_Timer_00/N_All_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/L_TimerLap_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/P_Partition_x	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/P_Partition_y	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/P_Partition_y3l	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/P_Partition_y3r	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/P_Partition_y4l	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_00/P_Partition_y4r	stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_All_01/L_Fade_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/L_BtKeidoroWantedPos00	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/L_BtTeamScore_00	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/L_BtTimer_Ml	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/L_RaceNum_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/L_ShineScore_00	auto_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/N_BtInfoView_00	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/N_BtInfoView_01	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_BG_Cmn_00	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_All_00/L_Lap_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_All_00/N_CupIcon_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_All_00/N_Timer_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_All_00/P_LogoMKTV_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_All_00/W_BG_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_All_00/W_Control_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_BGPtn_00/P_BattleIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_BGPtn_00/P_ClassIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_BGPtn_00/P_CupIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_BGPtn_00/P_ModeIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_BGPtn_00/P_MtCheck_32x32	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Battle_00/BT_Icon_BL	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Class_00/P_ClassIconDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Player_00/L_Rank_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Player_01/P_NationalFlagDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Player_01/T_PlayerName_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Player_01/T_TotalTime_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Team_00/N_TeamName_Compe	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Team_00/N_TeamName_Local	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Team_00/W_TeamBG_Blue	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Team_00/W_TeamBG_Red	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Text_00/T_ClassicName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Text_00/T_CompeName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Text_00/T_CourseName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	N_Text_00/T_CupName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_RaceReplay	RootPane/rc_Viewer_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterMenu	N_All_00/P_BGFlag_00	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterMenu	N_All_00/P_BG_00	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterMenu	N_All_00/P_View_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterMenu	N_Data_00/P_DataBG_00	stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterNext	N_All_00/P_BG_00	stretch_x,stretch_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_All_00/L_Lap_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_All_00/N_CupIcon_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_All_00/N_Timer_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_All_00/P_LogoMKTV_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_All_00/W_BG_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_All_00/W_Control_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_BGPtn_00/P_BattleIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_BGPtn_00/P_ClassIconBGDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_BGPtn_00/P_CupIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_BGPtn_00/P_ModeIconBGDummy_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_BGPtn_00/P_MtCheck_32x32	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Battle_00/BT_Icon_BL	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Class_00/P_ClassIconDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Player_00/L_Rank_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Player_01/P_NationalFlagDummy_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Player_01/T_PlayerName_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Player_01/T_TotalTime_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Team_00/N_TeamName_Compe	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Team_00/N_TeamName_Local	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Team_00/W_TeamBG_Blue	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Team_00/W_TeamBG_Red	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Text_00/T_ClassicName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Text_00/T_CompeName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Text_00/T_CourseName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	N_Text_00/T_CupName_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	tv_Page_TheaterRace	RootPane/cm_Fade_00	stretch_x,stretch_y
+# Written by hand (25 rows) [déduit]: the elements at an edge of the 1280x720 frame on the screens the hud_edge rules leave alone.
+# Pauses: the four corner controller buttons (rc_Pause_Sg_00 / rc_Pause_SgOunce_00 N_Multi_00, hidden in the file, shown with several players), the
+# eight of the 8-player pause (N_Multi8pl_00: an animation puts them in rows of four at the top and bottom, auto_y), the switch buttons at the top of
+# rc_Pause_Cmn_00 (L_ChangeBtns_00, y 286). Highlight reel (rc_HighlightAward_00 in rc_Page_RaceReplay_Award): the MKTV logo top left, the cup icon bottom
+# left, the logo at the bottom, the two cinematic bars (y 280 and -360, also widened). Left centred on purpose: the menus' windows and buttons, the results
+# (rc_Result_00, rc_ResultTeam_00, rc_ResultTimeTrial_00: lists that fill the height, rows 680 to 1060 wide), the best-race list of the highlight reel,
+# the battle rule banner rc_L_BtStartRule_00 (a centred 940 wide window at y 100 in rc_RaceView_Cmn_00; its icons at x +-300..350 are on the banner)
+# and the new record banner rc_L_RTNewRecord_00 (its animation slides it from x 300 to 0 and out: centred at rest).
+# The mini-map: the game places rc_TvMap_00 (the part L_TVMap) each race from Common/Mush/UI.bin (table MMIU, 11 modes x 123 courses). [lu] The side maps
+# are at x 455..458 (1P y -40, mode 3 y -60..-100, mode 6 y -190), the split-screen maps at x 0, a hidden one at (640, 640). [déduit] auto_x takes the
+# side maps to their side and leaves the x 0 ones; auto_y (from |y| 136.8) moves only mode 6's down: the 1P map stays at its height on a taller screen,
+# where the overlay moved it. [non testé] tv_TvMap_00 (the TV replay's map) has no row.
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause	N_All_00/L_ChangeBtns_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_Sg	N_Multi_00/L_SwitchBtns_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_Sg	N_Multi_00/L_SwitchBtns_01	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_Sg	N_Multi_00/L_SwitchBtns_02	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_Sg	N_Multi_00/L_SwitchBtns_03	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_00	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_01	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_02	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_03	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_04	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_05	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_06	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi8pl_00/L_SwitchBtns8pl_07	auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi_00/L_SwitchBtns_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi_00/L_SwitchBtns_01	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi_00/L_SwitchBtns_02	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RacePause_SgOunce	N_Multi_00/L_SwitchBtns_03	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/N_MKTV_00	left,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_CinematicsCupIconBase	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_CinematicsPtn_Ud	down,stretch_x
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_CinematicsPtn_Up	stretch_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_RaceReplay_Award	N_All_00/P_MarioKartLogoGlw_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Page_TitleRace	N_Pause_00/L_TVMap	auto_x,auto_y
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_Pause_Cmn_00	N_All_00/L_ChangeBtns_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	rc_RaceView_Cmn_00	N_Pause_00/L_TVMap	auto_x,auto_y
+# Menus, written by hand (19 rows) [déduit]: the chrome at an edge of the 1280x720 frame; the menus' windows, lists and buttons stay centred.
+# cm_UnderBase_00 (the bottom bar of every menu: back, OK, explanation, guide, ID), mn_CameraSetting_00 (header, footer, camera button),
+# mn_ScrollList_List_00's header, cm_LoadPlayerList_00 (MKTV logo, online loading), cm_Page_Fader (loading icons, title logo), mn_TeamSlctNX_00's guide,
+# ed_Page_Award's and the character select's camera buttons.
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_UnderBase_00	N_All_00/L_BackBtn_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_UnderBase_00	N_All_00/L_OkBtn_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_UnderBase_00	N_All_00/N_Explanation_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_UnderBase_00	N_All_00/N_Guide_00	down,left
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_UnderBase_00	N_All_00/N_ID_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_Header_00/P_Header_00	stretch_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_Header_00/P_HeaderDot_00	stretch_x,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_Header_00/T_Header_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_All_00/N_Footer_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_CameraSetting_00	N_All_00/N_CameraPlay_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_ScrollList_List_00	RootPane/N_Header_00	up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_LoadPlayerList_00	N_All_00/N_MKTV_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_LoadPlayerList_00	N_All_00/N_WifiLoad_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_Fader	N_All_00/N_Load_B	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_Fader	N_All_00/N_Load_W	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	cm_Page_Fader	N_Logo_00/P_TitleLogo_00	right,up
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_TeamSlctNX_00	N_All_00/N_Guide_00	down
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	ed_Page_Award	RootPane/L_CameraPlay_00	down,right
+hud_pane	158c0c7399aabd7bf83795c2ef3484c7	mn_Page_Lyt_CharaParts_Single	mn_CharaKartSlct_Single/L_CameraPlay_00	right,up
