@@ -1373,7 +1373,7 @@ static void hud_apply_plan(module_t *m) {
     else if (!g_asp_layers && !p.own_scale) {   // own_scale: every anchor reads its unit from the game (scale=): the library sizes itself to its target
         LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
     if (!place && !trace) return;
-    uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(0x4000) : NULL;
+    uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(HUD_CODE_BYTES) : NULL;
     if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }
     hud_page_fill(&p, page, shape);
     if (!place) page[HUD_SLOT_ON / 4] = 0;   // tracing only
@@ -1382,8 +1382,8 @@ static void hud_apply_plan(module_t *m) {
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
     n = hud_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
     if (n < 0) { LOG("[RED] HUD placement plan for %s failed its %s check (%d); nothing written, the HUD stays at the centre", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
-    if (mprotect(code, 0x4000, PROT_READ | PROT_EXEC)) die("HUD placement: code page permissions");
-    plat_icache_invalidate((uint8_t *)code, 0x4000);
+    if (mprotect(code, HUD_CODE_BYTES, PROT_READ | PROT_EXEC)) die("HUD placement: code page permissions");
+    plat_icache_invalidate((uint8_t *)code, HUD_CODE_BYTES);
     for (unsigned i = 0; i < p.na; i++) if (p.a[i].off < m->text_end) plat_icache_invalidate(m->base + p.a[i].off, 4);
     for (unsigned i = 0; i < p.nw; i++) if (p.w[i].off < m->text_end) plat_icache_invalidate(m->base + p.w[i].off, 4);
     g_hud_axes = p.axes;

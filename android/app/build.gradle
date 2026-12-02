@@ -397,12 +397,12 @@ def fovPlanOf = { String game ->
 def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
-    def n = /(0x[0-9a-f]+|[0-9]+)/, op = /(\*$n|\+$n|r$n|b|br$n|i$n\*$n<b?$n)/, form = /(\*?$n:$n|id:$n|@$op(\.$op){0,7}:$n)/   // @..: a name path (hud_anchor.h)
+    def n = /(0x[0-9a-f]+|0|[1-9][0-9]*)/, op = /(\*$n|\+$n|r$n|b|br$n|i$n\*$n<b?$n)/, form = /(\*?$n:$n|id:$n|@$op(\.$op){0,7}:$n)/   // @..: a name path (hud_anchor.h)
     def fields = [pos: /(x[0-9]+:|sp:)?$n(:$n)?/, name: form, parent: n, layout: /x[0-9]+(\/\*$n){0,3}\/$form/, skip: /$n:([0-7]|eq$n|ne$n)/, rows: /$n:$n/, size: n,
                   gate: /w[0-9]+/, axes: /y|x|xy/, default: /centre/, ydown: /1/, scale: /(m0x[0-9a-f]+|x[0-9]+)(\/\*$n){0,4}\/$n(:$n)?/]
     anchors.each { c ->
         def keys = c.size() > 5 ? c[5..-1].collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : '' } : []
-        if (c.size() < 7 || c.size() > 15 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/)
+        if (c.size() < 7 || c.size() > 20 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/)
                 || !c[5..-1].every { f -> def k = f.contains('=') ? f.substring(0, f.indexOf('=')) : ''; fields.containsKey(k) && f.substring(k.size() + 1) ==~ fields[k] }
                 || keys.findAll { it != 'skip' }.with { it.unique(false).size() != it.size() } || keys.count('skip') > 4 || !keys.contains('pos') || (!keys.contains('name') && (!keys.contains('default') || keys.contains('parent'))))
             throw new GradleException("$game: invalid hud_anchor row")

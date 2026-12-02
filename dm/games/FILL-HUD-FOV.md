@@ -121,7 +121,7 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   registers (not x9-x13, x16, x17). The word must be a load or store (not PC-relative), a MOV-type immediate, an ADD / SUB immediate or a MOV
   register (not into SP); it runs first in the stub.
   `gate=w<n>`: nothing when w<n> is 0. `axes`: the layer growths the game's 2D rows draw (y by default).
-- The host knows no UI library: the row declares where this one keeps what the stub reads (offsets hex or decimal). `pos`: the translation it moves, x at
+- The host knows no UI library: the row declares where this one keeps what the stub reads (offsets `0x` and lower-case hex, or decimal without a leading 0; at most 20 fields a row). `pos`: the translation it moves, x at
   `<off>`, y at `<off>+<stride>` (default 4, a vec2), in the object or in register `x<r>`. `name`: `<off>:<max>` a string in the object, `*<off>:<max>` a
   pointer to one, `id:<off>` a 32-bit id (a `hud_pane` row names it `#<8 hex>`), or `@<op>[.<op>...]:<max>` a string found by a path (below). `parent`:
   the pointer to the parent, whose name (same form) is the key's middle part. `layout`: from `x<r>`, through pointers (`*<off>`, a null one leaves the

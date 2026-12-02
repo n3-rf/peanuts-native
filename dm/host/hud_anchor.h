@@ -12,7 +12,7 @@
 //   <build>,anchor,m0x<off>,<expected>,x<obj>,<field>[,<field>...]
 //            the site (a word that is neither PC-relative nor a branch, run first in the stub, which must not load the object's, the layout key's or
 //            the translation's register nor write back to it); x<obj> the object (pane) being worked out. Up to 8 rows. The fields say where the UI
-//            library keeps what the stub reads: nothing of any library is built in, the profile declares it (offsets hex 0x.. or decimal):
+//            library keeps what the stub reads: nothing of any library is built in, the profile declares it (offsets hex 0x.. lower-case, or decimal, no leading 0):
 //     pos=[x<r>:|sp:]<off>[:<stride>]   the translation the stub moves: x at <off>, y at <off> + <stride> (default 4: a vec2), from the object, from
 //                                   register x<r> (a matrix the game builds elsewhere) or from the game's stack (sp:, its frame as the site sees it). nn::ui2d's world matrix (3 rows of 4 floats at + 0x70, the
 //                                   translation last in each): pos=0x7c:16. Required
@@ -63,7 +63,10 @@
 #define HUD_WORDS 8
 #define HUD_PANES 1000
 #define HUD_TABLE 2048   // entries, a power of two (at most half full)
-#define HUD_STUB_WORDS 192
+#define HUD_STUB_WORDS 384   // the longest stub any row the parser takes can make fits (test_hud_anchor: the longest row); 8 of them in HUD_CODE_BYTES
+#define HUD_CODE_BYTES 0x4000   // the stubs' code area (loader.c)
+#define HUD_ROW_FIELDS 20   // a row's fields at most (build, kind, site, word, object and every key once, skip 4 times; build.gradle: the same)
+_Static_assert(HUD_ANCHORS * HUD_STUB_WORDS * 4 <= HUD_CODE_BYTES, "the stubs overflow their code area");
 #define HUD_PAGE_BYTES 0x20000   // the header and the table (64 + 8 x HUD_TABLE bytes), the trace's seen set (0x8000) and ring (0x18000)
 // the page: floats dx, dy (extra half width / height of the layer), qx, qy (width / 1280, height / 720), thresholds x, y, then u32 on, mask, the trace's
 // slots, the stretch floors y, x (44, 48), the table
@@ -260,11 +263,13 @@ static inline int hud_site_ok(uint32_t e, const struct hud_anchor *a) {
   if (wb && hud_reg_used(a, n)) return 0;
   return 1;
 }
-// An offset field: hex (0x..) or decimal, at most lim, a multiple of al
+// An offset field: hex (0x and lower-case digits) or decimal (no leading 0: never octal), at most lim, a multiple of al (build.gradle: the same rule)
 static inline int hud_num(const char *s, unsigned lim, unsigned al, uint32_t *v) {
   char *end;
-  if (!*s || *s == '-' || *s == '+') return 0;
-  unsigned long n = strtoul(s, &end, 0);
+  int hex = s[0] == '0' && s[1] == 'x';
+  const char *d = hex ? s + 2 : s;
+  if (!*d || strspn(d, hex ? "0123456789abcdef" : "0123456789") != strlen(d) || strlen(d) > 10 || (!hex && d[0] == '0' && d[1])) return 0;
+  unsigned long n = strtoul(d, &end, hex ? 16 : 10);
   if (*end || n > lim || n % al) return 0;
   *v = (uint32_t)n;
   return 1;
@@ -335,7 +340,7 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
   uint32_t x = 0, y = 0;
   if (HUD_KEY("gate", 1)) {
     char *end; unsigned long g = v[0] == 'w' ? strtoul(v + 1, &end, 10) : 99;
-    if (g > 30 || v[1] < '0' || v[1] > '9' || *end) return 0;
+    if (g > 30 || v[1] < '0' || v[1] > '9' || (v[1] == '0' && v[2]) || *end) return 0;
     a->gate = (uint8_t)g; return 1;
   }
   if (HUD_KEY("axes", 2)) {
@@ -423,10 +428,10 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
   unsigned nmax = 63, lmax = 64, nlong = 0, llong = 0, centre = 0;   // the anchors' shortest name and layout <max>; the rows' longest names
   char *save = NULL;
   for (char *line = strtok_r(buf, ";", &save); line && !bad; line = strtok_r(NULL, ";", &save)) {
-    char *f[16] = {0}, *p = line;
+    char *f[HUD_ROW_FIELDS] = {0}, *p = line;
     unsigned nf = 0;
     for (;;) {
-      if (nf == 16) { bad = 1; break; }
+      if (nf == HUD_ROW_FIELDS) { bad = 1; break; }
       f[nf++] = p;
       char *c = strchr(p, ',');
       if (!c) break;
@@ -670,7 +675,7 @@ static inline unsigned hud_name_hash(uint32_t *w, unsigned i, const struct hud_n
 // The stub of anchor a at `at` for its site at `site`, the page at `page`: 0 when the ADRP or the B back cannot reach, or the stub is longer than
 // HUD_STUB_WORDS
 static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *a, uint64_t site, uint64_t page) {
-  uint32_t w[2 * HUD_STUB_WORDS + 64] = {0};   // room for the longest fields (three 8-op paths) before the length is checked
+  uint32_t w[HUD_STUB_WORDS + 64] = {0};   // room for the longest fields (three 8-op paths) before the length is checked
   unsigned i = 0, P = a->pane, B = a->preg, D = a->lreg, gate = 0, has_gate = a->gate != 0xff, outs[40], nout = 0, l3, f1, s1, miss = 0, g1 = 0, g2 = 0, z[1 + HUD_NAME_OPS], nz, ex[4], nex;
   unsigned pl = (unsigned)(page & 0xfff);
   w[i++] = a->expected;   // the site's own word

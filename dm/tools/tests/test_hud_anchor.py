@@ -66,9 +66,10 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < p.na; i++)
       for (unsigned lo = 0; lo < 0x200; lo += 0x120) {
         uint32_t w[HUD_STUB_WORDS] = {0};
-        int ok = hud_stub(w, code + 4 * HUD_STUB_WORDS * i, &p.a[i], base + p.a[i].off, page + lo);
+        int ok = hud_stub(w, code + 4 * 192 * i, &p.a[i], base + p.a[i].off, page + lo);   // the stubs 192 words apart, as when the digests were taken
         printf("stub %u %x %d:", i, lo, ok);
-        for (unsigned k = 0; k < HUD_STUB_WORDS; k++) printf(" %08x", w[k]);
+        for (unsigned k = 0; k < 192; k++) printf(" %08x", w[k]);   // 192: HUD_STUB_WORDS when the digests were taken; the stub words, then zeros
+        for (unsigned k = 192; k < HUD_STUB_WORDS; k++) if (w[k]) printf(" long");
         printf("\n");
       }
     double shapes[] = {0, 0.5, 1.1, 2.4};
@@ -289,6 +290,30 @@ class HudAnchor(unittest.TestCase):
         self.assertEqual(int(words[i + 10], 16) & 0xff00001f, 0x54000000, 'b.eq')
         for bad in (',skip=0xad:8', ',skip=0xad:eq256', ',skip=0xad:ne', ',skip=0xad:lt2', ',skip=4096:eq1', ',skip=1:1' * 5):
             self.assertTrue(out(bad)[0].startswith('parse -1 '), bad)
+
+    def test_longest_row_fits(self):
+        """Every key at once, each at its longest (8-op paths of the costliest ops, 3 layout steps, 4 skips, 4 scale steps): parsed, and its stub fits
+        HUD_STUB_WORDS (so no row the grammar takes is refused for its length: build.gradle need not count words)"""
+        b = 'a' * 32
+        W = '@r0x0.r0x0.r0x0.r0x0.br0x0.br0x0.br0x0.i0x0*65535<b0x4'
+        longest = (f'{b},anchor,m0x10,f6030032,x19,pos=sp:0x0:4,name={W}:63,parent=0x18,layout=x21/*0x8/*0x8/*0x8/{W}:64,skip=1:eq2,skip=2:eq3,'
+                   f'skip=3:ne4,skip=4:5,rows=0x70:16,size=0x50,gate=w22,axes=xy,default=centre,ydown=1,scale=m0x800/*0x8/*0x8/*0x8/*0x8/0x10:4')
+        self.assertEqual(len(longest.split(',')), 20, 'HUD_ROW_FIELDS')
+        self.assertEqual(self.parse(f'{longest};{b},pane,L,/P,up'), 'parse 1 1')
+        ui2d = 'pos=0x7c:16,rows=0x70:16,size=0x50,skip=0x58:6,parent=0x18,name=0xb8:24,layout=x21/*0xc0/*0xc8/*0x30:64'
+        self.assertEqual(self.parse(f'{b},anchor,m0x10,f6030032,x19,{ui2d},default=centre,scale=m0x800/*0x0/0x5c0:4;{b},pane,L,/P,up'), 'parse 1 1',
+                         'nn::ui2d\'s fields with a 3-step layout, default=centre and scale=')
+        self.assertTrue(self.parse(f'{longest},axes=y;{b},pane,L,/P,up').startswith('parse -1 '), 'one field more than HUD_ROW_FIELDS')
+
+    def test_numbers(self):
+        b = 'a' * 32
+        row = lambda pos: self.parse(f'{b},anchor,m0x10,f6030032,x19,pos={pos},name=0xb8:24;{b},pane,L,/P,up')
+        self.assertEqual(row('124:16'), 'parse 1 1')
+        self.assertEqual(row('0x7c:0x10'), 'parse 1 1')
+        self.assertEqual(row('0:16'), 'parse 1 1')
+        for bad in ('0124:16', '0x7C:16', '0X7c:16', '+124:16', '0x:16', '124:016', '00:16', '12345678901:4'):
+            self.assertTrue(row(bad).startswith('parse -1 '), f'{bad}: hex 0x.. lower-case or decimal without a leading 0')
+        self.assertTrue(self.parse(f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,gate=w022;{b},pane,L,/P,up').startswith('parse -1 '))
 
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
