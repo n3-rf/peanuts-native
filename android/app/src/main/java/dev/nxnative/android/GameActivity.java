@@ -2041,7 +2041,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         else askWasPaused = paused;   // the first question's: a second one while it is up keeps it
         shapeAskUp = false;
         pause();
-        shapeAsk = dev.peanuts.ingame.AskCard.show(this, PadPanel.confirmBack(Prefs.padMap(this, id), 0), "display", title, message,
+        shapeAsk = dev.peanuts.ingame.AskCard.show(this, PadPanel.confirmBack(Prefs.padMap(this, titleId()), 0), "display", title, message,
                 "Keep playing", () -> { shapeAsk = null; if (!askWasPaused) unpause(); },
                 "Restart", () -> { shapeAsk = null; restartGame(); });
     }
