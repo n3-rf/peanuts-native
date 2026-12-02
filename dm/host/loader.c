@@ -1368,16 +1368,14 @@ static void hud_apply_plan(module_t *m) {
     if (!n) { LOG("HUD placement plan: no rows for main build %s", m->build_id); return; }
     const char *lv = getenv("DM_FILL_LIVE"), *tr = getenv("DM_HUD_TRACE");
     int trace = tr && !strcmp(tr, "1");
-    double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
-    {   // fold15 review: with screen render the layer grows by the render image's shape (rounded to 8 pixels), as aspect_apply_plan takes it
-        double sr = screen_render_shape();
-        if (sr > 0) shape = sr > 0.4 && sr < 4.0 && fabs(sr - ASP_K169) >= 0.02 ? sr : 0;
-    }
-    int place = 1;
-    if (!shape && !(lv && !strcmp(lv, "1"))) place = 0;   // 16:9 and nothing that could follow later: the game as shipped
-    else if (!shape && !g_asp_live) place = 0;   // Fit, and layers that cannot follow later: nothing to place (and no matrix worked out each frame for nothing)
-    else if (!g_asp_layers && !p.own_scale) {   // own_scale: every anchor reads its unit from the game (scale=): the library sizes itself to its target
+    // fold15 review: with screen render the layer grows by the render image's shape (rounded to 8 pixels), as aspect_apply_plan takes it. A plan whose
+    // every anchor has scale= (the library sizes itself to its render target) is placed only with screen render: without it the game renders 1280 x 720
+    // whatever the picture's shape, and moving its HUD by the picture's growth put it off the frame (review: (0, 219) at 1.105, render off)
+    double shape;
+    int place = hud_place_decide(p.own_scale, asp_shape(getenv("DM_VK_PICTURE_ASPECT")), screen_render_shape(), lv && !strcmp(lv, "1"), g_asp_live, g_asp_layers, &shape);
+    if (place < 0) {
         LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
+    else if (!place && p.own_scale && asp_shape(getenv("DM_VK_PICTURE_ASPECT")) > 0) LOG("HUD placement: off (the plan's layer is its render target's size: it grows only with screen render, which is off)");
     if (!place && !trace) return;
     uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(HUD_CODE_BYTES) : NULL;
     if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }

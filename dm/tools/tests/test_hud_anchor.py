@@ -37,6 +37,14 @@ static char buf[1 << 20];
 static uint32_t pg[HUD_PAGE_BYTES / 4];
 int main(int argc, char **argv) {
   if (argc >= 5 && !strcmp(argv[1], "key")) { printf("%08x\n", hud_key(argv[2], argv[3], argv[4])); return 0; }
+#ifdef HUD_ROW_FIELDS
+  if (argc >= 9 && !strcmp(argv[1], "place")) {   // place <own_scale> <picture> <screen> <live> <asp_live> <asp_layers>: hud_place_decide
+    double sh;
+    int r = hud_place_decide(atoi(argv[2]), atof(argv[3]), atof(argv[4]), atoi(argv[5]), atoi(argv[6]), atoi(argv[7]), &sh);
+    printf("%d %.4f\n", r, sh);
+    return 0;
+  }
+#endif
 #ifdef HUD_NAME_PATH
   if (argc >= 5 && !strcmp(argv[1], "walk")) {   // walk <form> <resource file> <index>: the object's + 0xc0 points at the resource, its + 0x358 is the index
     struct hud_name n;
@@ -385,6 +393,19 @@ class HudAnchor(unittest.TestCase):
         for word in ('ff430091', 'ff030032', 'e08f40f8', 'f3030032'):   # add sp,sp,#0x10; orr wsp,wzr,#1; ldr x0,[sp,#8]!; mov w19,#1 (the object's register)
             self.assertTrue(row(word).startswith('parse -1 '), word)
         self.assertEqual(row('e08f40f8', pos='0x10'), 'parse 1 1', 'a write-back to SP when the stub reads no SP')
+
+    def test_place_decide(self):
+        """scale= plans (the layer is its render target's size) are placed only with screen render; the others as before"""
+        d = lambda *a: run(self.exe, 'place', *a, 'x').split()
+        self.assertEqual(d(1, 1.105, 0, 1, 1, 0), ['0', '0.0000'], 'own unit, screen render off: the game renders 1280x720, nothing moves')
+        self.assertEqual(d(1, 1.105, 0, 0, 0, 1), ['0', '0.0000'])
+        self.assertEqual(d(1, 1.105, 1.1, 0, 0, 0), ['1', '1.1000'], 'own unit, screen render on: its image\'s shape, no layer rows needed')
+        self.assertEqual(d(1, 0, 1.7778, 0, 0, 0), ['0', '0.0000'], 'a 16:9 image: nothing')
+        self.assertEqual(d(0, 1.105, 0, 0, 0, 1), ['1', '1.1050'], 'layout units: the picture\'s shape, the aspect rows grow the layer')
+        self.assertEqual(d(0, 1.105, 0, 0, 0, 0), ['-1', '1.1050'], 'no aspect row grows the layers')
+        self.assertEqual(d(0, 0, 0, 1, 1, 1), ['1', '0.0000'], 'Fit now, a later change followed')
+        self.assertEqual(d(0, 0, 0, 1, 0, 1), ['0', '0.0000'], 'Fit, layers that cannot follow')
+        self.assertEqual(d(0, 0, 0, 0, 1, 1), ['0', '0.0000'], '16:9 and nothing live')
 
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)

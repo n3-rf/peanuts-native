@@ -564,6 +564,20 @@ static inline void hud_layer(double s, double *w, double *h) {
   if (s > 0 && s < r - 0.02) *h = 720 * r / s;
   else if (s > r + 0.02) *w = 1280 * s / r;
 }
+// Whether the host places the HUD, and for which shape (*shape; 0: 16:9 / Fit): 1 place, 0 nothing to place, -1 no aspect row makes the 2D layers
+// grow (a plan that needs one). picture: the launcher's picture shape; screen: screen render's image shape (0: off); live: Fill may change later
+// (DM_FILL_LIVE); asp_live: the aspect rows follow such a change; asp_layers: they make the layers grow. A plan whose every anchor reads its unit
+// from the game (own_scale, scale=) has a layer of its render target's size: it grows only with screen render (the game then renders at the
+// image's shape, fixed for the run); without it the game renders 1280 x 720 whatever the picture, and its layer does not grow at all
+static inline int hud_place_decide(int own_scale, double picture, double screen, int live, int asp_live, int asp_layers, double *shape) {
+  double s = picture;
+  if (screen > 0) s = screen > 0.4 && screen < 4.0 && fabs(screen - 16.0 / 9.0) >= 0.02 ? screen : 0;
+  else if (own_scale) s = 0;
+  *shape = s;
+  if (own_scale) return s > 0;
+  if (!s && (!live || !asp_live)) return 0;   // 16:9 and nothing that could follow later, or Fit and layers that cannot follow
+  return asp_layers ? 1 : -1;
+}
 // The page's numbers for shape s (the axes the game's rows draw; an axis it does not grows nothing)
 static inline void hud_page_values(double s, uint8_t axes, float v[6], uint32_t *on) {
   double w, h;
