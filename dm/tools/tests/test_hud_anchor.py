@@ -271,6 +271,25 @@ class HudAnchor(unittest.TestCase):
         ok = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name={XC_PATH},layout=x21/*0xc0/{XC_PATH.replace(":63", ":64")};{b},pane,L,/P,up'
         self.assertEqual(self.parse(ok), 'parse 1 1', 'a path for the name and the layout\'s')
 
+    def test_skip_clauses(self):
+        b = 'a' * 32
+        row = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24'
+        out = lambda extra: run(self.exe, 'emu', self.spec_file('s.txt', f'{row}{extra};{b},pane,L,/P,up'), b, 0, 0x80000000, 0x84000000, 0x84010000,
+                                self.d / 'pg.bin').splitlines()
+        o = out(',skip=0xad:3,skip=0xcb:eq2,skip=0x10:ne255,skip=0x11:eq0')
+        self.assertEqual(o[0], 'parse 1 1')
+        words = o[1].split()[3:]
+        ldrb = lambda o: '%08x' % (0x39400009 | o << 10 | 19 << 5)   # ldrb w9, [x19, #o]
+        cmp = lambda v: '%08x' % (0x7100013f | v << 10)   # cmp w9, #v
+        i = words.index(ldrb(0xad))
+        self.assertEqual([words[i + k] for k in (0, 2, 3, 5, 6, 8, 9)], [ldrb(0xad), ldrb(0xcb), cmp(2), ldrb(0x10), cmp(255), ldrb(0x11), cmp(0)])
+        self.assertEqual(int(words[i + 1], 16) & 0xfff8001f, 0x37180009, 'tbnz w9, #3')
+        self.assertEqual(int(words[i + 4], 16) & 0xff00001f, 0x54000000, 'b.eq')
+        self.assertEqual(int(words[i + 7], 16) & 0xff00001f, 0x54000001, 'b.ne')
+        self.assertEqual(int(words[i + 10], 16) & 0xff00001f, 0x54000000, 'b.eq')
+        for bad in (',skip=0xad:8', ',skip=0xad:eq256', ',skip=0xad:ne', ',skip=0xad:lt2', ',skip=4096:eq1', ',skip=1:1' * 5):
+            self.assertTrue(out(bad)[0].startswith('parse -1 '), bad)
+
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
         def fnv(bs):
@@ -415,7 +434,7 @@ class HudAnchorEmu(unittest.TestCase):
         self.assertEqual(self.run_group(st, page, 2), (100.0, 60.0 + 280.0), 'default=centre alone')
         self.assertEqual(self.run_group(st, page, 7), (100.0, 60.0 + 280.0), 'no name: centred all the same')
 
-    def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091):
+    def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091, cb=0):
         """default=centre, no name: the site is add x8, sp, #0x18 (or mov x8, sp) and the translation a matrix on the game's stack (pos=sp:);
         the unit (scale=) two floats at + 0x5c0 of the object, found from a pointer in the module (m0x800 -> + 0 -> + 0x10 -> it) or from x19"""
         mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
@@ -431,6 +450,7 @@ class HudAnchorEmu(unittest.TestCase):
         mu.mem_write(self.RES + 0x10, struct.pack('<Q', self.OBJ))
         mu.mem_write(self.OBJ + 0x5c0, struct.pack('<2f', *unit))
         mu.mem_write(self.OBJ + 0xad, bytes([skip]))
+        mu.mem_write(self.OBJ + 0xcb, bytes([cb]))
         sp = self.STACK - 0x100
         mu.mem_write(sp + 0x18, struct.pack('<6f', 100.0, 60.0, 1.0, 0.0, 0.0, 1.0))
         mu.reg_write(A.UC_ARM64_REG_X19, self.OBJ)
@@ -447,6 +467,10 @@ class HudAnchorEmu(unittest.TestCase):
         st, page = self.stubs(row, b, 1.0)   # taller: 280 along y (layout units), times the unit
         self.assertEqual(self.run_centre(st, page)[:3], (100.0, 60.0 + 280.0 * 0.25, 1.0), 'every object moved by the growth half, in the unit\'s scale')
         self.assertEqual(self.run_centre(st, page, skip=8)[:2], (100.0, 60.0), 'skip bit set: left alone')
+        st, page = self.stubs(row + ',skip=0xcb:eq2', b, 1.0)
+        self.assertEqual(self.run_centre(st, page, cb=2)[:2], (100.0, 60.0), 'a second skip clause: the byte at + 0xcb is 2')
+        self.assertEqual(self.run_centre(st, page, cb=1)[:2], (100.0, 60.0 + 70.0), 'the byte is 1: moved')
+        self.assertEqual(self.run_centre(st, page, skip=8, cb=1)[:2], (100.0, 60.0), 'the first clause alone')
         st, page = self.stubs(row, b, 2.4)
         self.assertEqual(self.run_centre(st, page)[:2], (100.0 + 224.0 * 0.5, 60.0))
         st, page = self.stubs(row.replace('axes=xy', 'axes=xy,ydown=1'), b, 1.0)

@@ -392,19 +392,19 @@ def fovPlanOf = { String game ->
     }.join(';')
 }
 // PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane / hud_edge_at rows (dm/host/hud_anchor.h): the HUD placed live, no overlay.
-// "<build>,anchor,m0x<off>,<expected>,x<obj>,pos=..,name=..[,parent=..][,layout=..][,skip=..][,rows=..][,size=..][,gate=w<n>][,axes=..][,default=centre]
+// "<build>,anchor,m0x<off>,<expected>,x<obj>,pos=..,name=..[,parent=..][,layout=..][,skip=..(up to 4)][,rows=..][,size=..][,gate=w<n>][,axes=..][,default=centre]
 // [,ydown=1][,scale=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<pane>,<a>+<b>", "<build>,edge_at,<y>,<x>"
 def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
     def n = /(0x[0-9a-f]+|[0-9]+)/, op = /(\*$n|\+$n|r$n|b|br$n|i$n\*$n<b?$n)/, form = /(\*?$n:$n|id:$n|@$op(\.$op){0,7}:$n)/   // @..: a name path (hud_anchor.h)
-    def fields = [pos: /(x[0-9]+:|sp:)?$n(:$n)?/, name: form, parent: n, layout: /x[0-9]+(\/\*$n){0,3}\/$form/, skip: /$n:[0-7]/, rows: /$n:$n/, size: n,
+    def fields = [pos: /(x[0-9]+:|sp:)?$n(:$n)?/, name: form, parent: n, layout: /x[0-9]+(\/\*$n){0,3}\/$form/, skip: /$n:([0-7]|eq$n|ne$n)/, rows: /$n:$n/, size: n,
                   gate: /w[0-9]+/, axes: /y|x|xy/, default: /centre/, ydown: /1/, scale: /(m0x[0-9a-f]+|x[0-9]+)(\/\*$n){0,4}\/$n(:$n)?/]
     anchors.each { c ->
         def keys = c.size() > 5 ? c[5..-1].collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : '' } : []
         if (c.size() < 7 || c.size() > 15 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/)
                 || !c[5..-1].every { f -> def k = f.contains('=') ? f.substring(0, f.indexOf('=')) : ''; fields.containsKey(k) && f.substring(k.size() + 1) ==~ fields[k] }
-                || keys.unique(false).size() != keys.size() || !keys.contains('pos') || (!keys.contains('name') && (!keys.contains('default') || keys.contains('parent'))))
+                || keys.findAll { it != 'skip' }.with { it.unique(false).size() != it.size() } || keys.count('skip') > 4 || !keys.contains('pos') || (!keys.contains('name') && (!keys.contains('default') || keys.contains('parent'))))
             throw new GradleException("$game: invalid hud_anchor row")
         out << ([c[1], 'anchor'] + c[2..-1]).join(',')
     }

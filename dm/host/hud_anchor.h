@@ -28,7 +28,8 @@
 //     parent=<off>                  a pointer to the parent object, whose name (the same <form>) is the key's middle part (none: '' for every object)
 //     layout=x<r>[/*<off>...]/<form>  the layout's (group's) name: from register x<r>, through up to 3 pointers (*<off>: the pointer at + <off>;
 //                                   a null one leaves the object alone), then <form> as above (<max> up to 64). None: '' for every object
-//     skip=<off>:<bit>              the object is left alone while bit <bit> (0..7) of its byte at + <off> is set (nn::ui2d: the game's own matrix)
+//     skip=<off>:<bit>|eq<v>|ne<v>  the object is left alone while bit <bit> (0..7) of its byte at + <off> is set (nn::ui2d: the game's own matrix), or
+//                                   while that byte is (eq) or is not (ne) <v> (0..255). Up to 4 skip fields, any of them leaves the object alone
 //     rows=<off>:<stride>           stretch_x / stretch_y scale the row of 4 floats at <off> / <off> + <stride> (from the translation's register),
 //                                   the translation's own lanes kept. None: the stretch actions do nothing at this site
 //     size=<off>                    the object's width and height (floats, + 0 and + 4) the stretch floor compares (none: no floor)
@@ -149,6 +150,10 @@ static inline const char *hud_name_walk(const struct hud_name *n, const uint8_t 
 }
 // Where the game keeps the translation's unit (scale=): from a register or a module offset (an ADRP to it: a GOT entry, say), through pointers,
 // to two floats (x, then y at + stride) the layer's growth (layout units) is multiplied by
+#define HUD_SKIPS 4   // skip= fields of an anchor at most
+#define HUD_SKIP_BIT 0
+#define HUD_SKIP_EQ 1
+#define HUD_SKIP_NE 2
 #define HUD_PATH_NONE 0
 #define HUD_PATH_REG 1
 #define HUD_PATH_MOD 2
@@ -156,8 +161,9 @@ struct hud_path { uint8_t kind, reg, n; uint16_t step[HUD_LSTEPS + 1], off, stri
 struct hud_anchor {
   uint64_t off; uint32_t expected; uint8_t pane, gate, axes;   // the object's register; gate 0xff: none; axes bit 0 y, bit 1 x
   uint8_t preg; uint16_t tx, ty;   // the translation: x at preg + tx, y at preg + ty
-  int32_t rowx, rowy, size, skip, parent;   // -1: none (rows from preg; size, skip, parent from the object)
-  uint8_t skip_bit, lreg, nl, tdesc;   // tdesc: the first anchor of the plan whose names are read alike (the trace's entries say which)
+  int32_t rowx, rowy, size, parent;   // -1: none (rows from preg; size, parent from the object)
+  uint8_t nskip, lreg, nl, tdesc;   // tdesc: the first anchor of the plan whose names are read alike (the trace's entries say which)
+  struct hud_skip { uint16_t off; uint8_t kind, val; } skip[HUD_SKIPS];   // kind HUD_SKIP_BIT (val: the bit), HUD_SKIP_EQ, HUD_SKIP_NE (val: the byte)
   uint16_t lstep[HUD_LSTEPS];
   struct hud_name name, lname;   // lname.form HUD_NAME_NONE: no layout key
   uint8_t centre, ydown;   // default=centre: every object starts moved by the growth half (+x, +y), and one no row names is moved so; ydown: up is -y
@@ -352,7 +358,19 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
   }
   if (HUD_KEY("name", 8)) return hud_name_form(v, 63, &a->name);
   if (HUD_KEY("parent", 16)) { if (!hud_num(v, 32760, 8, &x)) return 0; a->parent = (int32_t)x; return 1; }
-  if (HUD_KEY("skip", 32)) { if (!hud_pair(v, 4095, 1, 7, -1, &x, &y)) return 0; a->skip = (int32_t)x; a->skip_bit = (uint8_t)y; return 1; }
+  if (k == 4 && !strncmp(f, "skip", 4)) {   // up to HUD_SKIPS: <off>:<bit>, <off>:eq<v>, <off>:ne<v>
+    const char *c = strchr(v, ':');
+    char t[16];
+    uint8_t kind = HUD_SKIP_BIT;
+    if (a->nskip == HUD_SKIPS || !c || (size_t)(c - v) >= sizeof t) return 0;
+    memcpy(t, v, (size_t)(c - v)); t[c - v] = 0;
+    if (!hud_num(t, 4095, 1, &x)) return 0;
+    c++;
+    if (!strncmp(c, "eq", 2)) { kind = HUD_SKIP_EQ; c += 2; } else if (!strncmp(c, "ne", 2)) { kind = HUD_SKIP_NE; c += 2; }
+    if (!hud_num(c, kind == HUD_SKIP_BIT ? 7 : 255, 1, &y)) return 0;
+    a->skip[a->nskip].off = (uint16_t)x; a->skip[a->nskip].kind = kind; a->skip[a->nskip].val = (uint8_t)y; a->nskip++;
+    return 1;
+  }
   if (HUD_KEY("rows", 64)) {
     if (!hud_pair(v, 65520, 16, 65520, -1, &x, &y) || !y || y % 16 || x + y > 65520) return 0;
     a->rowx = (int32_t)x; a->rowy = (int32_t)(x + y);
@@ -419,7 +437,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
     if (!strcmp(f[1], "anchor")) {
       struct hud_anchor a;
       memset(&a, 0, sizeof a);
-      a.gate = 0xff; a.axes = 1; a.rowx = a.rowy = a.size = a.skip = a.parent = -1;
+      a.gate = 0xff; a.axes = 1; a.rowx = a.rowy = a.size = a.parent = -1;
       unsigned seen = 0;
       if (nf < 7 || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &a.off) || (a.off & 3) || !fpw_plan_word(f[3], &a.expected) || !hud_xreg(f[4], &a.pane)) { bad = 1; break; }
       a.preg = a.pane;
@@ -676,9 +694,14 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
   w[i++] = 0xb940220cu;   // ldr w12, [x16, #trace]
   w[i++] = 0x2a0c0129u;   // orr w9, w9, w12
   outs[nout++] = i, w[i++] = 0x34000009u;   // cbz w9, out (neither placing nor tracing)
-  if (a->skip >= 0) {
-    w[i++] = 0x39400009u | ((uint32_t)a->skip << 10) | (P << 5);   // ldrb w9, [P, #skip]
-    outs[nout++] = i, w[i++] = hud_tbz(a->skip_bit, 9, 1);   // tbnz w9, #bit, out (the game's own matrix, say)
+  for (unsigned k = 0; k < a->nskip; k++) {
+    const struct hud_skip *sk = &a->skip[k];
+    w[i++] = 0x39400009u | ((uint32_t)sk->off << 10) | (P << 5);   // ldrb w9, [P, #skip]
+    if (sk->kind == HUD_SKIP_BIT) outs[nout++] = i, w[i++] = hud_tbz(sk->val, 9, 1);   // tbnz w9, #bit, out (the game's own matrix, say)
+    else {
+      w[i++] = 0x7100013fu | ((uint32_t)sk->val << 10);   // cmp w9, #v
+      outs[nout++] = i, w[i++] = sk->kind == HUD_SKIP_EQ ? 0x54000000u : 0x54000001u;   // b.eq / b.ne out
+    }
   }
   if (a->lname.form != HUD_NAME_NONE) {   // the layout key's name into x17 (a null pointer on the way: out)
     unsigned base = D;

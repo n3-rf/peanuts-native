@@ -112,7 +112,7 @@ and no overlay, and Prepare makes none (an older pack's overlay is left out).
 
 ```
 hud_anchor	<build>	m0x<off>	<expected>	x<obj>	pos=[x<r>:|sp:]<off>[:<stride>]	name=<form>	[parent=<off>]	[layout=x<r>[/*<off>...]/<form>]
-		[skip=<off>:<bit>]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]	[default=centre]	[ydown=1]
+		[skip=<off>:<bit>|eq<v>|ne<v> ...]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]	[default=centre]	[ydown=1]
 		[scale=m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]]
 hud_word	<build>	m0x<off>	<expected>	<new word>
 hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down left right auto_y auto_x stretch_y stretch_x
@@ -147,7 +147,8 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   the 16:9 frame stays in the middle and the layer keeps its target's size; `name` may then be left out (no `hud_pane` rows: every object centred).
   `pos=sp:<off>`: a matrix on the game's stack. `scale=`: the translation's unit (the growth, in layout units, times the floats at `<off>` /
   `<off>+<stride>`, found from a module word `m0x<off>` or `x<r>` through `*<off>` pointers). `ydown=1`: up is -y for the up / down actions.
-  `skip=<off>:<bit>`: left alone while that bit is set. `rows`: the two rows of 4 floats `stretch_*` scale (the translation's lanes kept); `size`: width,
+  `skip=<off>:<bit>`: left alone while that bit of the byte at `<off>` is set; `skip=<off>:eq<v>` / `skip=<off>:ne<v>`: while that byte is / is not
+  `<v>` (0..255). Up to 4 `skip` fields (any one leaves the object alone). `rows`: the two rows of 4 floats `stretch_*` scale (the translation's lanes kept); `size`: width,
   height. Without `parent` / `layout` that part of the key is empty; without `rows` the stretch actions do nothing at that site. nn::ui2d, as the three
   games' rows declare it: `pos=0x7c:16 rows=0x70:16 size=0x50 skip=0x58:6 parent=0x18 name=0xb8:24 layout=x21/*0xc0/*0x30:64` (bit 6 of the flags: the
   game's own world matrix).
