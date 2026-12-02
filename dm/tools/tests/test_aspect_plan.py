@@ -154,6 +154,32 @@ int main(void) {
             exe=pathlib.Path(d)/'t'
             subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
+    def test_stray_screen_rows(self):
+        """PEANUTS(personal build fold13y): Stray 1.0.0's screen_reg rows (its window's default 1280x720, r.SetRes's receiver): read from its profile, written on
+        an image holding the expected words: the two MOVZ get 1008 and 912, the three loads a stub that sets w20 / w21."""
+        tsv=(ROOT/'dm/games/010075101EF84000/game.tsv').read_text(encoding='utf-8')
+        rows=[l.split('\t') for l in tsv.splitlines() if l.startswith('aspect_plan\t') and l.split('\t')[2]=='screen_reg']
+        self.assertEqual([(r[3],r[5]) for r in rows],[('m0xb730c4','w:w8'),('m0xb730d0','h:w8'),('m0x2f3fc50','w:w20'),('m0x2f3fc78','h:w21'),('m0x2f3fca0','h:w21')])
+        c=r"""
+#include <assert.h>
+#include <stdlib.h>
+#include "aspect_plan.h"
+int main(int argc,char **argv) {
+ struct asp_plan p;assert(asp_plan_parse(argv[2],argv[1],&p)==5);
+ uint64_t size=0x2f40000,base=0x80000000ull,code=base+size;uint8_t *image=calloc(1,size);static uint32_t stubs[5*ASP_STUB_WORDS];
+ for (unsigned i=0;i<p.n;i++) memcpy(image+p.row[i].off,&p.row[i].expected,4);
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_apply_full(&p,image,size,2184.0/1968.0,base,0,code,stubs)==5);
+ uint32_t w;
+ memcpy(&w,image+0xb730c4,4);assert(w==0x52807e08);memcpy(&w,image+0xb730d0,4);assert(w==0x52807208);
+ unsigned regs[5]={0,0,20,21,21},vals[5]={0,0,1008,912,912};
+ for (unsigned i=2;i<5;i++) { memcpy(&w,image+p.row[i].off,4);assert((w>>26)==5 && stubs[16*i]==p.row[i].expected && stubs[16*i+1]==(0x52800000u|(vals[i]<<5)|regs[i]) && (stubs[16*i+2]>>26)==5); }
+ return 0;
+}"""
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([str(exe),rows[0][1],';'.join(','.join(r[1:]) for r in rows)],check=True)
     def test_profile_rows_are_well_formed(self):
         """Every aspect_plan row in dm/games: five fields, a known kind, and a main build of the same profile (build.gradle aspectPlanOf's rule)."""
         seen=0

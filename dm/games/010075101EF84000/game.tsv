@@ -48,3 +48,12 @@ fps_target	60
 # height act. The HUD (UMG) draws at 1280x720 and is stretched with the picture.
 fov_plan	0dbe0a904fd985953f07063934ebe6a8	cam_matrix	m0x285b678	e923466d	B	x19	0x50
 aspect_plan_untested	1
+# ---- Screen render (personal build fold13y, fiche only) ----
+# Unreal sets its window to 1280x720 (nninitStartup) and every r.SetRes goes through 0x2f3fba0: with DM_SCREEN_RENDER=1 the window's default size (the two MOVZ)
+# and the r.SetRes receiver's width and height (two paths for the height) take the screen mode's render size, even when the docked profile asks 1920x1080.
+# Read in a disassembler and run in Unicorn on this main; none of these words is rewritten by Peanuts (main.sites.tsv).
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0xb730c4	08a08052	w:w8
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0xb730d0	085a8052	h:w8
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f3fc50	f40f40b9	w:w20
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f3fc78	f50b40b9	h:w21
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f3fca0	f50b40b9	h:w21
