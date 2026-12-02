@@ -300,6 +300,12 @@ def parity_corpus():
     out.append(T(anchor(*ok_fields), *[pane('L', f'/P{k}') for k in range(999)], pane('L', '/P0'), pane('L', '/P1')))   # 1001 rows, 999 keys
     out.append(T(anchor(*ok_fields), *[pane('L', f'/P{k}') for k in range(999)], pane('L', '/P0')))   # 1000 rows
     out.append(XC_ROWS)
+    return out + profile_plans()
+
+
+def profile_plans():
+    """the hud_ rows of every profile that has an anchor, one text per game"""
+    out = []
     for g in sorted((ROOT / 'dm' / 'games').glob('*/game.tsv')):
         t = g.read_text(encoding='utf-8')
         if '\nhud_anchor\t' in t: out.append(''.join(l + '\n' for l in t.splitlines() if l.startswith('hud_')))
@@ -540,6 +546,8 @@ class HudAnchor(unittest.TestCase):
             if (g[k][0] == 'OK') != c_ok: diff.append(f'case {k}: gradle {g[k]}, host {rs}:\n{text}')
             elif c_ok and g[k][1] != spec: diff.append(f'case {k}: gradle hands the host another spec:\n{g[k][1]}\n{spec}')
         self.assertEqual(diff, [])
+        for t in profile_plans():   # every profile's rows: both take them (the corpus ends with them)
+            self.assertTrue(verdicts[corpus.index(t)], t[:200])
         self.assertGreater(verdicts.count(True), 40)
         self.assertGreater(verdicts.count(False), 60)
 

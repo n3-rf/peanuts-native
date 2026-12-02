@@ -11,7 +11,7 @@
 // Spec (DM_HUD_PLAN): rows between ';', fields between ',', each starting with the main build (32 hex); a row of another build is checked and left out:
 //   <build>,anchor,m0x<off>,<expected>,x<obj>,<field>[,<field>...]
 //            the site (a word that is neither PC-relative nor a branch, run first in the stub, which must not load the object's, the layout key's, the scale=
-//            register or the translation's nor write back to it); x<obj> the object (pane) being worked out. Up to 8 rows. The fields say where the UI
+//            register's or the translation's nor write back to it); x<obj> the object (pane) being worked out. Up to 8 rows. The fields say where the UI
 //            library keeps what the stub reads: nothing of any library is built in, the profile declares it (offsets hex 0x.. lower-case, or decimal, no leading 0):
 //     pos=[x<r>:|sp:]<off>[:<stride>]   the translation the stub moves: x at <off>, y at <off> + <stride> (default 4: a vec2), from the object, from
 //                                   register x<r> (a matrix the game builds elsewhere) or from the game's stack (sp:, its frame as the site sees it). nn::ui2d's world matrix (3 rows of 4 floats at + 0x70, the
