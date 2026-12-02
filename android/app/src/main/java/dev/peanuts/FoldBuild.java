@@ -18,6 +18,7 @@ public final class FoldBuild {
      *  None exclude another (FG_PHASE stays off on FG_GRID_FRAC's unrounded chain by itself; with FG_LEAD_AUTO a drop is not counted twice). */
     private static final String[] ENV = {
             "DM_VK_FG_GRID=1", "DM_VK_FG_LEAD_AUTO=1", "DM_VK_FG_GRID_FRAC=1", "DM_VK_FG_PHASE=1", "DM_VK_FG_REPHASE=1",
+            "DM_SCREEN_RENDER=1",   // fold13y: the game renders at the screen's shape, at most 1280x720's pixels (dm/host/screen_render.h), so engine HUDs sit at its edges
             "DM_FILL_LIVE=1",   // fold13: Fill follows Fit / Fill and the screen's shape while the game runs (loader.c nxhost_aspect_set)
             "DM_FOV_LIVE=1",   // fold12: the in-game panel's Field of view for games with fov_plan rows (Super Mario Odyssey, Breath of the Wild 1.9.0, Mario Kart 8 Deluxe 4.0.1)
             // already the defaults, listed so the build says what it runs with

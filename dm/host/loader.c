@@ -1074,6 +1074,16 @@ __attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
     return 1;
 }
 __attribute__((visibility("default"))) int nxhost_aspect_live(void) { return g_asp_live || g_cam_live; }
+// PEANUTS(personal build fold13y): the screen mode (screen_render.h): decided once, from the start's lines; here so every host links
+#include "screen_render.h"
+int g_screen_render_w, g_screen_render_h;
+void dm_screen_render_init(void) {
+    static int done; if (done) return; done = 1;
+    const char *sw = getenv("DM_SCREEN_RENDER"), *ov = getenv("DM_ROMFS_OVERLAY"), *a = getenv("DM_VK_PICTURE_ASPECT");
+    int w = 0, h = 0;
+    if (asp_screen_render(sw, a, ov, &w, &h)) { g_screen_render_w = w; g_screen_render_h = h; LOG("screen render: the game renders %dx%d, the %s picture's shape (DM_SCREEN_RENDER)", w, h, a); }
+    else if (sw && !strcmp(sw, "1")) LOG("screen render: off (%s)", ov && strstr(ov, "hud_fill/") ? "a HUD overlay laid out for its size" : "no picture shape (DM_VK_PICTURE_ASPECT)");
+}
 static void aspect_apply_plan(module_t *m) {
     if (strcmp(m->name,"main") || m->nro) return;
     const char *spec=getenv("DM_ASPECT_PLAN");if (!spec || !*spec) return;
@@ -1081,6 +1091,7 @@ static void aspect_apply_plan(module_t *m) {
     double shape=asp_shape(getenv("DM_VK_PICTURE_ASPECT"));if (!shape && !live) return;   // 16:9 or no shape: the game as shipped
     struct asp_plan p;int n=asp_plan_parse(spec,m->build_id,&p);
     if (n<0) die("Aspect plan is malformed");
+    dm_screen_render_init(); p.screen_w=g_screen_render_w; p.screen_h=g_screen_render_h;   // PEANUTS(fold13y): screen_reg rows get the render size (1280x720 with the mode off)
     if (!n) { if (shape) LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape);return; }
     if (!shape && !asp_plan_needs_page(&p)) return;   // live, Fit, and nothing that could follow later: as shipped
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
@@ -1406,6 +1417,7 @@ void load_modules(const char *dir, const char **names, int n) {
     static char vdirs[64][1024]; const char *mdir[64];
     if (n > 64) die("%d modules: the loader takes 64", n);
     strlcpy(g_module_dir, dir, sizeof g_module_dir);
+    dm_screen_render_init();   // PEANUTS(personal build fold13y): the screen mode, before any row or game code reads it
     for (int i = 0; i < n; i++) {
         mdir[i] = variant_dir(dir, names[i], vdirs[i], sizeof vdirs[i]);
         if (!strcmp(names[i], "main")) strlcpy(g_main_dir, mdir[i], sizeof g_main_dir);   // main's own folder (a variant's): the cheat engine reads main.changed.tsv there

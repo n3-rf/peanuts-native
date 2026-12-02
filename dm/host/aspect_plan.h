@@ -20,6 +20,7 @@
 #ifndef DM_ASPECT_PLAN_H
 #define DM_ASPECT_PLAN_H
 #include "fpslocker_plan.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 // PEANUTS(personal build fold13): live kinds. The page is the loader's, rewritten while the game runs (nxhost_aspect_set: Fill turned on or off,
@@ -30,6 +31,11 @@
 // returning the page's layer height or width). page_ldr_w640 (an LDR St,[Xn]: 640 * wide, half a 1280 layer, wider), wide_f32_movz (as
 // tall_f32_movz, times wide = shape / (16/9) on a screen wider than 16:9). Without a shape at the start (Fit) the loader still writes the live
 // kinds, neutral, and keeps every other row's expected word.
+// PEANUTS(personal build fold13y): screen_reg, for the screen mode (DM_SCREEN_RENDER=1: the game renders at asp_render_size, the screen's shape):
+// "<build>,screen_reg,m0x<off>,<expected>,<w|h>:<w|x|s|d><n>". The expected word runs, then register n gets the render width or height (Wn / Xn an
+// integer, Sn / Dn a float): the site becomes a B to a stub that runs the word, sets the number and branches back (x30 kept; the word must not be
+// PC-relative, a branch or a system instruction). A MOVZ Wn,#1280 or #720 into that register (32 or 64 bit, no shift) gets the number as its immediate
+// instead. Mode off: 1280 or 720, the 16:9 size. Not live: the start's size stays.
 #define ASP_ROWS 64
 #define ASP_TEXT 8192
 #define ASP_K169 (16.0 / 9.0)
@@ -37,8 +43,9 @@ struct asp_row {
   char kind;   // 'r' ratio_f32, 'w' width_movz, 'u' width_u32, 'a' area_width_u32, 'h' area_height_u32, 'n' nop, 'f' ratio_fmov, 'l' ratio_movz, 'k' ratio_movk, 'H' layout_height_bl
                // PEANUTS(fold12): 'W' word, 'T' tall_word, 'P' page_adrp, 'S' page_ldr_scale, 'L' page_ldr_tall, 'D' page_ldp_half, 'E' page_ldp_h360, 'R' page_ldr_h360, 'M' tall_f32_movz
                // PEANUTS(fold13): 'C' call_ratio, 'Z' tail_ratio, 'J' call_layer_h, 'K' call_layer_w, 'X' page_ldr_w640, 'V' wide_f32_movz
+               // PEANUTS(fold13y): 'G' screen_reg
   uint64_t off;
-  uint32_t expected, word;   // word: the fifth field (W T P S L D E R X)
+  uint32_t expected, word;   // word: the fifth field (W T P S L D E R X); 'G': dim << 8 | class << 5 | n (dim 0 w, 1 h; class 0 w, 1 x, 2 s, 3 d)
 };
 // PEANUTS(fold12): the page's floats: [0] scale, [1] tall, [2] 0.5, [3] 0.5 * tall, [4] 0.5, [5] 360 * tall
 #define ASP_PAGE_SCALE 0
@@ -69,7 +76,66 @@ static inline void asp_page_values(double shape, float v[ASP_PAGE_FLOATS]) {
 struct asp_plan {
   struct asp_row row[ASP_ROWS];
   unsigned n;
+  int screen_w, screen_h;   // PEANUTS(fold13y): the screen mode's render size for screen_reg rows (loader.c g_screen_render_w/h); 0: mode off, 1280x720
 };
+// PEANUTS(personal build fold13y): the screen mode's render size: the game draws straight into an image of the screen's shape, at most `budget` pixels.
+// Widths are multiples of `align`, h = round(w / shape / align) * align; of the pairs within the budget, the largest, then the one nearest the shape.
+// 16:9 gives 1280x720 for 921600. 0 for no shape or a budget below one align x align block.
+#define ASP_RENDER_ALIGN 8
+#define ASP_RENDER_BUDGET (1280L * 720L)
+static inline int asp_render_size(double shape, long budget, int align, int *w, int *h) {
+  long bw = 0, bh = 0;
+  if (!(shape > 0) || align <= 0 || budget < (long)align * align)
+    return 0;
+  for (long x = align; x * align <= budget; x += align) {
+    long y = lround(x / shape / align) * align;
+    if (y < align || x * y > budget)
+      continue;
+    if (x * y > bw * bh || (x * y == bw * bh && fabs((double)x / y - shape) < fabs((double)bw / bh - shape))) {
+      bw = x;
+      bh = y;
+    }
+  }
+  if (!bw)
+    return 0;
+  *w = (int)bw;
+  *h = (int)bh;
+  return 1;
+}
+// PEANUTS(fold13y): the mode's decision from the start's lines: DM_SCREEN_RENDER=1, a picture shape (DM_VK_PICTURE_ASPECT=<w>:<h>, 16:9 too, within
+// 0.4..4) and no HUD overlay already laid out for a size (DM_ROMFS_OVERLAY with hud_fill/): 1 and the render size, else 0 (mode off)
+static inline int asp_screen_render(const char *sw, const char *aspect, const char *overlay, int *w, int *h) {
+  int aw = 0, ah = 0;
+  char tail;
+  if (!sw || strcmp(sw, "1") || !aspect || sscanf(aspect, "%d:%d%c", &aw, &ah, &tail) != 2 || aw <= 0 || ah <= 0)
+    return 0;
+  if (overlay && strstr(overlay, "hud_fill/"))
+    return 0;
+  double shape = (double)aw / ah;
+  if (!(shape > 0.4 && shape < 4.0))
+    return 0;
+  return asp_render_size(shape, ASP_RENDER_BUDGET, ASP_RENDER_ALIGN, w, h);
+}
+// PEANUTS(fold13y): a word a stub may run elsewhere: nothing PC-relative and no branch, exception or system instruction (fov_plan.h fov_movable's
+// rule, any data-processing word as well as loads and stores)
+static inline int asp_movable(uint32_t w) {
+  if ((w & 0x1f000000u) == 0x10000000u) return 0;   // ADR, ADRP
+  if ((w & 0x3b000000u) == 0x18000000u) return 0;   // LDR (literal), LDRSW (literal), PRFM (literal)
+  if ((w & 0x1c000000u) == 0x14000000u) return 0;   // branches, exception generating and system instructions (B, BL, B.cond, CBZ, TBZ, BR, RET, SVC, MSR, hints)
+  if ((w & 0x18000000u) == 0) return 0;   // the reserved, SME and SVE groups (UDF among them)
+  return 1;
+}
+// PEANUTS(fold13y): a screen_reg row's number (mode off: 1280 or 720), and whether its word is the MOVZ whose immediate takes it
+static inline uint32_t asp_screen_value(const struct asp_plan *plan, const struct asp_row *r) {
+  int hdim = (r->word >> 8) & 1;
+  if (plan->screen_w <= 0 || plan->screen_h <= 0)
+    return hdim ? 720u : 1280u;
+  return (uint32_t)(hdim ? plan->screen_h : plan->screen_w);
+}
+static inline int asp_screen_movz(const struct asp_row *r) {
+  unsigned cls = (r->word >> 5) & 3, n = r->word & 31, imm = (r->expected >> 5) & 0xffff;
+  return cls < 2 && (r->expected & 0x7fe00000u) == 0x52800000u && (r->expected & 31) == n && (imm == 1280 || imm == 720);
+}
 // DM_VK_PICTURE_ASPECT=<w>:<h> -> w / h, or 0 (unset, invalid, outside 0.4..4, or within 0.02 of 16:9): wide_shape.h's rule
 static inline double asp_shape(const char *e) {
   int w = 0, h = 0;
@@ -177,6 +243,14 @@ static inline int asp_word(const struct asp_row *r, double shape, uint32_t *out)
     *out = r->expected;
     return 1;
   }
+  if (r->kind == 'G') {   // PEANUTS(fold13y): the MOVZ that takes the number, or a word the stub runs; asp_plan_apply_full writes either
+    if (!asp_screen_movz(r) && !asp_movable(r->expected))
+      return 0;
+    if (((r->word >> 5) & 3) < 2 && (r->word & 31) == 31)   // WZR / XZR: no register to set
+      return 0;
+    *out = r->expected;
+    return 1;
+  }
   if (r->kind == 'J' || r->kind == 'K') {   // PEANUTS(fold13): a BL
     if ((r->expected >> 26) != 0x25)
       return 0;
@@ -261,16 +335,27 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
              : !strcmp(f[1], "word") ? 'W' : !strcmp(f[1], "tall_word") ? 'T' : !strcmp(f[1], "page_adrp") ? 'P' : !strcmp(f[1], "page_ldr_scale") ? 'S'
              : !strcmp(f[1], "page_ldr_tall") ? 'L' : !strcmp(f[1], "page_ldp_half") ? 'D' : !strcmp(f[1], "page_ldp_h360") ? 'E' : !strcmp(f[1], "page_ldr_h360") ? 'R'
              : !strcmp(f[1], "tall_f32_movz") ? 'M' : !strcmp(f[1], "call_ratio") ? 'C' : !strcmp(f[1], "tail_ratio") ? 'Z' : !strcmp(f[1], "call_layer_h") ? 'J'
-             : !strcmp(f[1], "call_layer_w") ? 'K' : !strcmp(f[1], "page_ldr_w640") ? 'X' : !strcmp(f[1], "wide_f32_movz") ? 'V' : 0;   // PEANUTS(fold12, fold13)
+             : !strcmp(f[1], "call_layer_w") ? 'K' : !strcmp(f[1], "page_ldr_w640") ? 'X' : !strcmp(f[1], "wide_f32_movz") ? 'V'
+             : !strcmp(f[1], "screen_reg") ? 'G' : 0;   // PEANUTS(fold12, fold13, fold13y)
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || !fpw_plan_word(f[3], &r.expected))
       return -1;
-    int five = strchr("WTPSLDERX", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word
-    if ((nf == 5) != five || (five && !fpw_plan_word(f[4], &r.word)))
+    int five = strchr("WTPSLDERXG", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word (fold13y: screen_reg its register)
+    if ((nf == 5) != five || (five && r.kind != 'G' && !fpw_plan_word(f[4], &r.word)))
       return -1;
+    if (r.kind == 'G') {   // PEANUTS(fold13y): <w|h>:<w|x|s|d><n>, n 0..31 without a leading zero
+      const char *g = f[4], *cls = strlen(g) >= 4 && g[1] == ':' ? strchr("wxsd", g[2]) : NULL;
+      char *end = NULL;
+      if ((g[0] != 'w' && g[0] != 'h') || !cls || !g[2] || !isdigit((unsigned char)g[3]) || (g[3] == '0' && g[4]))
+        return -1;
+      unsigned long n = strtoul(g + 3, &end, 10);
+      if (*end || n > 31)
+        return -1;
+      r.word = (g[0] == 'h' ? 1u << 8 : 0) | ((uint32_t)(cls - "wxsd") << 5) | (uint32_t)n;
+    }
     if ((r.kind == 'P' && (r.word & 0x9f000000u) != 0x90000000u) || ((r.kind == 'S' || r.kind == 'L' || r.kind == 'R' || r.kind == 'X') && (r.word & 0xffc00000u) != 0xbd400000u)
         || ((r.kind == 'D' || r.kind == 'E') && (r.word & 0xffc00000u) != 0x2d400000u))   // ADRP, LDR St,[Xn,#imm], LDP St1,St2,[Xn,#imm] (signed offset)
       return -1;
-    if (strchr("wnflkHWTPSLDERMCZJKXV", r.kind) && (r.off & 3))
+    if (strchr("wnflkHWTPSLDERMCZJKXVG", r.kind) && (r.off & 3))
       return -1;
     uint32_t probe;
     if (!asp_word(&r, 21.0 / 9.0, &probe))   // the expected word must be one the kind takes, whatever the build
@@ -294,7 +379,7 @@ static inline int asp_plan_needs_page(const struct asp_plan *plan) {
 // PEANUTS(fold13): whether the plan has stub rows (the loader then gives it a code page too), and whether a kind follows the page while the game runs
 static inline int asp_plan_needs_code(const struct asp_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (strchr("CZJK", plan->row[i].kind))
+    if (strchr("CZJK", plan->row[i].kind) || (plan->row[i].kind == 'G' && !asp_screen_movz(&plan->row[i])))   // fold13y: a screen_reg stub (it needs no page)
       return 1;
   return 0;
 }
@@ -338,6 +423,31 @@ static inline int asp_code_word(const struct asp_row *r, uint64_t base, uint64_t
     w[2] = 0xd65f03c0u;                                          // ret
   }
   memcpy(stub, w, sizeof w);
+  return 1;
+}
+// PEANUTS(fold13y): a screen_reg row's stub at `stub` (its address `at`) and the site's B to it, for the number `v`: 0 when out of reach. The word ;
+// MOVZ Wn,#v (Wn, Xn: the top half cleared) or LDR Sn / Dn of the literal 12 bytes on ; B to the word after the site ; UDF ; the literal (8-aligned)
+static inline int asp_screen_stub(const struct asp_row *r, uint64_t base, uint64_t at, uint32_t v, uint32_t *stub, uint32_t *site) {
+  int64_t d = ((int64_t)at - (int64_t)(base + r->off)) / 4, back = ((int64_t)(base + r->off + 4) - (int64_t)(at + 8)) / 4;
+  if (d < -(1 << 25) || d >= (1 << 25) || back < -(1 << 25) || back >= (1 << 25) || v > 0xffff || (at & 7))
+    return 0;
+  unsigned cls = (r->word >> 5) & 3, n = r->word & 31;
+  uint32_t w[ASP_STUB_WORDS] = {0};
+  w[0] = r->expected;
+  if (cls < 2)
+    w[1] = 0x52800000u | (v << 5) | n;
+  else {
+    w[1] = (cls == 2 ? 0x1c000000u : 0x5c000000u) | (3u << 5) | n;
+    float f = (float)v;
+    double g = (double)v;
+    if (cls == 2)
+      memcpy(&w[4], &f, 4);
+    else
+      memcpy(&w[4], &g, 8);
+  }
+  w[2] = 0x14000000u | ((uint32_t)back & 0x3ffffffu);
+  memcpy(stub, w, sizeof w);
+  *site = 0x14000000u | ((uint32_t)d & 0x3ffffffu);
   return 1;
 }
 // PEANUTS(fold12): a page row's word for an image at `base` and the page at `page`: 0 when an ADRP cannot reach it
@@ -386,8 +496,15 @@ static inline int asp_plan_apply_full(const struct asp_plan *plan, uint8_t *imag
     }
     if (!asp_word(r, shape > 0 ? shape : ASP_K169, &words[i]))
       return -3;
-    if (shape <= 0 && !asp_live_kind(r->kind))
+    if (shape <= 0 && !asp_live_kind(r->kind) && r->kind != 'G')
       words[i] = r->expected;
+    if (r->kind == 'G') {   // PEANUTS(fold13y): screen_reg, the start's size (written in Fit too: it does not follow the shape)
+      uint32_t v = asp_screen_value(plan, r), tmp[ASP_STUB_WORDS];
+      if (asp_screen_movz(r))
+        words[i] = (r->expected & ~(0xffffu << 5)) | (v << 5);
+      else if (!code || !asp_screen_stub(r, base, code + 4 * ASP_STUB_WORDS * i, v, stubs ? stubs + ASP_STUB_WORDS * i : tmp, &words[i]))
+        return -4;
+    }
     if (strchr("PSLDERX", r->kind) && (!page || !asp_page_word(r, base, page, &words[i])))
       return -4;
     if (strchr("CZJK", r->kind)) {
