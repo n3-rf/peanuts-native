@@ -91,3 +91,268 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fovy_keep	m0x7b3518	8e2afe97	s0
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fn_tanf	m0xa28620	b04900f0	b04900f0
 fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fn_atanf	m0xa28ff0	b04900f0	b04900f0
 # PEANUTS(personal build fold12) end
+# fold14: the HUD placed live, with no overlay and no Prepare (dm/host/hud_anchor.h): with these rows the launcher passes DM_HUD_PLAN and no hud_fill overlay,
+# Prepare makes none, and the HUD follows Fill, a fold and a turn while the game runs. The hud_fill rules above stay the record the engine rows are made from.
+# [lu] nn::ui2d::Pane::Calculate 0x909494 (pane x0 -> x19, DrawInfo x1 -> x21, context x2 -> x20): the computed matrix (bl 0x9096d0, CalculateGlobalMatrix),
+# the user matrix (bit 5, stores at 0x9095c8 / 0x9095cc) and the game's own (bit 6: straight to the site, left alone by the stub) all reach 0x9095d0
+# MOV W22,#1 (ORR from WZR); a pane with no new matrix goes to 0x9096c8 (MOV W22,WZR) and back after the site. Layout::Calculate 0x903cf0 keeps the Layout at
+# DrawInfo + 0xc0 (str x21,[x19,#0xc0]), Layout::Build writes lyt1 + 0x1c at Layout + 0x30 (0x903344), the pane's name at + 0xb8 (SetName 0x908d20,
+# FindPaneByName 0x909320), its parent at + 0x18 and its world matrix at + 0x70 (0x909558): the offsets of Breath of the Wild 1.9.0. The 2D layer grows both
+# ways here (call_layer_w and call_layer_h rows above): axes=xy
+hud_anchor	b424be150a8e7d78701cbe7a439d9ebf	m0x9095d0	f6030032	x19	x21	axes=xy
+# [lu] Layout::Calculate's AND W3,W20,#1 (0x903d38) made MOV W3,#1: every pane's matrix worked out each frame, so a pane that does not move follows a fold too
+hud_word	b424be150a8e7d78701cbe7a439d9ebf	m0x903d38	83020012	23008052
+# [lu] eui's own Layout::Calculate (0xa19b00, al::EuiScreen's layouts) has the same AND at 0xa19b54 and calls the same Pane::Calculate
+hud_word	b424be150a8e7d78701cbe7a439d9ebf	m0xa19b54	83020012	23008052
+hud_edge_at	140 360
+# [lu, emule] the loader's stub run with Unicorn on this main from 0x909494 (fake pane, Layout, DrawInfo): moved / stretched as the rows say at 1280x1152 and
+# 2240x720, nothing at 16:9, bit 6 and a clean pane left alone, x19-x28 kept. [non teste] on a device. eui's Layout::CalculateGlobalMatrix path (0x9036cc,
+# called at 0xa1cdf8) writes matrices without the stub (the next Calculate, forced by the row above, goes through it)
+# the panes: dm/tools/hud_anchor_rows.py <romfs> --build b424be150a8e7d78701cbe7a439d9ebf --game 0100000000010000 (the smo engine's moves on a 1280x1152 and a 2240x720 layer)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CinemaCaption	All/PicCaptureUse	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CinemaCaption	All/TxtCaption	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterCoin	RootPane/All	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterCollectCoin	RootPane/All	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterLife	RootPane/All	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterLifeKids	RootPane/All	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterLifeUp	RootPane/All	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterPiece	All/Piece	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CounterShine	RootPane/All	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	FadeBlack	All/PicFade	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	FadeWhite	All/PicFade	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ImportantMessage	All/ParHardKey	right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ImportantMessage	RootPane/All	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	KidsMode	RootPane/All	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapFooter	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapMini	RootPane/All	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MenuGuide	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MenuRight	All/TxtVersion	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGame	All/Laps	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGame	All/Records	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGame	All/Title	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuide	All/Fade	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuide	All/PicBase	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuide	All/TxtCap	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuide	All/TxtMario	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideBgm	All/PicIcon	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideBgm	All/PicSh	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideCamera	RootPane/All	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideMap	All/TxtGuide	down,left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideMenu	All/PicCaptureUse	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideMenu	All/TxtGuide	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideSkip	All/PicCaptureUse	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideSkip	All/TxtGuide	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	SaveMessage	RootPane/All	down,left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessage	All/Message	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessage	All/Name	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessage	All/PicBase	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessageOver	All/Message	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessageOver	All/PicBase	stretch_x,stretch_y
+# Rows written by hand from the files for the layouts the hud_fill rules leave (dm/tools/hud_inventory.py; [deduit] from the files, [non teste] on a
+# device: confirm with DM_HUD_TRACE=1 and dm/tools/hud_trace_report.py). Kept centred on purpose: StartScenario (its band at y 160 does not reach the top),
+# Map (the travel brochure the game pans and zooms), MapGuide, the 3D markers (TargetMarker, Aiming, GaugeAir/Yoshi, MapMiniIcon/Player, MiniGameCount,
+# LocationName...) and the irises WipeMiss / WipeCircle (round holes already 3x the screen: stretching would make them ovals).
+# -- kingdom titles: the name (y 290, x -544) and the region under it (y 234) go together to the top left corner
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StartWorld	RootPane/All	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StartWorldRegion	RootPane/All	left,up
+# -- full-screen backgrounds and filters: stretched (MapBG behind the map, the glasses filter, the skip wipe)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapBG	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapBG	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	FilterGlasses	All/PicFilter	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	FilterGlasses	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WipeSkip	All/PicWipe	stretch_x,stretch_y
+# the scope's side masks (based left / right at x -640 / 640) to the sides, as tall as the layer
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	FilterScope	All/PicScopeL	left,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	FilterScope	All/PicScopeR	right,stretch_y
+# the world-select wipe: two bars based at the top / bottom edge whose height grows 0 -> 360 to meet at the centre: at the edges, as wide and tall as the layer
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WipeWorldSelect	All/PicWipeT	stretch_x,stretch_y,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WipeWorldSelect	All/PicWipeB	down,stretch_x,stretch_y
+# -- hint art (HintPhoto): bands at the top / bottom edges, the logo top left, the guide at the bottom, the captured background stretched
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	HintPhoto	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	HintPhoto	All/PicBase_01	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	HintPhoto	All/PicBase_00	down,stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	HintPhoto	All/ParTitle	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	HintPhoto	All/TxtGuide	down
+# -- photo mode guide: each text with its captured shadow (PicCaptureUse00 / 01) to its corner
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/PicCaptureUse00	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/TxtGuide00	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/PicCaptureUse01	down,left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/TxtGuide01	down,left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/WinFilter	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShot	All/TxtGuide02	right,up
+# -- pause menu: the logo top left, the backgrounds stretched (PicLight and PicMapScreen: CommonBgParts' under ParBG/All); the list and its cursor
+# (placed by the code) stay where they are
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/ParLogo	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicLight	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/PicMapScreen	stretch_x,stretch_y
+# fold14b: the other layouts, from the 215 archives of the update (dm/tools/hud_inventory.py; the smo engine's moves run on each archive, then checked by
+# hand against the expanded pane tree with the parts: a part's pane is named under its host, as CommonBgParts' All/PicLight in BootLoading). [deduit] from the
+# files, [non teste] on a device. No row on purpose: the 3D-to-2D markers (PopUp*, BalloonIcon/Frame/Emote/Speak, FlagName, TargetMarker, MapIcon, MapPlayer,
+# MapLine, MapIconLine, MapMini*), the irises (WipeResult*, the WinCircle of ResultMainStart / ResultGrandStart), MiniGameBalloonList (its list hangs from
+# a pane at the top), StartScenario, the scrolling credits art, and the Aoc*Rsv layouts (Labo VR mode only). Keys checked: each names one pane of its layout.
+# -- in play: the hint video (bottom right), mini-game notices and info (top corners), the device icon, the info balloon at the top, the shop talk box, the achieved-moon notice, the map's scenario banner (the cursor's full-screen lines stretched)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	PlayGuideMovie	RootPane/All	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameNotification	RootPane/All	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameInfoBalloon	RootPane/All	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowDeviceIcon	RootPane/All	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessageInfo	RootPane/All	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	TalkMessageShop	All/Message	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShineListAchieve	RootPane/All	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapCursor	All/Scenario	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MapCursor	All/PicCursor	stretch_x,stretch_y
+# -- mini-games: menu (list left, footer down, backgrounds stretched), race result (title and ranks left, button bottom right), rank board (its panel stays: guide up, footer down), scenario title top left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/List	left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameMenu	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/ParHardKey	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/Ranks	left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/Title	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRaceResult	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRankBalloon	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRankBalloon	Profile/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameRankBalloon	Profile/TxtGuide	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	MiniGameScenario	RootPane/All	left,up
+# -- kingdom results: the moon name with its captured shadow to its corner (bottom right, top), ResultNormal's lines down; the light stretched (the WinCircle irises stay)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMain	All/PicCaptureUse	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMain	All/TxtScenario	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultGrand	All/PicCaptureUse	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultGrand	All/TxtScenario	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMainGet	All/PicCaptureUse	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMainGet	All/TxtGet	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultGrandGet	All/PicCaptureUse	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultGrandGet	All/TxtGet	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/PicCaptureUse01	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/PicCaptureUse02	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/TxtDay	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/TxtScenario	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultNormal	All/WinLine	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ResultMainStart	All/PicLight	stretch_x,stretch_y
+# -- shop, wardrobe, world select and the lists: bands and footers to the edges, backgrounds stretched (a band with children is moved, not stretched), the lists stay (HackList / SouvenirList ListLR too: its captured pages go with List)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Shop	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	All/BaseB	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	All/BaseT	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	BaseB/PicBaseB	stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	BaseT/PicBaseT	stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShopBG	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Closet	All/ParCounterB	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Closet	All/ParCounterT	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Closet	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ClosetBody	All/PicBase	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ClosetHead	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ClosetHead	All/PicBase	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	CollectList	All/ParRoll	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WorldSelect	All/ParCounter	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WorldSelect	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WorldSelect	All/PicBase	down,stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WorldSelect	All/World	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WorldSelectMovie	All/Image	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WorldSelectMovie	All/Movie	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WipeWorldSelectCapture	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	HackList	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	SouvenirList	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ShineList	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BgmList	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/ParMiniFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/ParRank00	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/ParRoll	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicBase	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicBaseHeader	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicBaseSelect	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	RankList	All/PicPhoto	down,right
+# -- pause menu list (the code puts the cursor on the item's place: [deduit] it follows), options (title top left, icon top right, line at the top, backgrounds stretched, the list stays), mode select, controller screens, photo frame
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	Menu	All/List	left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicCaptureUse01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicIcon	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/PicLine	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionConfig	All/TxtOption	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/PicCaptureUse01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/PicIcon	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/PicLine	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionData	All/TxtOption	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/PicCaptureUse01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/PicIcon	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/PicLine	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/TxtOption	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionLanguage	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/PicCaptureUse01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/PicIcon	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/PicLine	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionMode	All/TxtOption	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/PicCaptureUse01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/PicIcon	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/PicLine	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionSelect	All/TxtOption	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicBG00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicBG01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicCaptureUse00	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicCaptureUse01	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicIcon	right,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	OptionProcess	All/PicLine	stretch_x,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	All/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	All/TxtGuide	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ModeSelect	RootPane/PicFade	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/PicBGMap	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/PicBase	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/TxtGuide00	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideMulti	All/TxtGuide01	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	All/PicDecide	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	Fade/PicAmiiboTitle	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideAmiibo	Fade/ParFooter	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ControllerGuideSnapShotFrame	All/WinFrame	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	AmiiboMode	All/PicBase	stretch_x,stretch_y
+# -- loading screens (logo top left, bars at the edges, the progress bar at the bottom as wide as the layer) and confirmation windows (the captured background stretched; the window stays)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/ParLogo	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicJoyCon	up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicOtherCon	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicStrap	right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	RootPane/PicFade	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicLight	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	BootLoading	All/PicMapScreen	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/ParLogo	left,up
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicFooter	down,stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicFooterBar	down,left,stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicProgressBar	down,left,stretch_x
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/HomeIcon	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicLight	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	ContinueLoading	All/PicMapScreen	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowConfirm	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowConfirmData	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowConfirmLanguage	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowConfirmWait	All/PicCaptureUse	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowConfirmWaitBlack	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	WindowInfo	All/PicCaptureUse	stretch_x,stretch_y
+# -- staff roll: side panels and the credits columns to the sides, backgrounds stretched (the scrolling pictures and the moon rock art stay)
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRoll	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRoll	All/PicBaseL	left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRoll	All/PicBaseR	right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollItem	RootPane/All	left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollName	RootPane/All	left
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollCongrats	All/ParHardKey	down,right
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollCongrats	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollMoonRock	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollRight	All/PicBG	stretch_x,stretch_y
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollRight	All/TxtRight	down
+hud_pane	b424be150a8e7d78701cbe7a439d9ebf	StaffRollTitleLogo	All/PicBG	stretch_x,stretch_y
