@@ -116,8 +116,12 @@ jobs:
             echo "PN_THROWAWAY_KEY=1" >> $GITHUB_ENV
           else
             # set from Windows PowerShell, the secrets may end in a CR/LF: base64 and the password are taken without them
-            printf '%s' "$JKS_B64" | tr -d '\r\n\t ' | base64 -d > $RUNNER_TEMP/peanutsdev.jks
-            JKS_PASS=$(printf '%s' "$JKS_PASS" | tr -d '\r\n')
+            # (and as UTF-16 with a BOM from some PowerShell versions): keep only the base64 alphabet, and the password without CR, LF, NUL or BOM
+            echo "key secret: ${#JKS_B64} characters, $(printf '%s' "$JKS_B64" | tr -d 'A-Za-z0-9+/=' | wc -c) bytes outside base64"
+            printf '%s' "$JKS_B64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > $RUNNER_TEMP/peanutsdev.jks
+            JKS_PASS=$(printf '%s' "$JKS_PASS" | tr -d '\r\n\000' | sed 's/^\xEF\xBB\xBF//')
+            keytool -list -keystore $RUNNER_TEMP/peanutsdev.jks -storepass "$JKS_PASS" -alias peanutsdev > /dev/null && echo "keystore and password OK" \
+              || { echo "::error::the keystore does not open with PEANUTSDEV_PASS (alias peanutsdev)"; exit 1; }
           fi
           echo "NX_SIGN_STORE=$RUNNER_TEMP/peanutsdev.jks" >> $GITHUB_ENV
           echo "NX_SIGN_ALIAS=peanutsdev" >> $GITHUB_ENV
