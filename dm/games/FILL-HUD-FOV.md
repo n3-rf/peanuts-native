@@ -123,8 +123,26 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   `gate=w<n>`: nothing when w<n> is 0. `axes`: the layer growths the game's 2D rows draw (y by default).
 - The host knows no UI library: the row declares where this one keeps what the stub reads (offsets hex or decimal). `pos`: the translation it moves, x at
   `<off>`, y at `<off>+<stride>` (default 4, a vec2), in the object or in register `x<r>`. `name`: `<off>:<max>` a string in the object, `*<off>:<max>` a
-  pointer to one, `id:<off>` a 32-bit id (a `hud_pane` row names it `#<8 hex>`). `parent`: the pointer to the parent, whose name (same form) is the key's
-  middle part. `layout`: from `x<r>`, through pointers (`*<off>`, a null one leaves the object alone), then a name form (up to 64 characters).
+  pointer to one, `id:<off>` a 32-bit id (a `hud_pane` row names it `#<8 hex>`), or `@<op>[.<op>...]:<max>` a string found by a path (below). `parent`:
+  the pointer to the parent, whose name (same form) is the key's middle part. `layout`: from `x<r>`, through pointers (`*<off>`, a null one leaves the
+  object alone), then a name form (up to 64 characters).
+- A name path, for a library that keeps no name in the object (only in a resource, through offsets and an index): up to 8 ops between `.`, on a place `p`
+  and a base `b` that both start at the object (the start of the layout's path: where its `*<off>` steps end):
+
+  | op | does |
+  |---|---|
+  | `*<off>` | `p` = the pointer at `p + off` (8-aligned); a null one: no name |
+  | `+<off>` | `p` = `p + off` (1..4095) |
+  | `r<off>` | `p` = `p` + the u32 at `p + off` (4-aligned): an offset from where it is kept |
+  | `b` | `b` = `p` (remember this place) |
+  | `br<off>` | `p` = `b` + the u32 at `p + off`: an offset from the remembered place |
+  | `i<off>*<stride><<n>` or `i<off>*<stride><b<off2>` | `p` = `p` + stride (1..65535) x the u32 at the object's `+ off`, while it is under `n` (1..65535) or under the u32 at `b + off2`; else no name. At most one |
+
+  Then the string at `p` (at most `<max>` characters). A u32 offset of 2^24 or more is no name too; no name reads as the empty name (as a null
+  `*<off>:<max>`; for the layout: the object is left alone). Each read is a load the stub makes in the game's memory: the bounds and null checks are
+  what keeps it in the resource, so give the bound the data's own count where there is one. Xenoblade Chronicles' layer groups
+  (`layer::LayerDataAccGrp::getGroupName`: res = [obj + 0xc0], R = res + u32[res + 0x3c], entry = R + u32[R] + 0x1c x index (index = obj + 0x358, under
+  the count u32[R + 4]), name = R + u32[entry + 0x18]): `name=@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63`.
 - A layer whose origin is its top-left corner (Xenoblade Chronicles' `layer::`): `default=centre` moves every object by the growth half (+x, +y), so
   the 16:9 frame stays in the middle and the layer keeps its target's size; `name` may then be left out (no `hud_pane` rows: every object centred).
   `pos=sp:<off>`: a matrix on the game's stack. `scale=`: the translation's unit (the growth, in layout units, times the floats at `<off>` /

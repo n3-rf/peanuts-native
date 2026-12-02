@@ -17,7 +17,14 @@
 //                                   register x<r> (a matrix the game builds elsewhere) or from the game's stack (sp:, its frame as the site sees it). nn::ui2d's world matrix (3 rows of 4 floats at + 0x70, the
 //                                   translation last in each): pos=0x7c:16. Required
 //     name=<form>                   the object's name in the key. Required, but with default=centre and no parent. <form>: <off>:<max> a string kept in the object (at most <max>
-//                                   characters, 1..63), *<off>:<max> a pointer to a string, id:<off> a 32-bit id or hash (a row names it #<8 hex>)
+//                                   characters, 1..63), *<off>:<max> a pointer to a string, id:<off> a 32-bit id or hash (a row names it #<8 hex>),
+//                                   @<op>[.<op>...]:<max> a string found by a path of up to 8 ops from the object (p, the place, and b, a base, both start there):
+//                                     *<off>   p = the pointer at p + off (null: no name)       +<off>   p = p + off
+//                                     r<off>   p = p + the u32 at p + off                       b        b = p
+//                                     br<off>  p = b + the u32 at p + off                       i<off>*<stride><<n>|<b<off2>   p = p + stride x the u32
+//                                     at the object's + off, while it is under n (or under the u32 at b + off2; at most one i). A u32 offset of 2^24 or more, a
+//                                     null pointer or an index out of bounds: no name (as a null *<off>:<max>). Xenoblade's layer groups (a name only in the
+//                                     resource): @*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63
 //     parent=<off>                  a pointer to the parent object, whose name (the same <form>) is the key's middle part (none: '' for every object)
 //     layout=x<r>[/*<off>...]/<form>  the layout's (group's) name: from register x<r>, through up to 3 pointers (*<off>: the pointer at + <off>;
 //                                   a null one leaves the object alone), then <form> as above (<max> up to 64). None: '' for every object
@@ -94,8 +101,52 @@ _Static_assert(2 * HUD_PANES <= HUD_TABLE, "the HUD table at most half full");
 #define HUD_NAME_INLINE 1
 #define HUD_NAME_PTR 2
 #define HUD_NAME_ID 3
+#define HUD_NAME_PATH 4   // @<op>...:<max>: a string found by a path (struct hud_name's op[])
 #define HUD_LSTEPS 3   // pointers from the layout key's register to its name
-struct hud_name { uint8_t form, max; uint16_t off; };
+#define HUD_NAME_OPS 8   // a path's ops at most
+#define HUD_REL_LIMIT 0x1000000u   // a path's u32 offsets (r, br) under 16 MiB, else no name
+// A path's ops: p (the place, the stub's x17) and b (the base, x13) start at the object (its register copied in x11 for i)
+#define HUD_OP_DEREF 1   // *<off>: p = [p + off] (u64), null: no name
+#define HUD_OP_ADD 2     // +<off>: p += off
+#define HUD_OP_REL 3     // r<off>: p += u32[p + off]
+#define HUD_OP_MARK 4    // b: b = p
+#define HUD_OP_BREL 5    // br<off>: p = b + u32[p + off]
+#define HUD_OP_INDEX 6   // i<off>*<stride><<n> | <b<off2>: i = u32[object + off], under n (const) or under u32[b + off2]; p += stride x i
+struct hud_name {
+  uint8_t form, max; uint16_t off;
+  uint8_t nop, ibase; uint16_t ilim;   // the path (HUD_NAME_PATH): its ops; i's bound: ibase 0 the constant ilim, 1 the u32 at b + ilim
+  uint8_t op[HUD_NAME_OPS]; uint16_t arg[HUD_NAME_OPS], arg2[HUD_NAME_OPS];
+};
+// What a name of form n says for the object at obj, read here (the trace's host side; the stub reads it alike): the string, or NULL (no name). The id form
+// is not a string: NULL. Guest memory is read in place, as the stub does
+static inline const char *hud_name_walk(const struct hud_name *n, const uint8_t *obj) {
+  if (!obj) return NULL;
+  if (n->form == HUD_NAME_INLINE) return (const char *)obj + n->off;
+  if (n->form == HUD_NAME_PTR) return *(const char *const *)(obj + n->off);
+  if (n->form != HUD_NAME_PATH) return NULL;
+  const uint8_t *p = obj, *b = obj;
+  uint32_t u;
+  for (unsigned k = 0; k < n->nop; k++) {
+    switch (n->op[k]) {
+    case HUD_OP_DEREF: memcpy(&p, p + n->arg[k], sizeof p); if (!p) return NULL; break;
+    case HUD_OP_ADD: p += n->arg[k]; break;
+    case HUD_OP_REL: case HUD_OP_BREL:
+      memcpy(&u, p + n->arg[k], 4);
+      if (u >= HUD_REL_LIMIT) return NULL;
+      p = (n->op[k] == HUD_OP_REL ? p : b) + u; break;
+    case HUD_OP_MARK: b = p; break;
+    case HUD_OP_INDEX: {
+      uint32_t lim = n->ilim;
+      memcpy(&u, obj + n->arg[k], 4);
+      if (n->ibase) memcpy(&lim, b + n->ilim, 4);
+      if (u >= lim) return NULL;
+      p += (uint64_t)n->arg2[k] * u; break;
+    }
+    default: return NULL;
+    }
+  }
+  return (const char *)p;
+}
 // Where the game keeps the translation's unit (scale=): from a register or a module offset (an ADRP to it: a GOT entry, say), through pointers,
 // to two floats (x, then y at + stride) the layer's growth (layout units) is multiplied by
 #define HUD_PATH_NONE 0
@@ -221,9 +272,46 @@ static inline int hud_pair(const char *s, unsigned alim, unsigned aal, unsigned 
   memcpy(t, s, (size_t)(c - s)); t[c - s] = 0;
   return hud_num(t, alim, aal, x) && hud_num(c + 1, blim, 1, y);
 }
-// A name form: <off>:<max>, *<off>:<max>, id:<off>
+// One op of a path (hud_name_walk's) into n
+static inline int hud_path_op(const char *t, struct hud_name *n) {
+  uint32_t x, y;
+  unsigned k = n->nop;
+  if (k == HUD_NAME_OPS) return 0;
+  if (!strcmp(t, "b")) { n->op[k] = HUD_OP_MARK; n->nop++; return 1; }
+  if (t[0] == '*') { if (!hud_num(t + 1, 32760, 8, &x)) return 0; n->op[k] = HUD_OP_DEREF; }
+  else if (t[0] == '+') { if (!hud_num(t + 1, 4095, 1, &x) || !x) return 0; n->op[k] = HUD_OP_ADD; }
+  else if (t[0] == 'r') { if (!hud_num(t + 1, 16380, 4, &x)) return 0; n->op[k] = HUD_OP_REL; }
+  else if (t[0] == 'b' && t[1] == 'r') { if (!hud_num(t + 2, 16380, 4, &x)) return 0; n->op[k] = HUD_OP_BREL; }
+  else if (t[0] == 'i') {   // i<off>*<stride><<n>|<b<off2>
+    char a[24];
+    const char *st = strchr(t, '*'), *lt = st ? strchr(st, '<') : NULL;
+    for (unsigned j = 0; j < k; j++) if (n->op[j] == HUD_OP_INDEX) return 0;   // one index (it reads the object through x11, which its bound overwrites)
+    if (!st || !lt || (size_t)(st - t - 1) >= sizeof a || (size_t)(lt - st - 1) >= sizeof a) return 0;
+    memcpy(a, t + 1, (size_t)(st - t - 1)); a[st - t - 1] = 0;
+    if (!hud_num(a, 16380, 4, &x)) return 0;
+    memcpy(a, st + 1, (size_t)(lt - st - 1)); a[lt - st - 1] = 0;
+    if (!hud_num(a, 65535, 1, &y) || !y) return 0;
+    n->arg2[k] = (uint16_t)y;
+    if (lt[1] == 'b') { if (!hud_num(lt + 2, 16380, 4, &y)) return 0; n->ibase = 1; }
+    else if (!hud_num(lt + 1, 65535, 1, &y) || !y) return 0;
+    n->ilim = (uint16_t)y; n->op[k] = HUD_OP_INDEX;
+  } else return 0;
+  n->arg[k] = (uint16_t)x; n->nop++;
+  return 1;
+}
+// A name form: <off>:<max>, *<off>:<max>, id:<off>, @<op>[.<op>...]:<max>
 static inline int hud_name_form(const char *s, unsigned maxlim, struct hud_name *n) {
   uint32_t o, m;
+  if (*s == '@') {   // a path: the ops between '.', then :<max>
+    char t[128], *save = NULL;
+    const char *c = strrchr(s, ':');
+    if (!c || (size_t)(c - s) >= sizeof t || !hud_num(c + 1, maxlim, 1, &m) || !m) return 0;
+    memcpy(t, s + 1, (size_t)(c - s - 1)); t[c - s - 1] = 0;
+    if (!*t || t[0] == '.' || t[strlen(t) - 1] == '.' || strstr(t, "..")) return 0;
+    for (char *q = strtok_r(t, ".", &save); q; q = strtok_r(NULL, ".", &save)) if (!hud_path_op(q, n)) return 0;
+    n->form = HUD_NAME_PATH; n->max = (uint8_t)m;
+    return 1;
+  }
   if (!strncmp(s, "id:", 3)) { if (!hud_num(s + 3, 16380, 4, &o)) return 0; n->form = HUD_NAME_ID; n->off = (uint16_t)o; n->max = 4; return 1; }
   int ptr = *s == '*';
   if (!hud_pair(s + ptr, ptr ? 32760 : 4095, ptr ? 8 : 1, maxlim, -1, &o, &m) || !m) return 0;
@@ -292,7 +380,7 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
   }
   if (HUD_KEY("size", 128)) { if (!hud_num(v, 16376, 4, &x)) return 0; a->size = (int32_t)x; return 1; }
   if (HUD_KEY("layout", 256)) {   // x<r>[/*<off>...]/<form>
-    char t[64], *save = NULL, *parts[HUD_LSTEPS + 2];
+    char t[160], *save = NULL, *parts[HUD_LSTEPS + 2];
     unsigned np = 0;
     if (strlen(v) >= sizeof t) return 0;
     strcpy(t, v);
@@ -492,13 +580,47 @@ static inline unsigned hud_stretch_guard(uint32_t *w, unsigned i, unsigned P, un
   *next = i;
   return j;
 }
-// The address of a name of form n at [base, #off] into x<rd> (inline: add; pointer: ldr, then CBZ to a skip the caller patches, its index in *z;
-// id: ldr w<rd>). From `i`, returns the next word
-static inline unsigned hud_name_addr(uint32_t *w, unsigned i, const struct hud_name *n, unsigned base, unsigned rd, unsigned *z) {
-  *z = 0;
+// The address of a name of form n at [base, #off] into x<rd> (inline: add; pointer: ldr, then CBZ to a skip the caller patches; id: ldr w<rd>; a path:
+// its ops, each that can fail a branch to that skip). The branches to patch (B.cond / CBZ) go in z[] (*nz of them, at most 1 + HUD_NAME_OPS).
+// From `i`, returns the next word. A path uses x17 (rd), x13 (b), x12 and x11 (the object, for i): none holds anything then
+static inline unsigned hud_name_addr(uint32_t *w, unsigned i, const struct hud_name *n, unsigned base, unsigned rd, unsigned *z, unsigned *nz) {
+  *nz = 0;
   if (n->form == HUD_NAME_INLINE) w[i++] = 0x91000000u | ((uint32_t)n->off << 10) | (base << 5) | rd;   // add x<rd>, base, #off
-  else if (n->form == HUD_NAME_PTR) { w[i++] = 0xf9400000u | ((uint32_t)(n->off / 8) << 10) | (base << 5) | rd; *z = i; w[i++] = 0xb4000000u | rd; }   // ldr x<rd>, [base, #off] ; cbz x<rd>, skip
+  else if (n->form == HUD_NAME_PTR) { w[i++] = 0xf9400000u | ((uint32_t)(n->off / 8) << 10) | (base << 5) | rd; z[(*nz)++] = i; w[i++] = 0xb4000000u | rd; }   // ldr x<rd>, [base, #off] ; cbz x<rd>, skip
   else if (n->form == HUD_NAME_ID) w[i++] = 0xb9400000u | ((uint32_t)(n->off / 4) << 10) | (base << 5) | rd;   // ldr w<rd>, [base, #off]
+  else if (n->form == HUD_NAME_PATH) {
+    int idx = 0, useb = 0;
+    for (unsigned k = 0; k < n->nop; k++) { if (n->op[k] == HUD_OP_INDEX) { idx = 1; useb |= n->ibase; } if (n->op[k] == HUD_OP_BREL) useb = 1; }
+    if (idx) w[i++] = 0xaa0003ebu | (base << 16);   // mov x11, base (the object, for i)
+    if (useb) w[i++] = 0xaa0003edu | (base << 16);   // mov x13, base (b starts at the object)
+    if (base != 17) w[i++] = 0xaa0003f1u | (base << 16);   // mov x17, base
+    for (unsigned k = 0; k < n->nop; k++) {
+      uint32_t a = n->arg[k];
+      switch (n->op[k]) {
+      case HUD_OP_DEREF:
+        w[i++] = 0xf9400231u | ((a / 8) << 10);   // ldr x17, [x17, #a]
+        z[(*nz)++] = i; w[i++] = 0xb4000011u;   // cbz x17, skip
+        break;
+      case HUD_OP_ADD: w[i++] = 0x91000231u | (a << 10); break;   // add x17, x17, #a
+      case HUD_OP_MARK: w[i++] = 0xaa1103edu; break;   // mov x13, x17
+      case HUD_OP_REL: case HUD_OP_BREL:
+        w[i++] = 0xb940022cu | ((a / 4) << 10);   // ldr w12, [x17, #a]
+        w[i++] = 0x72081d9fu;   // tst w12, #0xff000000 (HUD_REL_LIMIT)
+        z[(*nz)++] = i; w[i++] = 0x54000001u;   // b.ne skip
+        w[i++] = n->op[k] == HUD_OP_REL ? 0x8b2c4231u : 0x8b2c41b1u;   // add x17, x17 (or x13), w12, uxtw
+        break;
+      case HUD_OP_INDEX:
+        w[i++] = 0xb940016cu | ((a / 4) << 10);   // ldr w12, [x11, #a]
+        if (n->ibase) w[i++] = 0xb94001abu | ((uint32_t)(n->ilim / 4) << 10);   // ldr w11, [x13, #lim]
+        else w[i++] = 0x5280000bu | ((uint32_t)n->ilim << 5);   // mov w11, #lim
+        w[i++] = 0x6b0b019fu;   // cmp w12, w11
+        z[(*nz)++] = i; w[i++] = 0x54000002u;   // b.hs skip (unsigned: a negative index too)
+        w[i++] = 0x5280000bu | ((uint32_t)n->arg2[k] << 5);   // mov w11, #stride
+        w[i++] = 0x9bab4591u;   // umaddl x17, w12, w11, x17
+        break;
+      }
+    }
+  }
   return i;
 }
 // The sum (w9, its prime in w10) over the name x17 holds (hud_name_addr): a string's characters up to its <max> or a NUL, or an id's 4 bytes. Its exits
@@ -530,8 +652,8 @@ static inline unsigned hud_name_hash(uint32_t *w, unsigned i, const struct hud_n
 // The stub of anchor a at `at` for its site at `site`, the page at `page`: 0 when the ADRP or the B back cannot reach, or the stub is longer than
 // HUD_STUB_WORDS
 static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *a, uint64_t site, uint64_t page) {
-  uint32_t w[HUD_STUB_WORDS + 64] = {0};
-  unsigned i = 0, P = a->pane, B = a->preg, D = a->lreg, gate = 0, has_gate = a->gate != 0xff, outs[16], nout = 0, l3, f1, s1, miss = 0, g1 = 0, g2 = 0, z, ex[4], nex;
+  uint32_t w[2 * HUD_STUB_WORDS + 64] = {0};   // room for the longest fields (three 8-op paths) before the length is checked
+  unsigned i = 0, P = a->pane, B = a->preg, D = a->lreg, gate = 0, has_gate = a->gate != 0xff, outs[40], nout = 0, l3, f1, s1, miss = 0, g1 = 0, g2 = 0, z[1 + HUD_NAME_OPS], nz, ex[4], nex;
   unsigned pl = (unsigned)(page & 0xfff);
   w[i++] = a->expected;   // the site's own word
   if (has_gate) gate = i, w[i++] = 0x34000000u | a->gate;   // cbz w<gate>, tail
@@ -565,8 +687,8 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
       outs[nout++] = i, w[i++] = 0xb4000011u;   // cbz x17, out
       base = 17;
     }
-    i = hud_name_addr(w, i, &a->lname, base, 17, &z);
-    if (z) outs[nout++] = z;
+    i = hud_name_addr(w, i, &a->lname, base, 17, z, &nz);
+    for (unsigned k = 0; k < nz; k++) outs[nout++] = z[k];
   }
   w[i++] = 0x5293b8a9u;   // movz w9, #0x9dc5
   w[i++] = 0x72b02389u;   // movk w9, #0x811c, lsl #16
@@ -583,18 +705,18 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
     unsigned lp0;
     w[i++] = 0xf9400011u | ((uint32_t)(a->parent / 8) << 10) | (P << 5);   // ldr x17, [P, #parent]
     lp0 = i, w[i++] = 0xb4000011u;   // cbz x17, 3f
-    i = hud_name_addr(w, i, &a->name, 17, 17, &z);
+    i = hud_name_addr(w, i, &a->name, 17, 17, z, &nz);
     nex = 0; i = hud_name_hash(w, i, &a->name, ex, &nex);
     hud_fix19(w, lp0, i);
-    if (z) hud_fix19(w, z, i);
+    for (unsigned k = 0; k < nz; k++) hud_fix19(w, z[k], i);
     for (unsigned k = 0; k < nex; k++) hud_fix19(w, ex[k], i);
   }
   w[i++] = 0x528005ebu;   // 3: mov w11, #'/'
   w[i++] = 0x4a0b0129u;   // eor w9, w9, w11
   w[i++] = 0x1b0a7d29u;   // mul w9, w9, w10
-  i = hud_name_addr(w, i, &a->name, P, 17, &z);   // the pane's own name
+  i = hud_name_addr(w, i, &a->name, P, 17, z, &nz);   // the pane's own name
   nex = 0; i = hud_name_hash(w, i, &a->name, ex, &nex);
-  if (z) hud_fix19(w, z, i);
+  for (unsigned k = 0; k < nz; k++) hud_fix19(w, z[k], i);
   for (unsigned k = 0; k < nex; k++) hud_fix19(w, ex[k], i);
   w[i++] = 0x7100013fu;   // 2: cmp w9, #0
   w[i++] = 0x1a9f1529u;   // csinc w9, w9, wzr, ne (0 -> 1)
@@ -636,7 +758,8 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
     else {   // the layout's name again into x13 (the way was checked above)
       unsigned base = D;
       for (unsigned k = 0; k < a->nl; k++) { w[i++] = 0xf940000du | ((uint32_t)(a->lstep[k] / 8) << 10) | (base << 5); base = 13; }   // ldr x13, [base, #step]
-      if (a->lname.form == HUD_NAME_INLINE) w[i++] = 0x9100000du | ((uint32_t)a->lname.off << 10) | (base << 5);   // add x13, base, #off
+      if (a->lname.form == HUD_NAME_PATH) { if (base != 13) w[i++] = 0xaa0003edu | (base << 16); }   // mov x13, base (a path: its start, the host walks it)
+      else if (a->lname.form == HUD_NAME_INLINE) w[i++] = 0x9100000du | ((uint32_t)a->lname.off << 10) | (base << 5);   // add x13, base, #off
       else if (a->lname.form == HUD_NAME_PTR) w[i++] = 0xf940000du | ((uint32_t)(a->lname.off / 8) << 10) | (base << 5);   // ldr x13, [base, #off]
       else w[i++] = 0xb940000du | ((uint32_t)(a->lname.off / 4) << 10) | (base << 5);   // ldr w13, [base, #off] (the id)
     }

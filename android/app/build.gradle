@@ -397,7 +397,7 @@ def fovPlanOf = { String game ->
 def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
-    def n = /(0x[0-9a-f]+|[0-9]+)/, form = /(\*?$n:$n|id:$n)/
+    def n = /(0x[0-9a-f]+|[0-9]+)/, op = /(\*$n|\+$n|r$n|b|br$n|i$n\*$n<b?$n)/, form = /(\*?$n:$n|id:$n|@$op(\.$op){0,7}:$n)/   // @..: a name path (hud_anchor.h)
     def fields = [pos: /(x[0-9]+:|sp:)?$n(:$n)?/, name: form, parent: n, layout: /x[0-9]+(\/\*$n){0,3}\/$form/, skip: /$n:[0-7]/, rows: /$n:$n/, size: n,
                   gate: /w[0-9]+/, axes: /y|x|xy/, default: /centre/, ydown: /1/, scale: /(m0x[0-9a-f]+|x[0-9]+)(\/\*$n){0,4}\/$n(:$n)?/]
     anchors.each { c ->

@@ -1317,7 +1317,7 @@ static void hud_trace_name(char *out, size_t cap, const struct hud_name *n, cons
     uint32_t id = 0;
     if (!obj || n->form == HUD_NAME_NONE) { out[0] = 0; return; }
     if (n->form == HUD_NAME_ID) memcpy(&id, obj + n->off, 4);
-    hud_name_text(out, cap, n->form == HUD_NAME_ID, id, n->form == HUD_NAME_PTR ? *(const char *const *)(obj + n->off) : (const char *)obj + n->off, n->max);
+    hud_name_text(out, cap, n->form == HUD_NAME_ID, id, hud_name_walk(n, obj), n->max);   // a path (@...) walked as the stub does (no name: empty)
 }
 static void *hud_trace_thread(void *arg) {
     volatile uint32_t *pg = arg;
@@ -1334,6 +1334,7 @@ static void *hud_trace_thread(void *arg) {
             const struct hud_anchor *an = &g_hud_trace_plan->a[seq >> 29 < g_hud_trace_plan->na ? seq >> 29 : 0];
             char l[65], pa[64], pn[64], acts[96] = "-";
             if (an->lname.form == HUD_NAME_NONE) l[0] = 0;
+            else if (an->lname.form == HUD_NAME_PATH) hud_trace_name(l, sizeof l, &an->lname, (const uint8_t *)lay);   // the stub sends a path's start
             else hud_name_text(l, sizeof l, an->lname.form == HUD_NAME_ID, (uint32_t)(uintptr_t)lay, lay, an->lname.max);
             hud_trace_name(pn, sizeof pn, &an->name, pane);
             hud_trace_name(pa, sizeof pa, &an->name, parent);

@@ -37,6 +37,22 @@ static char buf[1 << 20];
 static uint32_t pg[HUD_PAGE_BYTES / 4];
 int main(int argc, char **argv) {
   if (argc >= 5 && !strcmp(argv[1], "key")) { printf("%08x\n", hud_key(argv[2], argv[3], argv[4])); return 0; }
+#ifdef HUD_NAME_PATH
+  if (argc >= 5 && !strcmp(argv[1], "walk")) {   // walk <form> <resource file> <index>: the object's + 0xc0 points at the resource, its + 0x358 is the index
+    struct hud_name n;
+    static uint8_t obj[0x400], res[0x4000];
+    memset(&n, 0, sizeof n);
+    if (!hud_name_form(argv[2], 63, &n)) { printf("refused\n"); return 0; }
+    FILE *rf = fopen(argv[3], "rb");
+    if (!fread(res, 1, sizeof res, rf)) return 1;
+    fclose(rf);
+    uint8_t *rp = res; int32_t ix = atoi(argv[4]);
+    memcpy(obj + 0xc0, &rp, 8); memcpy(obj + 0x358, &ix, 4);
+    const char *s = hud_name_walk(&n, obj);
+    printf("%s\n", s ? s : "(none)");
+    return 0;
+  }
+#endif
   FILE *f = fopen(argv[2], "r");
   size_t n = fread(buf, 1, sizeof buf - 1, f);
   fclose(f);
@@ -117,6 +133,25 @@ def run(exe, *args):
 def git(*args):
     r = subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True)
     return r.stdout if r.returncode == 0 else None
+
+
+XC_PATH = '@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63'   # Xenoblade's layer groups (layer::LayerDataAccGrp::getGroupName, main 1.1.2 0x89df10)
+GROUPS = [b'party_plate', b'arts_palette', b'enemy_plate', b'mini_map']
+
+
+def group_resource(rel=0x100, names=GROUPS):
+    """A resource laid out as that layer library's: + 0x3c the u32 offset of R, R + 0 the u32 offset (from R) of 0x1c-byte entries, R + 4 their count,
+    entry + 0x18 the u32 offset (from R) of the group's name. Synthetic: no game's data"""
+    r = bytearray(0x4000)
+    struct.pack_into('<I', r, 0x3c, rel)
+    R = 0x100
+    struct.pack_into('<II', r, R, 0x40, len(names))
+    no = 0x400
+    for k, n in enumerate(names):
+        struct.pack_into('<7I', r, R + 0x40 + 0x1c * k, *(0xdead0000 + 16 * k + j for j in range(6)), no)
+        r[R + no:R + no + len(n) + 1] = n + b'\0'
+        no += 0x20
+    return bytes(r)
 
 
 @unittest.skipUnless(CC, 'no C compiler')
@@ -211,6 +246,30 @@ class HudAnchor(unittest.TestCase):
         movz = lambda l: [w for w in l.split()[3:] if (int(w, 16) & 0xffe0001f) == 0x52a0000c]
         self.assertEqual([len(orr(l)) for l in out[1:]], [0, 0, 1], 'names read alike: the first anchor\'s; read otherwise: its own index in the trace')
         self.assertEqual(movz(out[3]), ['52a8000c'], 'movz w12, #0x4000, lsl #16 (2 << 29): anchor 2')
+
+    def test_name_path(self):
+        """name=@...: the host's walk (the trace's) reads the group names, an index out of bounds, a negative one, a 2^24 offset or a null pointer: none"""
+        rf = self.d / 'res.bin'
+        rf.write_bytes(group_resource())
+        w = lambda form, ix, f=rf: run(self.exe, 'walk', form, f, ix).strip()
+        for k, n in enumerate(GROUPS): self.assertEqual(w(XC_PATH, k), n.decode())
+        self.assertEqual(w(XC_PATH, 4), '(none)', 'the index at the count')
+        self.assertEqual(w(XC_PATH, -1), '(none)', 'a negative index (unsigned: past the count)')
+        self.assertEqual(w('@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<3.br0x18:63', 3), '(none)', 'a constant bound')
+        self.assertEqual(w('@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<3.br0x18:63', 2), 'enemy_plate')
+        self.assertEqual(w('@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18.+4:63', 1), '_palette', 'a constant step')
+        self.assertEqual(w('@*0xc8:63', 0), '(none)', 'a null pointer')
+        big = self.d / 'big.bin'
+        big.write_bytes(group_resource(rel=0x1000000))
+        self.assertEqual(w(XC_PATH, 0, big), '(none)', 'an offset of 16 MiB or more')
+        for bad in ('@:63', '@*0xc0:0', '@*0xc0:64', '@*0xc4:8', '@r0x3e:8', '@*0xc0..b:8', '@.b:8', '@b.:8', '@x:8', '@+0:8', '@+4096:8',
+                    '@i0x358*0x1c:8', '@i0x358*0<4:8', '@i0x358*4<0:8', '@i0x358*4<b0x6:8', '@i0x0*4<9.i0x4*4<9:8', '@i0x358*65536<4:8',
+                    '@b.b.b.b.b.b.b.b.b:8', '@*0xc0'):
+            self.assertEqual(w(bad, 0), 'refused', bad)
+        self.assertEqual(w('@b.b.b.b.b.b.b.b:8', 0), '', 'eight ops: the most (the object itself, read as a string)')
+        b = 'a' * 32
+        ok = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name={XC_PATH},layout=x21/*0xc0/{XC_PATH.replace(":63", ":64")};{b},pane,L,/P,up'
+        self.assertEqual(self.parse(ok), 'parse 1 1', 'a path for the name and the layout\'s')
 
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
@@ -309,6 +368,52 @@ class HudAnchorEmu(unittest.TestCase):
         self.assertEqual(self.run_site(st, page, 0x2b, layout=b'other'), (100.0 + 224.0, 60.0), 'right')
         st, page = self.stubs(spec, b, 0)   # 16:9: nothing
         self.assertEqual(self.run_site(st, page, 0x2a), (100.0, 60.0))
+
+    def run_group(self, st, page, idx, res=None, null=False):
+        """name=@...: the block (x20) a layer group whose name is only in its resource (+ 0xc0), its index at + 0x358; the layout's name a string its
+        + 0x8 points at; the translation a vec2 x8 points at (the site stores its y)"""
+        mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
+        for a, n in ((self.BASE, 0x10000), (self.CODE, 0x10000), (self.PAGE, len(page)), (self.OBJ, 0x1000), (self.RES, 0x4000), (self.MAT, 0x1000), (self.STACK - 0x10000, 0x10000)):
+            mu.mem_map(a, n)
+        mu.reg_write(A.UC_ARM64_REG_CPACR_EL1, 3 << 20)
+        (off, words), = st
+        mu.mem_write(self.CODE, struct.pack(f'<{len(words)}I', *words))
+        mu.mem_write(self.BASE + off, struct.pack('<I', 0x14000000 | (((self.CODE - (self.BASE + off)) // 4) & 0x3ffffff)))
+        mu.mem_write(self.PAGE, page)
+        mu.mem_write(self.RES, res or group_resource())
+        mu.mem_write(self.MAT + 0x800, b'btl_hud\0')
+        mu.mem_write(self.OBJ + 0x8, struct.pack('<Q', self.MAT + 0x800))
+        mu.mem_write(self.OBJ + 0xc0, struct.pack('<Q', 0 if null else self.RES))
+        mu.mem_write(self.OBJ + 0x358, struct.pack('<i', idx))
+        mu.mem_write(self.MAT, struct.pack('<2f', 100.0, 50.0))
+        mu.reg_write(A.UC_ARM64_REG_X20, self.OBJ)
+        mu.reg_write(A.UC_ARM64_REG_X8, self.MAT)
+        mu.reg_write(A.UC_ARM64_REG_SP, self.STACK - 0x100)
+        keep = {r: 0x1111 * (i + 1) for i, r in enumerate((A.UC_ARM64_REG_X9, A.UC_ARM64_REG_X10, A.UC_ARM64_REG_X11, A.UC_ARM64_REG_X12, A.UC_ARM64_REG_X13,
+                                                           A.UC_ARM64_REG_X16, A.UC_ARM64_REG_X17))}
+        for r, v in keep.items(): mu.reg_write(r, v)
+        mu.reg_write(A.UC_ARM64_REG_Q1, struct.unpack('<I', struct.pack('<f', 60.0))[0])
+        mu.emu_start(self.BASE + off, self.BASE + self.END, count=3000)   # an unmapped read raises: the bounds keep every read in the resource
+        self.assertEqual(mu.reg_read(A.UC_ARM64_REG_PC), self.BASE + self.END)
+        for r, v in keep.items(): self.assertEqual(mu.reg_read(r), v)
+        return struct.unpack('<2f', mu.mem_read(self.MAT, 8))
+
+    def test_group_name_path(self):
+        b = 'd' * 32
+        spec = (f'{b},anchor,m0x{self.SITE:x},010500bd,x20,pos=x8:0x0:4,name={XC_PATH},layout=x20/*0x8/0x0:16,axes=xy;'
+                f'{b},pane,btl_hud,/party_plate,up;{b},pane,btl_hud,/arts_palette,down')
+        st, page = self.stubs(spec, b, 1.0)   # 280 along y
+        self.assertEqual(self.run_group(st, page, 0), (100.0, 60.0 + 280.0), 'party_plate: up')
+        self.assertEqual(self.run_group(st, page, 1), (100.0, 60.0 - 280.0), 'arts_palette: down')
+        self.assertEqual(self.run_group(st, page, 2), (100.0, 60.0), 'enemy_plate: no row')
+        for what, kw in (('index at the count', dict(idx=4)), ('negative index', dict(idx=-1)), ('a 2^24 offset', dict(idx=0, res=group_resource(rel=0x1000000))),
+                         ('null resource', dict(idx=0, null=True))):
+            self.assertEqual(self.run_group(st, page, **kw), (100.0, 60.0), f'{what}: no name, read as the empty name (no row here: left alone)')
+        centre = spec.replace(',axes=xy;', ',axes=xy,default=centre;')
+        st, page = self.stubs(centre, b, 1.0)
+        self.assertEqual(self.run_group(st, page, 0), (100.0, 60.0 + 560.0), 'default=centre and up')
+        self.assertEqual(self.run_group(st, page, 2), (100.0, 60.0 + 280.0), 'default=centre alone')
+        self.assertEqual(self.run_group(st, page, 7), (100.0, 60.0 + 280.0), 'no name: centred all the same')
 
     def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091):
         """default=centre, no name: the site is add x8, sp, #0x18 (or mov x8, sp) and the translation a matrix on the game's stack (pos=sp:);
