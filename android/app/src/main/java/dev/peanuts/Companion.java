@@ -188,7 +188,7 @@ public final class Companion {
                 }
                 // fall through: refused
             case ScreenPlace.FOLLOW:
-                Log.i(TAG, "the game stays on display " + g + " (display " + home + " refused it or is gone, or the game shares Home's task): the companion takes the other display");
+                Log.i(TAG, "the game stays on display " + g + " (display " + home + " refused it or is gone, or the game is not its task's root): the companion takes the other display");
                 home = Display.INVALID_DISPLAY;
                 movedHomeAt = 0;
                 if (allowed) { closeWindows(); show(game, decidingGameName, dm); }
@@ -282,15 +282,15 @@ public final class Companion {
 
     /**
      * A display came while the game runs on a screen of the device: with Play on the TV, a TV or monitor takes the game, as a console does when it is docked.
-     * Only a game in a task of its own can move (one Play on the TV or Swap screens started); a game in Home's task stays (moving it made a second game activity,
-     * ScreenPlace), and Android may show a copy of the built-in screen there until the next start
+     * Only a game in a task of its own can move (every start, since the game's task has an affinity of its own); a game whose activity is not its task's root
+     * stays (in Home's task, moving it made a second game activity, ScreenPlace), and Android may show a copy of the built-in screen there until the next start
      */
     private static void toTv(Activity game, int id) {
         DisplayManager dm = listenerDm;
         if (dm == null || stopped || away || game.isFinishing() || !PeanutsPrefs.tvPlay(game) || Screens.onTv(game)) return;
         Display d = dm.getDisplay(id);
         if (d == null || !d.isValid() || Screens.role(game, d) != ScreenRole.TV) return;
-        if (!game.isTaskRoot()) { Log.i(TAG, "a TV or monitor came: the game shares Home's task, so it stays on this screen and starts on the TV next time"); return; }
+        if (!game.isTaskRoot()) { Log.i(TAG, "a TV or monitor came: the game is not its task's root, so it stays on this screen and starts on the TV next time"); return; }
         if (!moveHome(game, id)) return;
         Log.i(TAG, "a TV or monitor came: the game moves there (" + Screens.describe(game, d) + ")");
         tvRun = true;
