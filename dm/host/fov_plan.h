@@ -59,7 +59,7 @@
 #include <math.h>
 #include <stdio.h>
 #define FOV_ROWS 128   // fold22: 32 was nearly full (Xenoblade Chronicles: Definitive Edition 30); the code after the page grows with the rows (FOV_CODE_BYTES)
-#define FOV_TEXT 16384
+#define FOV_TEXT 32768   // fold22: the rows of every build of a game (FOV_ROWS counts one build)
 #define FOV_SLOT_K 0
 #define FOV_SLOT_RAD 4
 #define FOV_SLOT_SHIFT 8
