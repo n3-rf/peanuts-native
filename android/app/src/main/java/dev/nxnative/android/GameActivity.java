@@ -2011,7 +2011,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static boolean startLandscape;   // the start's Fill shape was the landscape one whatever the orientation: a turn changes nothing
     private boolean shapeAskUp;   // the question up is the screen's (not the panel's)
     private static float startAspect;   // the window's width / height at this process's start, 0 before
-    private AlertDialog shapeAsk;
+    private android.app.Dialog shapeAsk;   // fold21: the in-game menus' card (dev.peanuts.ingame.AskCard), not an Android dialog
     private boolean askWasPaused;   // whether the game was paused before the question paused it
     private float shapeAsked;   // the shape the question was asked for, so one change asks once
     private float windowAspect() {
@@ -2032,7 +2032,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (sameShape(now, shapeAsked)) return;   // asked for this shape already (up, or answered Continue): once a change
         shapeAsked = now;
         Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", start) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + (startLandscape ? " now, both as landscape" : " now") + "): game paused, restart asked");
-        askRestart("The screen changed", "The game was started for the other screen shape. Restart it to fit this screen (unsaved progress is lost), or continue as it is.");
+        askRestart("The screen changed", "The game was set up for the other screen shape. Restart it to fit this one, or keep playing as it is.\nUnsaved progress is lost on restart.");
         shapeAskUp = true;
     }
     /** Pause, and ask: restart the game (what changed applies at the start) or continue as it is. Also the in-game panel's Display change on a run whose picture is fixed at the start */
@@ -2041,12 +2041,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         else askWasPaused = paused;   // the first question's: a second one while it is up keeps it
         shapeAskUp = false;
         pause();
-        shapeAsk = new AlertDialog.Builder(this).setTitle(title)
-                .setMessage(message)
-                .setCancelable(false)
-                .setPositiveButton("Restart the game", (d, w) -> { shapeAsk = null; restartGame(); })
-                .setNegativeButton("Continue", (d, w) -> { shapeAsk = null; if (!askWasPaused) unpause(); })
-                .show();
+        shapeAsk = dev.peanuts.ingame.AskCard.show(this, "display", title, message,
+                "Keep playing", () -> { shapeAsk = null; if (!askWasPaused) unpause(); },
+                "Restart", () -> { shapeAsk = null; restartGame(); });
     }
     /** Whether this run renders the screen-shaped image (Stray): its picture is fixed at the start, so Display changes need a restart */
     boolean runScreenRendering() { return runScreenRender != null; }

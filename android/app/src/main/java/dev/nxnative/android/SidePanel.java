@@ -774,7 +774,7 @@ final class SidePanel extends FrameLayout {
             // PEANUTS(personal build fold19): Fill is made at the start (owner 2026-12-02: one rule for every game): going into or out of Fill while the game runs pauses it
             // and asks to restart (Display is stored already) or continue as it is. Fit <-> Stretch stay live (the present only)
             if (canFill && live && (id == ID_FIT + 2) != fillRun && (id == ID_FIT + 2) != wasFill) {   // into or out of Fill against this run, once: Fit <-> Stretch after it does not ask again
-                close(); ga.askRestart("Restart to apply", "Fill is set up when the game starts. Restart it to apply " + (id == ID_FIT + 2 ? "Fill" : id == ID_FIT + 1 ? "Stretch" : "Fit") + " (unsaved progress is lost), or continue as it is."); }
+                close(); String mode = id == ID_FIT + 2 ? "Fill" : id == ID_FIT + 1 ? "Stretch" : "Fit"; ga.askRestart("Restart to apply " + mode, "Fill is set up when the game starts. Restart to apply " + mode + ", or keep playing as it is.\nUnsaved progress is lost on restart."); }
         });
         // PEANUTS end
         ss.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
