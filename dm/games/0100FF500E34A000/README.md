@@ -162,7 +162,8 @@ position recomputed every frame, but four things are missing.
 - No name on the object: a group's name is only in its resource, through 32-bit relative offsets and an index (res = [obj + 0xc0],
   R = res + u32[res + 0x3c], entry = R + u32[R] + 0x1c x s32[obj + 0x358], name = R + u32[entry + 0x18]: `LayerDataAccGrp::getGroupName`
   0x89df10). The row's name forms (a string in the object, a pointer chain, a 32-bit id) cannot reach it. **Since then:** the generic name path
-  (`name=@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63`, `dm/games/FILL-HUD-FOV.md`) reaches it; the two TopGrp rows carry it. Checked in Unicorn
+  (`name=@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63`, `dm/games/FILL-HUD-FOV.md`) reaches it; the TopGrp rows carried it for a while. Another reading of the layout files found a root's group name is always "top" (not checked here): the
+  block is told by its file instead, `layout=x19/*0xc0/id:0x3c` with the existing forms, so the rows no longer carry the path. Checked in Unicorn
   on main 1.1.2 with a synthetic group resource (no game data): `getGroupName` and `LayerAccGrpObj::getName` (0x89bfe0) give the names the path
   gives, and the stubs at 0x8bd59c / 0x8bd70c send those names' keys (the empty name's for an index at the count, a negative one, a 2^24 offset,
   a null resource). Only TopGrp keeps the group index at + 0x358 (`workGrpCreate` 0x8bbea8); TopDef and LayerObjLayout keep other things there.
