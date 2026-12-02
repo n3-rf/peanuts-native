@@ -59,7 +59,7 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 # centred. Code over the same dead function (0x26100 on, root = ml::WorkRoot::getWidth / getHeight, the render size):
 # - 0x26100: the layer's calls to grlib::CGLibState::setViewport (viewport and scissor from one rect: beginShader, resetViewPort, selectViewPort,
 #   setViewPort, setShaderMaskMode) move a copy of the rect by (root - band) / 2, unless the layer draws into a target of its own (+0x378 set).
-#   beginShader always sets it (its CBZ on +0x5a8 a NOP: the flag is 1 there anyway); endShader (its CBZ a NOP) puts back the whole render (0x26108).
+#   beginShader always sets it (its CBZ on +0x5a8 a NOP: endShader clears the flag, so its reset block now runs every frame); endShader (its CBZ a NOP) puts back the whole render (0x26108).
 # - 0x261e8 / 0x261fc / 0x26210: where the layer binds its default target again after drawing into one of its own (LayerObjTopFilter::finalRender,
 #   LayerObjTopMemObj::setupRender, LayerObjTopBitMaskObj::updateBitMaskTexture: getDefRenderTarget then CGLibRenderTarget::setRenderTarget();
 #   LayerShdManager::setupMainRenderTarget) or binds the main target with its depth (prepareFinalRender, right after beginShader), the whole-target
@@ -74,7 +74,9 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 # A root of exactly 1280x720 (Fill without the screen mode, where the word rows are written and the screen_reg rows keep the game's words) leaves
 # every rect and position as the game gave it, whatever the layer's target (a docked 1920x1080 included); only the two getters then say 1280x720.
 # Fit writes nothing. Not changed, may show on a phone: the layer filters (menu blur, LayerFilterObj::calcFilterUvParam: UVs 0..1 over the band) may
-# show the whole scene squeezed into the band. 158 aspect rows: ASP_ROWS 64 -> 256, ASP_TEXT 8192 -> 16384.
+# show the whole scene squeezed into the band. Accepted limits of the band: a world marker (name plate, damage number) of a point above or below
+# the band falls outside its viewport and is not drawn, and the target cursor stops at the band's edge; menus with 3D models (MenuModelView) draw
+# them over the whole render, so they look larger than the band's 2D around them. 158 aspect rows: ASP_ROWS 64 -> 256, ASP_TEXT 8192 -> 16384.
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
@@ -246,8 +248,8 @@ aspect_plan_untested	1
 # own shape on a screen taller than 16:9, 16/9 otherwise (fov_cam_values; the page is page-aligned, so [x16, #0x10]). So the widening depends on the
 # screen only: at Fit, or on a wider screen, every camera keeps its angle (within one float step), menu model views of their own shape included.
 # Then it stores the angle and calls updateViewMatrix itself. The game imports tanf and atan2f, not atanf: the fn_atanf row names two words over
-# the same dead function, FMOV S1,#1.0 then B atan2f (atan2f(y, 1) = atanf(y)). The fn_atanf row must come before the word rows at its address
-# (an fn_* row writes its expected word back, fov_plan_apply). Run in Unicorn on this main with the loader's own fov_plan_parse / fov_plan_apply
+# the same dead function, FMOV S1,#1.0 then B atan2f (atan2f(y, 1) = atanf(y)). An fn_* row only names a function and writes
+# nothing (fov_plan_apply, fold20), so the word rows at its address win in any order. Run in Unicorn on this main with the loader's own fov_plan_parse / fov_plan_apply
 # (both paths, fov 30-80, factor 1-3, 1280x720, 1008x912, 856x1072, 1464x624: within 0.001 degree; a 0.8-shaped camera at Fit kept at 40 degrees;
 # x19, x20, x29, sp kept; updateViewMatrix called with the camera and false). Three independent reviews of the words. None is rewritten by Peanuts
 # (main.changed.tsv, main.sites.tsv). Without DM_FOV_LIVE=1 these rows are not applied (the picture is then Hor-). No View height yet.
