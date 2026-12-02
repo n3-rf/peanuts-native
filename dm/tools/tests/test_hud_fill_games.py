@@ -36,8 +36,9 @@ def pane(magic, name, tx=0.0, ty=0.0, w=30.0, h=40.0, vis=1, extra=b''):
     return sec(magic, bytes([vis, 0, 255, 0]) + name.encode().ljust(24, b'\0') + bytes(8) + struct.pack('<10f', tx, ty, 0, 0, 0, 0, 1, 1, w, h) + extra)
 
 
-def part(name, layout, tx=0.0, ty=0.0, w=30.0, h=40.0):   # a prt1: the pane, then data ending with the layout it shows
-    return pane(b'prt1', name, tx, ty, w, h, extra=bytes(8) + (layout.encode() + b'\0').ljust(32, b'\0'))
+def part(name, layout, tx=0.0, ty=0.0, w=30.0, h=40.0, props=(), tail=b''):   # a prt1: the pane, its property count and magnify, the property table
+    table = b''.join(p.encode().ljust(24, b'\0') + bytes(16) for p in props)   # (0x28 each), the layout it shows, then the properties' data (tail)
+    return pane(b'prt1', name, tx, ty, w, h, extra=struct.pack('<I2f', len(props), 1, 1) + table + (layout.encode() + b'\0').ljust(32, b'\0') + tail)
 
 
 def head(magic, secs):
@@ -345,6 +346,38 @@ class Mk8(unittest.TestCase):
             g = Profile([('hud_fill', ['1152']), ('hud_fill_engine', ['mk8']), ('hud_fill_layout', ['UI/cmn/race.sarc']), *MK8_ROWS])
             self.assertEqual(hud_fill.make(str(d / 'romfs'), d / 'out', g), [(1152, 1)])
             self.assertEqual((d / 'out/1152/UI/cmn/race.sarc').read_bytes(), G.mk8(race, 1152, [], 'R', MR)[0])
+
+    def test_parts_name(self):   # fold14: the layout a part shows is read after its property table, not as the last xx_ string of the section
+        fl = flyt(*kids(part('L_SwitchBtnT_00', 'rc_L_SwitchBtnText_00', props=('T_BtnText_00',),
+                             tail=sec(b'txt1', bytes(4) + b'T_BtnText_00'.ljust(24, b'\0'))),   # the txt1 override after the name (read 'xt_00' before)
+                        part('L_Plain_00', 'rc_L_Plain_00'), part('L_Two_00', 'cm_L_Two_00', props=('T_A_00', 'N_B_00'))))
+        self.assertEqual(G.mk8_parts(fl), [('L_SwitchBtnT_00', 'rc_L_SwitchBtnText_00'), ('L_Plain_00', 'rc_L_Plain_00'), ('L_Two_00', 'cm_L_Two_00')])
+        # a part whose property table runs past its section: no name, not a piece of a property's
+        bad = bytearray(flyt(*kids(part('L_Bad_00', 'rc_L_Bad_00'))))
+        at = bytes(bad).index(b'L_Bad_00') - 4 + 0x4c; struct.pack_into('<I', bad, at, 50)
+        self.assertEqual(G.mk8_parts(bytes(bad)), [('L_Bad_00', '?')])
+
+    def test_live_rows(self):   # fold14: mk8_live: the stub's keys under the layout the game calculates, split-screen moves along x left out
+        def flyt_wh(w, h, *tree):
+            return head(b'FLYT', [sec(b'lyt1', bytes(4) + struct.pack('<4f', w, h, 0, 0)), pane(b'pan1', 'RootPane', w=w, h=h), *tree])
+        timer = sarc([('', flyt(*kids(pane(b'pan1', 'N_All_00', 0, 300), *kids(pane(b'pic1', 'P_A_00', 500, 0)))))], named=False)
+        page = sarc([('', flyt(*kids(part('L_Timer_00', 'rc_L_Timer_00', 0, 0, 1280, 720))))], named=False)
+        view = sarc([('', flyt_wh(640, 720, *kids(pane(b'pic1', 'P_Edge_00', 250, 300))))], named=False)
+        files = [('rc_L_Timer_00.szs', timer), ('rc_Page_X.szs', page), ('rc_RaceView_2P_Ml.szs', view)]
+        race = sarc([(n, hud_fill.yaz0_encode(d, b'\0\0\0\x80')) for n, d in files], align=0x80)
+        self.assertEqual(G.mk8_live(race, MR, own=()), {('rc_Page_X', 'L_Timer_00/N_All_00'): {'up'}, ('rc_Page_X', 'N_All_00/P_A_00'): {'right'},
+                                                         ('rc_RaceView_2P_Ml', 'RootPane/P_Edge_00'): {'up'}})
+        self.assertEqual(G.mk8_live(race, MR, own=('rc_L_Timer_00',))[('rc_L_Timer_00', 'RootPane/N_All_00')], {'up'}, 'a part the game also loads by itself')
+
+    def test_merge(self):   # fold14: mk8_merge: one row on a null pane for its children's same plain move; not for one child, a stretch, or the root
+        fl = flyt(*kids(pane(b'pan1', 'N_A', 0, -300), *kids(pane(b'pic1', 'P_1', -50, 0), pane(b'pic1', 'P_2', 50, 0)),
+                        pane(b'pan1', 'N_B', 0, 300), *kids(pane(b'pic1', 'P_3', 0, 0))))
+        down, st = {'down'}, {'stretch_x'}
+        self.assertEqual(G.mk8_merge({('L', 'N_A/P_1'): down, ('L', 'N_A/P_2'): down, ('L', 'N_B/P_3'): {'up'}}, {'L': fl}, ()),
+                         {('L', 'RootPane/N_A'): down, ('L', 'N_B/P_3'): {'up'}})
+        for rows in ({('L', 'N_A/P_1'): down, ('L', 'N_A/P_2'): {'up'}}, {('L', 'N_A/P_1'): st, ('L', 'N_A/P_2'): st},
+                     {('L', 'N_A/P_1'): down}, {('L', 'RootPane/N_A'): down, ('L', 'RootPane/N_B'): down}):
+            self.assertEqual(G.mk8_merge(rows, {'L': fl}, ()), rows)
 
     def test_engine_rows(self):
         self.assertEqual(hud_fill.engine(Profile([])), 'smo')
