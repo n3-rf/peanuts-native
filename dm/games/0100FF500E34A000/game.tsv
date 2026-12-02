@@ -51,15 +51,91 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 # apart, 1280x720, in grlib::CGLibDisplay::setup (0x727c88 / 0x727c8c, then CGLibDisplay::resize). With DM_SCREEN_RENDER=1 the four MOVZ take the screen
 # mode's render size (1008x912 on the Fold unfolded). No 16:9 float is used for the picture: the only three 16/9 constants in ro are a camera shake and
 # a menu message (read in a disassembler).
-# The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850) reads the target's size and draws every layout
-# at one scale, min(width / 1280, height / 720) (FMINNM, +0x5d8): it shrinks to the 16:9 width and is never stretched. But it is drawn from the
-# top-left corner (updatePosMatrixUniformBlock 0x8a7b30, calcLayerRenderView 0x8b8190: x = 2 s x - 1, y = 1 - 2 s (W/H) y, no centring term): on
-# the Fold unfolded (1008x912) the HUD fills rows 0-567 and the bottom 38 % stays empty; folded (1464x624) it fills columns 0-1110. 3D markers
-# (layer::LayerAccManager::getScreenPos, the 1280x720 layout at +0x5d0 / +0x5d4, ro 0x119b940) are squeezed into the same band. To fix next.
+# The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850, from LayerManager::finalRender) reads the
+# target's size (+0x580 / +0x584 of the draw info, kept at +0x5b0 / +0x5b4) and draws every layout at one scale, min(width / 1280, height / 720)
+# (FMINNM, +0x5d8), anchored at the top-left corner (about twelve functions build x = 2 s x - 1, y = 1 - 2 s (W/H) y): on the Fold unfolded the HUD
+# would fill rows 0-567 only. So the layer library is given the largest 16:9 image within the render (screen_reg W:s2 / H:s3 on beginShader's two
+# UCVTF: 1008x567 unfolded, 1109x624 folded; every layer reader of +0x5b0 / +0x5b4 / +0x5d8 / +0x5e4 / +0x5e8 follows) and draws into that band,
+# centred: its six calls to grlib::CGLibState::setViewport (viewport and scissor from one rect: beginShader, resetViewPort, selectViewPort,
+# setViewPort, setShaderMaskMode) go through code over the same dead function (0x26100) that adds ((root w, root h) - (+0x5b0, +0x5b4)) / 2 to a
+# copy of the rect (root: ml::WorkRoot::getWidth / getHeight, the render size), beginShader always sets it (its CBZ on +0x5a8 a NOP), and endShader
+# (its CBZ a NOP too) puts back the whole render (0x26108). 3D markers: layer::LayerAccManager::getScreenPos (0x89a870) turns the camera's NDC into
+# the 1280x720 layout; NDC x and y are multiplied by root / band (0x26194) first, so a marker stays on its object above and below the band.
+# A root of exactly 1280x720 (screen mode off: the word rows are written in Fit too, "word" being a live kind) leaves the rect as the game gave it and
+# the factors at 1, whatever the layer's target (a docked 1920x1080 included); without the screen mode the two screen_reg rows keep the game's words.
+# 71 aspect rows: ASP_ROWS went from 64 to 128. Not seen on a phone: the layer filters (menu blur,
+# LayerFilterObj::calcFilterUvParam) take UVs from +0x5b0 and may sample the band's place on a full-size texture.
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c8c	165a8052	h:w22
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x8c78b4	02d8217e	W:s2
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x8c78c0	03d8217e	H:s3
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26100	1509201e	e9031f2a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26104	3609201e	02000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26108	7f0e00b9	29008052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2610c	07092b1e	fd7bbda9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26110	7f4203f8	fd030091
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26114	7fc202f8	0000c03d
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26118	b7082b1e	010840f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2611c	a508201e	e007803d
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26120	664a042d	e11300f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26124	260a2b1e	cf251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26128	200a201e	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2612c	12092a1e	d1251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26130	f12a341e	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26134	a538301e	0b5a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26138	602a201e	00004b7a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2613c	c638361e	40020054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26140	a88b00f0	4201231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26144	032944fd	0300231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26148	a88b00d0	62040c6e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2614c	016544fd	a9010035
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26150	a88b00d0	e89d00f0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26154	7f1e00b9	089942f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26158	022145fd	080140f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2615c	a88b00d0	082540f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26160	722a00bd	03d942fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26164	046d46fd	42d4a30e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26168	711e002d	03f4030f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2616c	6556022d	42dc232e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26170	660a00bd	e30b40fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26174	601a00bd	42d4230e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26178	880a40f9	e20b00fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2617c	891a40b9	02000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26180	681a00f9	e20f00fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26184	668240ad	e0430091
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26188	693a00b9	aa0a1c94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2618c	6502c03d	fd7bc3a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26190	a88b00d0	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26194	670ec03d	e07bbfa9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26198	b038804e	b2251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2619c	a078804e	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a0	c578874e	b4251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a4	1140006e	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a8	1268854e	0b5a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ac	1338850e	00004b7a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b0	b440056e	20010054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b4	1240126e	4701231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b8	313a940e	30b145bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261bc	0078854e	e718301e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c0	c538874e	2108271e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c4	4742126e	0700231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c8	1240006e	30b545bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261cc	0042106e	e718301e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d0	063a854e	a508271e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d4	147a854e	e07bc1a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d8	103a850e	a308241e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261dc	b540056e	d9d12114
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7b94	2784f997	5b79dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7c14	0784f997	3b79dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7d3c	bd83f997	f178dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7e88	6a83f997	9e78dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7f84	2b83f997	5f78dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7ca0	e483f997	1a79dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7b48	88020034	1f2003d5
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8c7c4c	c8020034	1f2003d5
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	162ede17
 aspect_plan_untested	1
 # Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
 # then x / aspect). Every reader takes it from there: the projection, the clustered lights (ml::DrShdLgtClustered::updateCluster), the shadow
