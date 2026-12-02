@@ -392,34 +392,180 @@ def fovPlanOf = { String game ->
     }.join(';')
 }
 // PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane / hud_edge_at rows (dm/host/hud_anchor.h): the HUD placed live, no overlay.
-// "<build>,anchor,m0x<off>,<expected>,x<pane>,x<drawinfo>[,gate=w<n>][,axes=..]", "<build>,word,...", "<build>,pane,<layout>,<pane>,<a>+<b>", "<build>,edge_at,<y>,<x>"
+// "<build>,anchor,m0x<off>,<expected>,x<obj>,pos=..,name=..[,parent=..][,layout=..][,skip=..(up to 4)][,rows=..][,size=..][,gate=w<n>][,axes=..][,default=centre]
+// [,ydown=1][,scale=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<parent>/<pane>,<a>+<b>" (commas between the actions in the tsv), "<build>,edge_at,<y>,<x>"
 def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
+    // The same rules as dm/host/hud_anchor.h's parser, rule for rule (test_hud_anchor.py feeds one corpus of rows to both): a plan the host would refuse
+    // fails the build here instead of leaving the HUD at the centre on the device
+    def bad = { String what -> throw new GradleException("$game: invalid $what row") }
+    def num = { String t, long lim, long al -> // hud_num: 0x and lower-case hex, or decimal without a leading 0; at most lim, a multiple of al; null: refused
+        if (t == null || !(t ==~ /0x[0-9a-f]{1,10}|0|[1-9][0-9]{0,9}/)) return null
+        long v = t.startsWith('0x') ? Long.parseLong(t.substring(2), 16) : Long.parseLong(t)
+        v <= lim && v % al == 0 ? v : null }
+    def xreg = { String t -> def m = t =~ /^x(0|[1-9][0-9]?)$/; if (!m) return null; int r = m.group(1) as int; r > 30 || (r >= 9 && r <= 13) || r == 16 || r == 17 ? null : r }
+    def pair = { String t, long alim, long aal, long blim, long bdef -> // hud_pair: "<a>[:<b>]"
+        if (t.length() >= 32) return null
+        int c = t.indexOf(':')
+        if (c < 0) { if (bdef < 0) return null; def a = num(t, alim, aal); return a == null ? null : [a, bdef] }
+        def a = num(t.substring(0, c), alim, aal), b = num(t.substring(c + 1), blim, 1)
+        a == null || b == null ? null : [a, b] }
+    def tok = { String t, String sep -> t.split(java.util.regex.Pattern.quote(sep)).findAll { it } }   // strtok: empty parts skipped
+    def mhex = { String t -> t ==~ /m0x[0-9a-f]{1,8}/ ? Long.parseLong(t.substring(3), 16) : null }
+    def word8 = { String t -> t ==~ /[0-9a-f]{8}/ ? Long.parseLong(t[6..7] + t[4..5] + t[2..3] + t[0..1], 16) : null }   // the word's bytes in memory order
+    def pathOp = { String t, Map n -> // hud_path_op
+        if (n.ops.size() == 8) return false
+        if (t == 'b') { n.ops << 'b'; return true }
+        if (t.startsWith('*')) { if (num(t.substring(1), 32760, 8) == null) return false; n.ops << '*'; return true }
+        if (t.startsWith('+')) { def v = num(t.substring(1), 4095, 1); if (!v) return false; n.ops << '+'; return true }
+        if (t.startsWith('r')) { if (num(t.substring(1), 16380, 4) == null) return false; n.ops << 'r'; return true }
+        if (t.startsWith('br')) { if (num(t.substring(2), 16380, 4) == null) return false; n.ops << 'br'; return true }
+        if (t.startsWith('i')) {
+            int st = t.indexOf('*'), lt = st < 0 ? -1 : t.indexOf('<', st)
+            if (n.ops.contains('i') || st < 0 || lt < 0 || st - 1 >= 24 || lt - st - 1 >= 24) return false
+            if (num(t.substring(1, st), 16380, 4) == null || !num(t.substring(st + 1, lt), 65535, 1)) return false
+            def bd = t.substring(lt + 1)
+            if (bd.startsWith('b') ? num(bd.substring(1), 16380, 4) == null : !num(bd, 65535, 1)) return false
+            n.ops << 'i'; return true }
+        false }
+    def nameForm = { String t, long maxlim -> // hud_name_form: [form: 'inline' | 'ptr' | 'id' | 'path', max: <max>] or null
+        if (t.startsWith('@')) {
+            int c = t.lastIndexOf(':')
+            if (c < 0 || c >= 128) return null
+            def m = num(t.substring(c + 1), maxlim, 1), body = t.substring(1, c)
+            if (!m || !body || body.startsWith('.') || body.endsWith('.') || body.contains('..')) return null
+            def n = [form: 'path', max: m, ops: []]
+            return tok(body, '.').every { pathOp(it, n) } ? n : null }
+        if (t.startsWith('id:')) return num(t.substring(3), 16380, 4) == null ? null : [form: 'id', max: 4]
+        boolean ptr = t.startsWith('*')
+        def pr = pair(ptr ? t.substring(1) : t, ptr ? 32760 : 4095, ptr ? 8 : 1, maxlim, -1)
+        pr == null || !pr[1] ? null : [form: ptr ? 'ptr' : 'inline', max: pr[1]] }
+    def field = { String f, Map a -> // hud_anchor_field
+        int eq = f.indexOf('='); if (eq < 0) return false
+        def k = f.substring(0, eq), v = f.substring(eq + 1)
+        if (k == 'skip') {
+            int c = v.indexOf(':'); if (a.skips == 4 || c < 0 || c >= 16 || num(v.substring(0, c), 4095, 1) == null) return false
+            def w = v.substring(c + 1), kind = w.startsWith('eq') || w.startsWith('ne') ? 2 : 0
+            if (num(w.substring(kind), kind ? 255 : 7, 1) == null) return false
+            a.skips++; return true }
+        if (a.seen.contains(k)) return false
+        a.seen << k
+        switch (k) {
+        case 'gate': def m = v =~ /^w(0|[1-9][0-9]?)$/; return m && (m.group(1) as int) <= 30
+        case 'axes': return v in ['y', 'x', 'xy']
+        case 'pos':
+            def t = v
+            if (v.startsWith('sp:')) { a.preg = 31; t = v.substring(3) }
+            else if (v.startsWith('x')) { int c = v.indexOf(':'); if (c < 0 || c >= 32) return false; a.preg = xreg(v.substring(0, c)); if (a.preg == null) return false; t = v.substring(c + 1) }
+            def pr = pair(t, 16380, 4, 16380, 4); if (pr == null || pr[0] + pr[1] > 16380 || pr[1] % 4 || !pr[1]) return false
+            a.ty = pr[0] + pr[1]; return true
+        case 'name': a.name = nameForm(v, 63); return a.name != null
+        case 'parent': a.parent = num(v, 32760, 8); return a.parent != null
+        case 'rows': def pr = pair(v, 65520, 16, 65520, -1); if (pr == null || !pr[1] || pr[1] % 16 || pr[0] + pr[1] > 65520) return false; a.rowy = pr[0] + pr[1]; return true
+        case 'default': return v == 'centre'
+        case 'ydown': return v == '1'
+        case 'scale':
+            if (v.length() >= 96) return false
+            def parts = tok(v, '/'); if (parts.size() < 2 || parts.size() > 6) return false
+            if (parts[0].startsWith('m')) { a.smod = mhex(parts[0]); if (a.smod == null) return false }
+            else { a.sreg = xreg(parts[0]); if (a.sreg == null) return false }
+            if (!parts.subList(1, parts.size() - 1).every { it.startsWith('*') && num(it.substring(1), 32760, 8) != null }) return false   // (not [1..-2]: reversed for two parts)
+            def pr = pair(parts[-1], 16380, 4, 16380, 4); return pr != null && pr[0] + pr[1] <= 16380 && pr[1] % 4 == 0
+        case 'size': return num(v, 16376, 4) != null
+        case 'layout':
+            if (v.length() >= 160) return false
+            def parts = tok(v, '/'); if (parts.size() < 2 || parts.size() > 5) return false
+            a.lreg = xreg(parts[0]); if (a.lreg == null) return false
+            if (!parts.subList(1, parts.size() - 1).every { it.startsWith('*') && num(it.substring(1), 32760, 8) != null }) return false   // (not [1..-2]: reversed for two parts)
+            a.lname = nameForm(parts[-1], 64); return a.lname != null
+        }
+        false }
+    def used = { Map a, int r -> r == a.pane || r == a.preg || (a.lname && r == a.lreg) || (a.sreg != null && r == a.sreg) }
+    def siteOk = { long e, Map a -> // hud_site_ok: the site's word runs first in the stub
+        int t = e & 31, n = (e >> 5) & 31
+        def dest = { boolean hz -> hz && t == 31 ? true : t != 31 && !used(a, t) }
+        if ((e & 0x1f000000L) == 0x11000000L) return ((e >> 29) & 1) ? dest(true) : dest(false)
+        if ((e & 0x7fe0ffe0L) == 0x2a0003e0L) return dest(true)
+        if ((e & 0x1f000000L) == 0x12000000L) {
+            if ((e & 0x1f800000L) == 0x12000000L && n != 31) return false
+            return dest((e & 0x1f800000L) == 0x12800000L || ((e >> 29) & 3) == 3) }
+        if ((e & 0x3b000000L) == 0x18000000L || (e & 0x0a000000L) != 0x08000000L) return false
+        if ((e & 0x3f000000L) == 0x08000000L || (e & 0x3f200c00L) == 0x38200000L || (e & 0xbe000000L) == 0x0c000000L) return false
+        boolean pr = (e & 0x3a000000L) == 0x28000000L, vec = ((e >> 26) & 1) != 0
+        boolean load = pr ? ((e >> 22) & 1) != 0 : ((e >> 22) & 3) != 0
+        int op = (e >> 23) & 3
+        boolean wb = pr ? (op == 1 || op == 3) : ((e & 0x3b000000L) == 0x38000000L && ((e >> 21) & 1) == 0 && ((e >> 10) & 1) != 0)
+        int t2 = (e >> 10) & 31
+        if (load && !vec && ((t != 31 && used(a, t)) || (pr && t2 != 31 && used(a, t2)))) return false
+        !(wb && used(a, n)) }
+    def plan = [:].withDefault { [anchors: [], rows: [], words: 0, woffs: []] }   // per build
+    def ok = { String t -> t ==~ /[\x21-\x7e&&[^,;"\\]]*/ }   // a field the spec can carry (',' and ';' are its separators)
     anchors.each { c ->
-        if (c.size() < 6 || c.size() > 8 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /x[0-9]+/) || !(c[5] ==~ /x[0-9]+/)
-                || (c.size() > 6 && !c[6..-1].every { it ==~ /gate=w[0-9]+|axes=(y|x|xy)/ }) || (c.size() == 8 && c[6].substring(0, 4) == c[7].substring(0, 4)))
-            throw new GradleException("$game: invalid hud_anchor row")
+        if (c.size() < 7 || c.size() > 20 || !(c[1] ==~ /[0-9a-f]{32}/) || !c.every { ok(it) }) bad('hud_anchor')
+        def a = [seen: [], skips: 0, pane: xreg(c[4]), preg: null, ty: 0, rowy: -1, name: null, lname: null, lreg: null, sreg: null, smod: null, parent: null, off: mhex(c[2])]
+        if (a.pane == null || a.off == null || a.off % 4 || word8(c[3]) == null) bad('hud_anchor')
+        a.preg = a.pane
+        if (!c[5..-1].every { field(it, a) }) bad('hud_anchor')
+        if (!a.seen.contains('pos') || (a.name == null && (a.parent != null || !a.seen.contains('default'))) || !siteOk(word8(c[3]), a)) bad('hud_anchor')
+        if (a.preg == 31 && (a.ty + 176 > 16380 || (a.rowy >= 0 && a.rowy + 176 > 65520))) bad('hud_anchor')
+        if (a.smod != null) { long t = 0x10100000L - a.off + a.smod, d = (t >> 12) - 0x10000; if (t < 0 || d < -(1L << 20) || d >= (1L << 20)) bad('hud_anchor') }   // scale='s ADRP in reach (the parser's trial stub)
+        plan[c[1]].anchors << a
+        if (plan[c[1]].anchors.size() > 8) bad('hud_anchor (more than 8 for a build)')
         out << ([c[1], 'anchor'] + c[2..-1]).join(',')
     }
     tsvRows(game, 'hud_word').each { c ->
-        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /m0x[0-9a-f]+/) || !(c[3] ==~ /[0-9a-f]{8}/) || !(c[4] ==~ /[0-9a-f]{8}/)) throw new GradleException("$game: invalid hud_word row")
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || mhex(c[2]) == null || mhex(c[2]) % 4 || word8(c[3]) == null || word8(c[4]) == null) bad('hud_word')
+        if (++plan[c[1]].words > 8) bad('hud_word (more than 8 for a build)')
+        plan[c[1]].woffs << mhex(c[2])
         out << ([c[1], 'word'] + c[2..-1]).join(',')
     }
+    def acts = ['up', 'down', 'right', 'left', 'stretch_y', 'stretch_x', 'auto_y', 'auto_x']
     tsvRows(game, 'hud_pane').each { c ->
-        def acts = c.size() == 5 ? c[4].split(',') as List : []
-        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[\x21-\x7e&&[^,;"\\]]{1,63}/) || !(c[3] ==~ /[\x21-\x7e&&[^,;"\\\/]]{0,24}\/[\x21-\x7e&&[^,;"\\\/]]{1,24}/)
-                || acts.isEmpty() || !acts.every { it in ['up', 'down', 'left', 'right', 'auto_y', 'auto_x', 'stretch_y', 'stretch_x'] } || acts.unique(false).size() != acts.size()
-                || (acts.contains('up') && acts.contains('down')) || (acts.contains('left') && acts.contains('right')))
-            throw new GradleException("$game: invalid hud_pane row")
+        def ac = c.size() == 5 ? c[4].split(',', -1) as List : []
+        int sl = c.size() == 5 ? c[3].indexOf('/') : -1
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[\x21-\x7e&&[^,;"\\]]{1,64}/) || !(c[3] ==~ /[\x21-\x7e&&[^,;"\\\/]]{0,63}\/[\x21-\x7e&&[^,;"\\\/]]{0,63}/)
+                || ac.isEmpty() || !ac.every { it in acts } || ac.unique(false).size() != ac.size() || c[4].length() >= 128
+                || (ac.contains('up') && ac.contains('down')) || (ac.contains('left') && ac.contains('right')))
+            bad('hud_pane')
+        plan[c[1]].rows << [l: c[2] == '-' ? '' : c[2], p: c[3].substring(0, sl), n: c[3].substring(sl + 1), act: ac.sum { 1 << acts.indexOf(it) }]
         out << [c[1], 'pane', c[2], c[3], c[4].replace(',', '+')].join(',')
+    }
+    // per build, as hud_plan_parse: every pane row given by an anchor (hud_row_fits), keyed as each sums it (hud_key_as); one sum, one action set
+    def idText = { String t -> t ==~ /#[0-9a-fA-F]{8}/ }
+    def fnv = { long h, byte[] bs -> bs.each { b -> h = ((h ^ (b & 0xff)) * 0x01000193L) & 0xffffffffL }; h }
+    def el = { long h, String t, long max, boolean id ->
+        if (id && idText(t)) { long v = Long.parseLong(t.substring(1), 16); (0..3).each { k -> h = ((h ^ ((v >> (8 * k)) & 0xff)) * 0x01000193L) & 0xffffffffL }; return h }
+        def bs = t.getBytes('ISO-8859-1'); fnv(h, bs.length > max ? bs[0..<max] as byte[] : bs) }
+    def fits = { Map a, Map r ->
+        if ((a.lname == null) != !r.l || (a.name == null) != !r.n || (r.p && a.parent == null)) return false
+        if (r.l && (a.lname.form == 'id' ? !idText(r.l) : r.l.length() > a.lname.max)) return false
+        [r.p, r.n].every { e -> !e || (a.name.form == 'id' ? idText(e) : e.length() <= a.name.max) } }
+    plan.each { b, pl ->
+        if (pl.anchors.isEmpty()) bad('hud_pane or hud_word (no hud_anchor row of its build)')
+        def keys = [:]
+        pl.rows.each { r ->
+            def by = pl.anchors.findAll { fits(it, r) }
+            if (by.isEmpty()) bad('hud_pane (no hud_anchor row of its build gives its names: a part it has not, or longer than it reads)')
+            by.each { a ->
+                long h = el(0x811c9dc5L, r.l, 64, a.lname?.form == 'id'); h = ((h ^ 47) * 0x01000193L) & 0xffffffffL
+                h = el(h, r.p, 63, a.name?.form == 'id'); h = ((h ^ 47) * 0x01000193L) & 0xffffffffL
+                h = el(h, r.n, 63, a.name?.form == 'id'); if (!h) h = 1
+                if (keys.containsKey(h) && keys[h] != r.act) bad('hud_pane (two rows with one sum and other actions)')
+                keys[h] = r.act
+            }
+        }
+        if (pl.rows.size() > 1000 || keys.size() > 1000) bad('hud_pane (more than 1000 rows or keys for a build)')   // the host counts rows (HUD_PANES)
+        if (keys.isEmpty() && !pl.anchors.any { it.seen.contains('default') }) bad('hud_anchor (no pane to move, and no default=centre)')
+        if (pl.anchors.any { it.seen.contains('scale') } && !pl.anchors.every { it.seen.contains('scale') }) bad('hud_anchor (scale= on every anchor of a build or on none)')
+        def offs = pl.anchors.collect { it.off } + pl.woffs; if (offs.unique(false).size() != offs.size()) bad('hud_anchor or hud_word (two rows over one word)')
     }
     def builds = anchors.collect { it[1] }.unique()
     def edges = tsvRows(game, 'hud_edge_at')   // the engines' row (the 1280x720 frame's y, x) serves the stub's auto_y / auto_x too
     if (edges.size() > 1) throw new GradleException("$game: several hud_edge_at rows: one row")
     edges.each { c ->
         def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
-        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(v[0].toDouble() > 0 && v[0].toDouble() < 360 && v[1].toDouble() > 0 && v[1].toDouble() < 640))
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(Float.parseFloat(v[0]) > 0 && Float.parseFloat(v[0]) < 360 && Float.parseFloat(v[1]) > 0 && Float.parseFloat(v[1]) < 640))   // floats as the host's strtof rounds them
             throw new GradleException("$game: hud_edge_at row: <y> <x> in the 1280x720 frame, 0 < y < 360, 0 < x < 640")
         builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
     }
@@ -427,7 +573,7 @@ def hudPlanOf = { String game ->
     if (mins.size() > 1) throw new GradleException("$game: several hud_stretch_min rows: one row")
     mins.each { c ->
         def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
-        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(v[0].toDouble() <= 720 && v[1].toDouble() <= 1280))
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(Float.parseFloat(v[0]) <= 720 && Float.parseFloat(v[1]) <= 1280))
             throw new GradleException("$game: hud_stretch_min row: <height> <width> in the 1280x720 frame, at most 720 and 1280")
         builds.each { b -> out << [b, 'stretch_min', v[0], v[1]].join(',') }
     }

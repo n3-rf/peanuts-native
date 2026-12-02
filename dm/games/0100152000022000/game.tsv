@@ -175,8 +175,8 @@ hud_edge_at	136.8 243.2
 # creation (0x3ca44c, page_ldr_tall). This plan's page follows Fill, a fold and a turn live: after such a change the HUD is placed for the new shape on
 # the old layer, until the game is started again. No row here or in aspect_plan makes the layer live (0x3ce73c, which sets the 2D projection from the table,
 # does not update the views' matrices).
-hud_anchor	158c0c7399aabd7bf83795c2ef3484c7	m0x592dec	771640f9	x19	x21	gate=w22	axes=xy
-hud_anchor	158c0c7399aabd7bf83795c2ef3484c7	m0x592e2c	771640f9	x19	x21	gate=w22	axes=xy
+hud_anchor	158c0c7399aabd7bf83795c2ef3484c7	m0x592dec	771640f9	x19	pos=0x7c:16	rows=0x70:16	size=0x50	skip=0x58:6	parent=0x18	name=0xb8:24	layout=x21/*0xc0/*0x30:64	gate=w22	axes=xy
+hud_anchor	158c0c7399aabd7bf83795c2ef3484c7	m0x592e2c	771640f9	x19	pos=0x7c:16	rows=0x70:16	size=0x50	skip=0x58:6	parent=0x18	name=0xb8:24	layout=x21/*0xc0/*0x30:64	gate=w22	axes=xy
 # Layout::Calculate's AND W3,W20,#1 made MOV W3,#1 (every pane's matrix each frame): nn::ui2d's 0x591424, and the game's own Layout::Calculate 0x732600
 # (vtables 0x12bed58 and 0x12d5ee0, the same body) at 0x732658
 hud_word	158c0c7399aabd7bf83795c2ef3484c7	m0x591424	83020012	23008052

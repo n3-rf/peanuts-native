@@ -230,7 +230,7 @@ hud_capture	MainShortCut_00
 # nn::ui2d::Pane::Calculate 0x276a0: every path that leaves a world matrix (computed, from the user matrix) reaches 0x27ae4 MOV W22,#1 with x19 the pane and
 # x21 the DrawInfo (Layout::Calculate 0x25c64 keeps the Layout at DrawInfo + 0xc0, its lyt1 name at Layout + 0x30); bit 6 of the pane's flags (+0x58: the
 # game's own world matrix, reached without a new one) is left alone by the stub. The layer grows both ways here (page_ldp_h360 and page_ldr_w640 rows): axes=xy
-hud_anchor	cd57b23fa4bbad65803d9788c01821ee	m0x27ae4	36008052	x19	x21	axes=xy
+hud_anchor	cd57b23fa4bbad65803d9788c01821ee	m0x27ae4	36008052	x19	pos=0x7c:16	rows=0x70:16	size=0x50	skip=0x58:6	parent=0x18	name=0xb8:24	layout=x21/*0xc0/*0x30:64	axes=xy
 # Layout::Calculate's AND W3,W20,#1 (0x25c9c) made MOV W3,#1: every pane's matrix worked out each frame, so a pane that does not move follows a fold too
 hud_word	cd57b23fa4bbad65803d9788c01821ee	m0x25c9c	83020012	23008052
 # the game's own Layout::Calculate (0xf62598, the botw layouts' class) has the same AND at 0xf625e0

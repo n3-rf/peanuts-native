@@ -96,7 +96,7 @@ fov_plan	b424be150a8e7d78701cbe7a439d9ebf	fn_atanf	m0xa28ff0	b04900f0	b04900f0
 # DrawInfo + 0xc0 (str x21,[x19,#0xc0]), Layout::Build writes lyt1 + 0x1c at Layout + 0x30 (0x903344), the pane's name at + 0xb8 (SetName 0x908d20,
 # FindPaneByName 0x909320), its parent at + 0x18 and its world matrix at + 0x70 (0x909558): the offsets of Breath of the Wild 1.9.0. The 2D layer grows both
 # ways here (call_layer_w and call_layer_h rows above): axes=xy
-hud_anchor	b424be150a8e7d78701cbe7a439d9ebf	m0x9095d0	f6030032	x19	x21	axes=xy
+hud_anchor	b424be150a8e7d78701cbe7a439d9ebf	m0x9095d0	f6030032	x19	pos=0x7c:16	rows=0x70:16	size=0x50	skip=0x58:6	parent=0x18	name=0xb8:24	layout=x21/*0xc0/*0x30:64	axes=xy
 # [lu] Layout::Calculate's AND W3,W20,#1 (0x903d38) made MOV W3,#1: every pane's matrix worked out each frame, so a pane that does not move follows a fold too
 hud_word	b424be150a8e7d78701cbe7a439d9ebf	m0x903d38	83020012	23008052
 # [lu] eui's own Layout::Calculate (0xa19b00, al::EuiScreen's layouts) has the same AND at 0xa19b54 and calls the same Pane::Calculate

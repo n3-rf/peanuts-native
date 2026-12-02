@@ -111,17 +111,57 @@ or a turn changes the shape (`nxhost_aspect_set`, with live aspect rows): the HU
 and no overlay, and Prepare makes none (an older pack's overlay is left out).
 
 ```
-hud_anchor	<build>	m0x<off>	<expected>	x<pane>	x<drawinfo>	[gate=w<n>]	[axes=y|x|xy]
+hud_anchor	<build>	m0x<off>	<expected>	x<obj>	pos=[x<r>:|sp:]<off>[:<stride>]	name=<form>	[parent=<off>]	[layout=x<r>[/*<off>...]/<form>]
+		[skip=<off>:<bit>|eq<v>|ne<v> ...]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]	[default=centre]	[ydown=1]
+		[scale=m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]]
 hud_word	<build>	m0x<off>	<expected>	<new word>
 hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down left right auto_y auto_x stretch_y stretch_x
 ```
-- The site: the word after the world matrix is stored, reached by every path that leaves one, with the pane and the DrawInfo in registers (not x9-x13,
-  x16, x17). The word must be a load or store (not PC-relative) or a MOV-type immediate; it runs first in the stub. `gate=w<n>`: nothing when w<n> is 0.
-  `axes`: the layer growths the game's 2D rows draw (y by default). Panes whose flags (+0x58) have bit 6 (the game's own world matrix) are left alone.
+- The site: the word after the world matrix is stored, reached by every path that leaves one, with the pane (and what the layout key starts from) in
+  registers (not x9-x13, x16, x17). The word must be a load or store (not PC-relative), a MOV-type immediate, an ADD / SUB immediate or a MOV
+  register (not into SP); it runs first in the stub.
+  `gate=w<n>`: nothing when w<n> is 0. `axes`: the layer growths the game's 2D rows draw (y by default).
+- The host knows no UI library: the row declares where this one keeps what the stub reads (offsets `0x` and lower-case hex, or decimal without a leading 0; at most 20 fields a row). The build (`build.gradle` hudPlanOf) takes exactly the rows the host takes: a row the host would refuse fails the
+  build instead of leaving the HUD centred on the device (test_hud_anchor's parity corpus runs both). `pos`: the translation it moves, x at
+  `<off>`, y at `<off>+<stride>` (default 4, a vec2), in the object or in register `x<r>`. `name`: `<off>:<max>` a string in the object, `*<off>:<max>` a
+  pointer to one, `id:<off>` a 32-bit id (a `hud_pane` row names it `#<8 hex>`), or `@<op>[.<op>...]:<max>` a string found by a path (below). `parent`:
+  the pointer to the parent, whose name (same form) is the key's middle part. `layout`: from `x<r>`, through pointers (`*<off>`, a null one leaves the
+  object alone), then a name form (up to 64 characters).
+- A name path, for a library that keeps no name in the object (only in a resource, through offsets and an index): up to 8 ops between `.`, on a place `p`
+  and a base `b` that both start at the object (the start of the layout's path: where its `*<off>` steps end):
+
+  | op | does |
+  |---|---|
+  | `*<off>` | `p` = the pointer at `p + off` (8-aligned); a null one: no name |
+  | `+<off>` | `p` = `p + off` (1..4095) |
+  | `r<off>` | `p` = `p` + the u32 at `p + off` (4-aligned): an offset from where it is kept |
+  | `b` | `b` = `p` (remember this place) |
+  | `br<off>` | `p` = `b` + the u32 at `p + off`: an offset from the remembered place |
+  | `i<off>*<stride><<n>` or `i<off>*<stride><b<off2>` | `p` = `p` + stride (1..65535) x the u32 at the object's `+ off`, while it is under `n` (1..65535) or under the u32 at `b + off2`; else no name. At most one |
+
+  Then the string at `p` (at most `<max>` characters). A u32 offset of 2^24 or more is no name too; no name reads as the empty name (as a null
+  `*<off>:<max>`; for the layout: the object is left alone). Each read is a load the stub makes in the game's memory: the bounds and null checks are
+  what keeps it in the resource, so give the bound the data's own count where there is one. Xenoblade Chronicles' layer groups
+  (`layer::LayerDataAccGrp::getGroupName`: res = [obj + 0xc0], R = res + u32[res + 0x3c], entry = R + u32[R] + 0x1c x index (index = obj + 0x358, under
+  the count u32[R + 4]), name = R + u32[entry + 0x18]): `name=@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63`.
+- A layer whose origin is its top-left corner (Xenoblade Chronicles' `layer::`): `default=centre` moves every object by the growth half (+x, +y), so
+  the 16:9 frame stays in the middle and the layer keeps its target's size; `name` may then be left out (no `hud_pane` rows: every object centred).
+  `pos=sp:<off>`: a matrix on the game's stack. `scale=`: the translation's unit (the growth, in layout units, times the floats at `<off>` /
+  `<off>+<stride>`, found from a module word `m0x<off>` or `x<r>` through `*<off>` pointers). `ydown=1`: up is -y for the up / down actions.
+  `skip=<off>:<bit>`: left alone while that bit of the byte at `<off>` is set; `skip=<off>:eq<v>` / `skip=<off>:ne<v>`: while that byte is / is not
+  `<v>` (0..255). Up to 4 `skip` fields (any one leaves the object alone). `rows`: the two rows of 4 floats `stretch_*` scale (the translation's lanes kept); `size`: width,
+  height. Without `parent` / `layout` that part of the key is empty; without `rows` the stretch actions do nothing at that site. nn::ui2d, as the three
+  games' rows declare it: `pos=0x7c:16 rows=0x70:16 size=0x50 skip=0x58:6 parent=0x18 name=0xb8:24 layout=x21/*0xc0/*0x30:64` (bit 6 of the flags: the
+  game's own world matrix).
 - `hud_word`: Layout::Calculate's `AND W3,W20,#1` made `MOV W3,#1` (every matrix worked out each frame), so a pane that does not move follows a fold too.
   A game with its own Layout::Calculate (Breath of the Wild's 0xf62598) needs the same row there too.
   Safer still, and needed for Breath of the Wild (its layouts reach the root by other paths with the flag clear: the HUD did not follow a turn on the
   Fold): Pane::Calculate's own TBZ on that flag (0x2774c) made a NOP, so every shown pane is worked out each frame whoever calls it.
+- A `hud_pane` row is matched by the anchors that can give its names: its layout part is there exactly when the anchor has `layout=` (`-` for none),
+  its pane name exactly when it has `name=` (an empty one, `<layout> /`, is the object of an anchor without `name=`: with `default=centre` and a
+  layout id, `hud_pane <build> #0000fb65 / up,left` moves that root, every other root centred), its parent only with `parent=`; each no longer than
+  that anchor reads (layouts up to 64 characters, names up to 63). `#<8 hex>` is an id only for an anchor that reads one (`id:`); a row no anchor
+  can give is refused. Nameless `default=centre` anchors and named ones mix in one plan.
 - A pane is named by its layout, its parent's name (empty for the root) and its own: Parts sub-layouts are worked out under the host layout's name and
   repeat pane names (N_Pos_00, W_Base_00...). `stretch_*` scales the matrix's axes, not its translation (a picture under a moved parent keeps its place),
   and, with a `hud_stretch_min <height> <width>` row, only while the pane's own size (which size keys change; not its scale) is at least that tall
@@ -136,11 +176,12 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   too). The stub sends each layout/parent/pane the game works out, once each, and the log gets `hud_trace <layout> <parent>/<pane> <actions or ->`. Play
   through every screen (HUD, map, inventory, weapons, messages, names of places, shops, pause), then `dm/tools/hud_trace_report.py <log> --romfs <romfs>`
   lists the layouts shown with no row and their panes at an edge or full screen in the files. Every nn::ui2d pane passes there: nothing shown is missed.
-- nn::ui2d's fields, the same in the three games: DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its name, the pane's name + 0xb8,
-  its world matrix + 0x70 (3 rows of 4 floats), its size + 0x50 / + 0x54 (read in Breath of the Wild 1.9.0; in the two others by the same layout, not checked). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
+- nn::ui2d's fields, the same in the three nn::ui2d games (declared in each one's row): DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its
+  name, the pane's name + 0xb8, its world matrix + 0x70 (3 rows of 4 floats), its size + 0x50 / + 0x54 (read in Breath of the Wild 1.9.0; in the two
+  others by the same layout, not checked). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
   Super Mario Odyssey 1.4.1 m0x9095d0 in Pane::Calculate 0x909494 (MOV W22,#1 as ORR `f6030032`, x19, x21; AND m0x903d38 and eui's m0xa19b54), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
-  x19, x21, gate=w22; AND m0x591424 and the game's own Layout::Calculate's m0x732658). The three games have rows (`dm/games/0100000000010000/README.md`,
-  `dm/games/0100152000022000/README.md`); Mario Kart 8 Deluxe's 2D layer keeps its launch size, so a fold or a change of Fill needs a restart there.
+  x19, x21, gate=w22; AND m0x591424 and the game's own Layout::Calculate's m0x732658). The three nn::ui2d games have rows (`dm/games/0100000000010000/README.md`,
+  `dm/games/0100152000022000/README.md`), and Xenoblade Chronicles: Definitive Edition too (Monolith's layer library: `dm/games/0100FF500E34A000/README.md`); Mario Kart 8 Deluxe's 2D layer keeps its launch size, so a fold or a change of Fill needs a restart there.
 
 ## Field of view (`fov_plan`, live)
 
