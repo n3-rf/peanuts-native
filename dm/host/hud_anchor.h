@@ -34,7 +34,7 @@
 #define HUD_PANES 1000
 #define HUD_TABLE 2048   // entries, a power of two (at most half full)
 #define HUD_STUB_WORDS 192
-#define HUD_PAGE_BYTES 0x10000   // the header and the table (64 + 8 x HUD_TABLE bytes), the trace's seen set (0x8000) and ring (0xc000)
+#define HUD_PAGE_BYTES 0x20000   // the header and the table (64 + 8 x HUD_TABLE bytes), the trace's seen set (0x8000) and ring (0x18000)
 // the page: floats dx, dy (extra half width / height of the layer), qx, qy (width / 1280, height / 720), thresholds x, y, then u32 on, mask, the table
 #define HUD_SLOT_DX 0
 #define HUD_SLOT_DY 4
@@ -45,12 +45,14 @@
 #define HUD_SLOT_ON 24
 #define HUD_SLOT_MASK 28
 #define HUD_SLOT_TRACE 32   // DM_HUD_TRACE=1: every layout/parent/pane the stub sees, once each, into the ring for the host to log (hud_trace lines)
-#define HUD_SLOT_TIDX 36    // the ring's next entry (the stub's count)
-#define HUD_TRACE_SEEN 0x8000   // 4096 u32 keys already sent
-#define HUD_TRACE_RING 0xc000   // 512 entries of 32 bytes: key, sequence (index + 1, written last), the layout's name pointer, the pane
+#define HUD_SLOT_TIDX 36    // the ring's next entry (the stub's count, taken with LDAXR / STLXR)
+#define HUD_SLOT_TREAD 40   // the host's: entries read; the stub sends nothing while the ring is full (the key is not marked seen: it comes again)
+#define HUD_TRACE_SEEN 0x8000   // HUD_TRACE_SEEN_N u32 keys already sent
+#define HUD_TRACE_SEEN_N 16384
+#define HUD_TRACE_RING 0x18000   // 512 entries of 32 bytes: key, sequence (index + 1, written last), the layout's name pointer, the pane, its parent
 #define HUD_TRACE_N 512
 #define HUD_SLOT_TABLE 64
-_Static_assert(HUD_SLOT_TABLE + 8 * HUD_TABLE <= HUD_TRACE_SEEN && HUD_TRACE_SEEN + 4 * 4096 <= HUD_TRACE_RING && HUD_TRACE_RING + 32 * HUD_TRACE_N <= HUD_PAGE_BYTES, "the HUD page overlaps");
+_Static_assert(HUD_SLOT_TABLE + 8 * HUD_TABLE <= HUD_TRACE_SEEN && HUD_TRACE_SEEN + 4 * HUD_TRACE_SEEN_N <= HUD_TRACE_RING && HUD_TRACE_RING + 32 * HUD_TRACE_N <= HUD_PAGE_BYTES, "the HUD page overlaps");
 _Static_assert(2 * HUD_PANES <= HUD_TABLE, "the HUD table at most half full");
 #define HUD_DI_LAYOUT 0xc0
 #define HUD_LAYOUT_NAME 0x30
@@ -123,7 +125,7 @@ static inline int hud_site_ok(uint32_t e, const struct hud_anchor *a) {
     return t != a->pane && t != a->di && t != 31;
   }
   if ((e & 0x3b000000u) == 0x18000000u || (e & 0x0a000000u) != 0x08000000u) return 0;   // literal loads; anything not a load or store
-  if ((e & 0x3f000000u) == 0x08000000u || (e & 0xbe000000u) == 0x0c000000u) return 0;   // exclusives and atomics (a STXR the stub's accesses would fail), SIMD structure loads / stores (their write-back)
+  if ((e & 0x3f000000u) == 0x08000000u || (e & 0x3f200c00u) == 0x38200000u || (e & 0xbe000000u) == 0x0c000000u) return 0;   // exclusives and atomics (a STXR the stub's accesses would fail), SIMD structure loads / stores (their write-back)
   int pair = (e & 0x3a000000u) == 0x28000000u, vec = (e >> 26) & 1;
   int load = pair ? (int)((e >> 22) & 1) : (int)((e >> 22) & 3) != 0;
   int wb = pair ? (((e >> 23) & 3) == 1 || ((e >> 23) & 3) == 3) : ((e & 0x3b000000u) == 0x38000000u && !((e >> 21) & 1) && ((e >> 10) & 1));
@@ -347,38 +349,48 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
   w[i++] = 0x7100013fu;   // 2: cmp w9, #0
   w[i++] = 0x1a9f1529u;   // csinc w9, w9, wzr, ne (0 -> 1)
   {   // the trace: a key not yet in the seen set goes in it and into the ring (key, the layout's name pointer, the pane), the host logs it with names
-    unsigned t0, tl, t1, t2, t3, tn;
+    unsigned t0, tf, tl, t1, t2, t3, tn, tx;
     w[i++] = 0xb940220cu;   // ldr w12, [x16, #trace]
     t0 = i, w[i++] = 0x3400000cu;   // cbz w12, 9f
+    w[i++] = 0xb940260au;   // ldr w10, [x16, #tidx]
+    w[i++] = 0xb9402a0bu;   // ldr w11, [x16, #tread]
+    w[i++] = 0x4b0b014au;   // sub w10, w10, w11
+    w[i++] = 0x7108015fu;   // cmp w10, #512
+    tf = i, w[i++] = 0x54000002u;   // b.hs 9f (the ring full: this key comes again at a later frame)
     w[i++] = 0x91402211u;   // add x17, x16, #seen (0x8000)
-    w[i++] = 0x5282000cu;   // mov w12, #4096 (probes at most: a full set ends the search)
-    w[i++] = 0x12002d2au;   // and w10, w9, #0xfff
+    w[i++] = 0x5288000cu;   // mov w12, #16384 (probes at most: a full set ends the search)
+    w[i++] = 0x1200352au;   // and w10, w9, #0x3fff
     tl = i;
     w[i++] = 0xb86a5a2bu;   // ldr w11, [x17, w10, uxtw #2]
     w[i++] = 0x6b09017fu;   // cmp w11, w9
     t1 = i, w[i++] = 0x54000000u;   // b.eq 9f (sent already)
     t2 = i, w[i++] = 0x3400000bu;   // cbz w11, 8f
     w[i++] = 0x1100054au;   // add w10, w10, #1
-    w[i++] = 0x12002d4au;   // and w10, w10, #0xfff
+    w[i++] = 0x1200354au;   // and w10, w10, #0x3fff
     w[i++] = 0x7100058cu;   // subs w12, w12, #1
     w[i] = 0x54000001u | ((uint32_t)(tl - i) & 0x7ffff) << 5; i++;   // b.ne tl
     t3 = i, w[i++] = 0x14000000u;   // b 9f
     tn = i;
     w[i++] = 0xb82a5a29u;   // 8: str w9, [x17, w10, uxtw #2]
-    w[i++] = 0xb940260au;   // ldr w10, [x16, #tidx]
+    w[i++] = 0x9100920du;   // add x13, x16, #tidx
+    tx = i;
+    w[i++] = 0x885ffdaau;   // ldaxr w10, [x13] (UI calculated on several threads: each entry taken once)
     w[i++] = 0x1100054bu;   // add w11, w10, #1
-    w[i++] = 0xb900260bu;   // str w11, [x16, #tidx]
+    w[i++] = 0x880cfdabu;   // stlxr w12, w11, [x13]
+    w[i] = 0x3500000cu | ((uint32_t)(tx - i) & 0x7ffff) << 5; i++;   // cbnz w12, tx
     w[i++] = 0x1200214au;   // and w10, w10, #0x1ff
-    w[i++] = 0x91403211u;   // add x17, x16, #ring (0xc000)
+    w[i++] = 0x91406211u;   // add x17, x16, #ring (0x18000)
     w[i++] = 0x8b0a1631u;   // add x17, x17, x10, lsl #5
     w[i++] = 0xb9000229u;   // str w9, [x17]
     w[i++] = 0xf940000du | ((HUD_DI_LAYOUT / 8) << 10) | (D << 5);   // ldr x13, [D, #layout]
     w[i++] = 0xf940000du | ((HUD_LAYOUT_NAME / 8) << 10) | (13 << 5);   // ldr x13, [x13, #name]
     w[i++] = 0xf900062du;   // str x13, [x17, #8]
     w[i++] = 0xf9000a20u | P;   // str P, [x17, #16]
+    w[i++] = 0xf940000du | ((HUD_PANE_PARENT / 8) << 10) | (P << 5);   // ldr x13, [P, #parent]
+    w[i++] = 0xf9000e2du;   // str x13, [x17, #24] (the host reads no pointer out of a pane that may be gone)
     w[i++] = 0xd5033abfu;   // dmb ishst
     w[i++] = 0xb900062bu;   // str w11, [x17, #4] (the sequence, last)
-    hud_fix19(w, t0, i); hud_fix19(w, t1, i); hud_fix19(w, t2, tn); hud_fix26(w, t3, i);
+    hud_fix19(w, t0, i); hud_fix19(w, tf, i); hud_fix19(w, t1, i); hud_fix19(w, t2, tn); hud_fix26(w, t3, i);
     w[i++] = 0xb9400200u | ((HUD_SLOT_ON / 4) << 10) | 12;   // 9: ldr w12, [x16, #on]
     outs[nout++] = i, w[i++] = 0x3400000cu;   // cbz w12, out (tracing only)
   }
