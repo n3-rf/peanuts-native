@@ -373,6 +373,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** a Samsung Galaxy S26 Ultra (Snapdragon 8 Elite Gen 5; Android's mode: vsync rate 240, peak refresh rate 120; Turnip): 127 presents 16.67 or 25.00 ms apart, the grid "not known". With the figure folded (an earlier rule that only doubled it) the panel's grid was measured and frame generation's grid placed every generated image. `t_android_panel`: 120 to 30, 60 to 30 and 120 to 60 Hz keep the driver's figure; 240 to 30 and 240 to 24 Hz give 8.33 ms; no pair of figures gives one out of 5-25 ms.
 - **Not checked:** this rule on a phone (it is on by default, so a run with the system driver and with Turnip, and one on a 120 Hz phone without the 240 Hz vsync, are due before it is merged); a television or external display (the mode read is the game's own display's); a phone whose mode list has a 240 Hz vsync mode under a 30 Hz or 24 Hz mode (the fold then takes the smallest whole part of the mode's period from 5 ms).
 
+### The window's frame rate stayed after the vote was turned off live (Android)
+
+- **Symptom:** (Android) `DM_VK_FRAME_RATE=0` set while the game runs changes nothing: the panel stays at the rate the window was given (60 Hz for a 60 fps game) until the surface is made again, so an A/B of the vote in a running game compares it with itself.
+- **Cause:** `frame_rate` returned early when the switch was off and never took back a rate it had given; `ANativeWindow_setFrameRate` holds until it is called again or the surface goes.
+- **Fix:** with the switch off and a rate given, the window gets rate 0 with `ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT` (the NDK's "no preference", the system's choice), once, and the refresh period is read again. Off from the start, nothing is given and nothing is withdrawn. The lookup of `ANativeWindow_setFrameRate` is shared by both calls (`set_rate_get`). Set back to 1, the next present votes again. Only the surface's vote is withdrawn: a display mode the launcher asks for (`RunningDisplayMode`, `preferredDisplayModeId`) still stands, so keep it the same between the arms of an A/B. Test: `dm/tools/tests/test_vk_frame_rate_withdraw.py`.
+- **Found on:** reading `frame_rate` while setting up an A/B of the vote switched live in one run (every game, Android). After a withdrawal the overlay's pace line shows `0` as the window's rate.
+- **Not checked:** on a phone (the `window frame rate withdrawn` line and the panel's rate after it).
+
 ### Frame generation on a panel kept at 60 Hz
 
 - **Symptom:** (Android) with frame generation on, a 60 fps game runs at 30 fps where it would not generate (menus, title), and loads take longer in wall time: Donkey Kong Bananza reached its level 18 s later (mark 51.5 s against 33.4 s with frame generation off) at the same frame count. The level's own load time is unchanged. The log shows the swapchain refresh at 60.00 Hz although the window asked for 120.
