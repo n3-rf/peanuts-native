@@ -128,6 +128,15 @@ final class Profile {
             if ((row.contains(",fovy_keep,") || (row.contains(",cam_matrix,") && java.util.Arrays.asList(row.split(",")).contains("fill"))) && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;   // fold13x: fovy_keep
         return false;
     }
+    // PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane rows (build.gradle hudPlanOf, dm/host/hud_anchor.h): the HUD placed live, in place of the overlay
+    String hudPlan = "";
+    /** PEANUTS(personal build fold14): whether hud_anchor rows name this main build (null: not known, false) */
+    boolean hudPlanMatches(String mainBuild) {
+        if (hudPlan.isEmpty() || mainBuild == null) return false;
+        for (String row : hudPlan.split(";"))
+            if (row.startsWith(mainBuild + ",anchor,")) return true;
+        return false;
+    }
     /** Whether fov_plan rows name this main build (null: not known, false) */
     boolean fovPlanMatches(String mainBuild) {
         if (fovPlan.isEmpty() || mainBuild == null) return false;
@@ -732,6 +741,7 @@ final class Profile {
             p.threadTuning = c.length > 46 ? c[46] : "";   // PEANUTS: android_thread_tuning
             p.fovPlan = c.length > 47 ? c[47] : "";   // PEANUTS(personal build fold12): fov_plan
             p.hudFill = c.length > 48 && c[48].equals("1");   // PEANUTS(personal build fold13): hud_fill_layout rows
+            p.hudPlan = c.length > 49 ? c[49] : "";   // PEANUTS(personal build fold14): the HUD placed live (dm/host/hud_anchor.h)
             out.add(p);
         }
         return Collections.unmodifiableList(out);
