@@ -124,35 +124,39 @@ struct hud_name {
   uint8_t nop, ibase; uint16_t ilim;   // the path (HUD_NAME_PATH): its ops; i's bound: ibase 0 the constant ilim, 1 the u32 at b + ilim
   uint8_t op[HUD_NAME_OPS]; uint16_t arg[HUD_NAME_OPS], arg2[HUD_NAME_OPS];
 };
-// What a name of form n says for the object at obj, read here (the trace's host side; the stub reads it alike): the string, or NULL (no name). The id form
-// is not a string: NULL. Guest memory is read in place, as the stub does
-static inline const char *hud_name_walk(const struct hud_name *n, const uint8_t *obj) {
-  if (!obj) return NULL;
-  if (n->form == HUD_NAME_INLINE) return (const char *)obj + n->off;
-  if (n->form == HUD_NAME_PTR) return *(const char *const *)(obj + n->off);
-  if (n->form != HUD_NAME_PATH) return NULL;
-  const uint8_t *p = obj, *b = obj;
-  uint32_t u;
+// Reading a name on the host (the trace): rd reads guest memory and answers 0 when it could (the host's plat_mem_read: a pointer from a pane the
+// game freed meanwhile gives no name, not a fault); NULL reads in place (tests)
+typedef int (*hud_read_fn)(uint64_t addr, void *buf, size_t len);
+static inline int hud_rd(hud_read_fn rd, uint64_t a, void *b, size_t n) {
+  if (a < 0x1000) return -1;
+  if (rd) return rd(a, b, n);
+  memcpy(b, (const void *)(uintptr_t)a, n);
+  return 0;
+}
+// Where a name of form n is for the object at obj (the string's address; the id's for id:), as the stub finds it: 0 when there is none
+static inline uint64_t hud_name_at(const struct hud_name *n, uint64_t obj, hud_read_fn rd) {
+  uint64_t p = obj, b = obj, q;
+  uint32_t u, lim;
+  if (obj < 0x1000) return 0;
+  if (n->form == HUD_NAME_INLINE || n->form == HUD_NAME_ID) return obj + n->off;
+  if (n->form == HUD_NAME_PTR) return hud_rd(rd, obj + n->off, &q, 8) ? 0 : q;
+  if (n->form != HUD_NAME_PATH) return 0;
   for (unsigned k = 0; k < n->nop; k++) {
     switch (n->op[k]) {
-    case HUD_OP_DEREF: memcpy(&p, p + n->arg[k], sizeof p); if (!p) return NULL; break;
+    case HUD_OP_DEREF: if (hud_rd(rd, p + n->arg[k], &p, 8) || !p) return 0; break;
     case HUD_OP_ADD: p += n->arg[k]; break;
     case HUD_OP_REL: case HUD_OP_BREL:
-      memcpy(&u, p + n->arg[k], 4);
-      if (u >= HUD_REL_LIMIT) return NULL;
+      if (hud_rd(rd, p + n->arg[k], &u, 4) || u >= HUD_REL_LIMIT) return 0;
       p = (n->op[k] == HUD_OP_REL ? p : b) + u; break;
     case HUD_OP_MARK: b = p; break;
-    case HUD_OP_INDEX: {
-      uint32_t lim = n->ilim;
-      memcpy(&u, obj + n->arg[k], 4);
-      if (n->ibase) memcpy(&lim, b + n->ilim, 4);
-      if (u >= lim) return NULL;
+    case HUD_OP_INDEX:
+      lim = n->ilim;
+      if (hud_rd(rd, obj + n->arg[k], &u, 4) || (n->ibase && hud_rd(rd, b + n->ilim, &lim, 4)) || u >= lim) return 0;
       p += (uint64_t)n->arg2[k] * u; break;
-    }
-    default: return NULL;
+    default: return 0;
     }
   }
-  return (const char *)p;
+  return p;
 }
 // Where the game keeps the translation's unit (scale=): from a register or a module offset (an ADRP to it: a GOT entry, say), through pointers,
 // to two floats (x, then y at + stride) the layer's growth (layout units) is multiplied by
@@ -230,6 +234,18 @@ static inline void hud_name_text(char *out, size_t cap, int id, uint32_t v, cons
   if (s) for (; i < max && i + 1 < cap && s[i]; i++) out[i] = s[i] >= 0x20 && s[i] < 0x7f ? s[i] : '?';
   out[i] = 0;
 }
+// The name of form n for the object at obj as the trace logs it: the string (read whole, or byte by byte where the whole cannot be read), #<8 hex>
+// for an id, '' for none
+static inline void hud_name_read(char *out, size_t cap, const struct hud_name *n, uint64_t obj, hud_read_fn rd) {
+  char s[65] = {0};
+  uint32_t id = 0;
+  uint64_t a = hud_name_at(n, obj, rd);
+  unsigned max = n->max < 64 ? n->max : 64;
+  if (n->form == HUD_NAME_ID) { if (a && !hud_rd(rd, a, &id, 4)) hud_name_text(out, cap, 1, id, NULL, 0); else out[0] = 0; return; }
+  if (a && hud_rd(rd, a, s, max)) for (unsigned i = 0; i < max && !hud_rd(rd, a + i, s + i, 1) && s[i]; i++) {}
+  s[64] = 0;
+  hud_name_text(out, cap, 0, 0, a ? s : NULL, max);
+}
 static inline int hud_actions(const char *s, uint32_t *out) {
   static const char *names[8] = {"up", "down", "right", "left", "stretch_y", "stretch_x", "auto_y", "auto_x"};
   char buf[128];
@@ -303,7 +319,7 @@ static inline int hud_pair(const char *s, unsigned alim, unsigned aal, unsigned 
   memcpy(t, s, (size_t)(c - s)); t[c - s] = 0;
   return hud_num(t, alim, aal, x) && hud_num(c + 1, blim, 1, y);
 }
-// One op of a path (hud_name_walk's) into n
+// One op of a path (hud_name_at's) into n
 static inline int hud_path_op(const char *t, struct hud_name *n) {
   uint32_t x, y;
   unsigned k = n->nop;

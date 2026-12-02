@@ -1314,19 +1314,24 @@ static void hud_aspect_set(double shape) {
 // the rows miss by playing (dm/tools/hud_trace_report.py sorts a log). Names are read when logged: a pane freed meanwhile reads as stale.
 static const struct hud_plan *g_hud_trace_plan;
 static void hud_trace_name(char *out, size_t cap, const struct hud_name *n, const uint8_t *obj) {   // an object's name as its anchor declares it
-    uint32_t id = 0;
     if (!obj || n->form == HUD_NAME_NONE) { out[0] = 0; return; }
-    if (n->form == HUD_NAME_ID) memcpy(&id, obj + n->off, 4);
-    hud_name_text(out, cap, n->form == HUD_NAME_ID, id, hud_name_walk(n, obj), n->max);   // a path (@...) walked as the stub does (no name: empty)
+    hud_name_read(out, cap, n, (uint64_t)(uintptr_t)obj, plat_mem_read);   // through the kernel: a pane freed meanwhile reads as no name, not a fault
 }
 static void *hud_trace_thread(void *arg) {
     volatile uint32_t *pg = arg;
-    uint32_t last = 0, logged = 0;
+    uint32_t last = 0, logged = 0, lost = 0;
     for (;;) {
         uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
-        for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring never goes round
+        for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring goes round only in the overrun below
             volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
             uint32_t seq = __atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE);   // the sequence, the anchor whose names it is in its top 3 bits
+            uint32_t ahead = (seq - (last + 1)) & 0x1fffffffu;
+            if (ahead && ahead < 0x10000000u && ahead % HUD_TRACE_N == 0) {   // overwritten: two stubs passed the room check together at the full mark (it is
+                // not inside their LDAXR / STLXR), and the later one took the entry HUD_TRACE_N on, in this slot: this entry is lost, the later one is read
+                // when its turn comes. Waiting for this one would wait for ever
+                if (!lost++) LOG("[RED] hud_trace: the ring overran (several threads at once while full): an entry lost, its pane not logged (logged once)");
+                continue;
+            }
             if ((seq & 0x1fffffffu) != ((last + 1) & 0x1fffffffu)) break;   // a writer between its two stores: the next round
             uint32_t key = *(volatile uint32_t *)e;
             const char *lay = *(const char *volatile *)(e + 8);
@@ -1335,7 +1340,8 @@ static void *hud_trace_thread(void *arg) {
             char l[65], pa[64], pn[64], acts[96] = "-";
             if (an->lname.form == HUD_NAME_NONE) l[0] = 0;
             else if (an->lname.form == HUD_NAME_PATH) hud_trace_name(l, sizeof l, &an->lname, (const uint8_t *)lay);   // the stub sends a path's start
-            else hud_name_text(l, sizeof l, an->lname.form == HUD_NAME_ID, (uint32_t)(uintptr_t)lay, lay, an->lname.max);
+            else if (an->lname.form == HUD_NAME_ID) hud_name_text(l, sizeof l, 1, (uint32_t)(uintptr_t)lay, NULL, 0);   // the id itself
+            else { struct hud_name at = an->lname; at.form = HUD_NAME_INLINE; at.off = 0; hud_trace_name(l, sizeof l, &at, (const uint8_t *)lay); }   // the string's address
             hud_trace_name(pn, sizeof pn, &an->name, pane);
             hud_trace_name(pa, sizeof pa, &an->name, parent);
             const struct hud_plan *p = g_hud_trace_plan;

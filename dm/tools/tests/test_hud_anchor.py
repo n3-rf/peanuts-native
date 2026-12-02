@@ -48,7 +48,8 @@ int main(int argc, char **argv) {
     fclose(rf);
     uint8_t *rp = res; int32_t ix = atoi(argv[4]);
     memcpy(obj + 0xc0, &rp, 8); memcpy(obj + 0x358, &ix, 4);
-    const char *s = hud_name_walk(&n, obj);
+    uint64_t at = hud_name_at(&n, (uint64_t)(uintptr_t)obj, NULL);
+    const char *s = at ? (const char *)(uintptr_t)at : NULL;
     printf("%s\n", s ? s : "(none)");
     return 0;
   }
