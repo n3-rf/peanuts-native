@@ -34,8 +34,9 @@ class Wiring(unittest.TestCase):
         a = (JAVA / 'GameActivity.java').read_text()
         self.assertIn('runScreenRender = ScreenShape.screenRender(screenSw, screenAspect, screenOverlay, Profile.screenRegIn(', a)   # the host's decision on the final lines
         gs = (JAVA / 'GameSettings.java').read_text()
-        self.assertIn('if (fill && screenRenderable(a, g.titleId))', gs)   # offered only with screen_reg rows for the build
-        self.assertIn('Prefs.screenRender(a, id) && screenRenderable(a, id)', gs)
+        self.assertIn('return filling(a, id) && screenRenderable(a, id);', gs)   # fold18: one Fill, the screen-shaped image wherever screen_reg rows are for the build
+        self.assertNotIn('SCREEN_RENDER_NAME', gs)   # no separate Display choice
+        self.assertIn('return filling(a, id) && keepWidthable(a, id);', gs)   # fold18: one Fill, keep width wherever its rows are
         self.assertIn('p.screenRegMatches(mainBuild(a, id))', gs)
         self.assertIn('f[1].equals("screen_reg")', (JAVA / 'Profile.java').read_text())
         sp = (JAVA / 'SidePanel.java').read_text()
