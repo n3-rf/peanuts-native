@@ -273,23 +273,23 @@ int main(int argc,char **argv) {
             subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             subprocess.run([str(exe),rows[0][1],';'.join(','.join(r[1:]) for r in rows)],check=True)
     def test_xenoblade_rows(self):
-        """Personal build fold20: Xenoblade Chronicles: Definitive Edition 1.1.2's 144 aspect rows (more than the old ASP_ROWS 64 and ASP_TEXT 8192) parse and apply on an
+        """Personal build fold20: Xenoblade Chronicles: Definitive Edition 1.1.2's 158 aspect rows (more than the old ASP_ROWS 64 and ASP_TEXT 8192) parse and apply on an
         image holding their expected words: in the screen mode (1008x912) the two layer UCVTF become stubs that set s2 = 1008.0 and s3 = 567.0 (the
         largest 16:9 within the render) and the word rows are written; in Fit (shape 0) with the mode off the screen_reg words stay the game's."""
         tsv=(ROOT/'dm/games/0100FF500E34A000/game.tsv').read_text(encoding='utf-8')
         rows=[l.split('\t') for l in tsv.splitlines() if l.startswith('aspect_plan\t')]
-        self.assertEqual(len(rows),144)
+        self.assertEqual(len(rows),158)
         c=r"""
 #include <assert.h>
 #include <stdlib.h>
 #include "aspect_plan.h"
 int main(int argc,char **argv) {
- struct asp_plan p;assert(asp_plan_parse(argv[2],argv[1],&p)==144);
+ struct asp_plan p;assert(asp_plan_parse(argv[2],argv[1],&p)==158);
  uint64_t size=0xb40000,base=0x80000000ull,code=base+size;uint8_t *image=calloc(1,size);static uint32_t stubs[ASP_ROWS*ASP_STUB_WORDS];
  for (unsigned i=0;i<p.n;i++) if (p.row[i].kind=='W') memcpy(image+p.row[i].off,&p.row[i].expected,4);
  for (unsigned i=0;i<p.n;i++) if (p.row[i].kind=='G') memcpy(image+p.row[i].off,&p.row[i].expected,4);
  uint8_t *fresh=malloc(size);memcpy(fresh,image,size);
- p.screen_w=1008;p.screen_h=912;assert(asp_plan_apply_full(&p,image,size,1008.0/912.0,base,0,code,stubs)==144);
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_apply_full(&p,image,size,1008.0/912.0,base,0,code,stubs)==158);
  unsigned seen=0;
  for (unsigned i=0;i<p.n;i++) {
   uint32_t w;memcpy(&w,image+p.row[i].off,4);
@@ -300,7 +300,7 @@ int main(int argc,char **argv) {
   }
  }
  assert(seen==2);
- memcpy(image,fresh,size);p.screen_w=p.screen_h=0;assert(asp_plan_apply_full(&p,image,size,0,base,0,code,stubs)==144);
+ memcpy(image,fresh,size);p.screen_w=p.screen_h=0;assert(asp_plan_apply_full(&p,image,size,0,base,0,code,stubs)==158);
  for (unsigned i=0;i<p.n;i++) if (p.row[i].kind=='G') { uint32_t w;memcpy(&w,image+p.row[i].off,4);assert(w==p.row[i].expected); }
  return 0;
 }"""
