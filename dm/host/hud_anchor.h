@@ -11,12 +11,12 @@
 // Spec (DM_HUD_PLAN): rows between ';', fields between ',', each starting with the main build (32 hex); a row of another build is checked and left out:
 //   <build>,anchor,m0x<off>,<expected>,x<obj>,<field>[,<field>...]
 //            the site (a word that is neither PC-relative nor a branch, run first in the stub, which must not load the object's, the layout key's or
-//            the translation's register nor write back to it); x<obj> the object (pane) being worked out. Up to 4 rows. The fields say where the UI
+//            the translation's register nor write back to it); x<obj> the object (pane) being worked out. Up to 8 rows. The fields say where the UI
 //            library keeps what the stub reads: nothing of any library is built in, the profile declares it (offsets hex 0x.. or decimal):
-//     pos=[x<r>:]<off>[:<stride>]   the translation the stub moves: x at <off>, y at <off> + <stride> (default 4: a vec2), from the object or from
-//                                   register x<r> (a matrix the game builds elsewhere). nn::ui2d's world matrix (3 rows of 4 floats at + 0x70, the
+//     pos=[x<r>:|sp:]<off>[:<stride>]   the translation the stub moves: x at <off>, y at <off> + <stride> (default 4: a vec2), from the object, from
+//                                   register x<r> (a matrix the game builds elsewhere) or from the game's stack (sp:, its frame as the site sees it). nn::ui2d's world matrix (3 rows of 4 floats at + 0x70, the
 //                                   translation last in each): pos=0x7c:16. Required
-//     name=<form>                   the object's name in the key. Required. <form>: <off>:<max> a string kept in the object (at most <max>
+//     name=<form>                   the object's name in the key. Required, but with default=centre and no parent. <form>: <off>:<max> a string kept in the object (at most <max>
 //                                   characters, 1..63), *<off>:<max> a pointer to a string, id:<off> a 32-bit id or hash (a row names it #<8 hex>)
 //     parent=<off>                  a pointer to the parent object, whose name (the same <form>) is the key's middle part (none: '' for every object)
 //     layout=x<r>[/*<off>...]/<form>  the layout's (group's) name: from register x<r>, through up to 3 pointers (*<off>: the pointer at + <off>;
@@ -27,6 +27,12 @@
 //     size=<off>                    the object's width and height (floats, + 0 and + 4) the stretch floor compares (none: no floor)
 //     gate=w<n>                     the stub does nothing when w<n> is 0 (Mario Kart 8 Deluxe's two sites are reached by panes whose matrix is not new)
 //     axes=y|x|xy                   which of the layer's growths the game's 2D rows draw (y by default)
+//     default=centre                every object starts moved by the growth half (+x, +y: a layer whose origin is its top-left corner keeps the
+//                                   16:9 frame in the middle); a pane row's actions come on top. No name: every object is moved so
+//     ydown=1                       up is -y (a layer whose y grows downwards): the up / down actions swap their sign, the centre does not
+//     scale=m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]   the translation's unit: dx, dy (layout units) times the floats at <off> / <off> + <stride>
+//                                   (default 4), from the module's word at + <off> or register x<r>, through up to 4 pointers (a null one: left
+//                                   alone). None: layout units. Every anchor with scale=: the layer's own size is not needed (no aspect_plan rows)
 //   <build>,word,m0x<off>,<expected>,<new>          a word as it is (Layout::Calculate's AND W3,W20,#1 made MOV W3,#1: every pane recomputed)
 //   <build>,pane,<layout>,<parent>/<pane>,<action>[+<action>...]   up down left right auto_y auto_x stretch_y stretch_x (dm/tools/hud_anchor_rows.py)
 //            names up to 63 characters (and at most the anchors' <max>), #<8 hex> for an id
@@ -45,7 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define HUD_ANCHORS 4
+#define HUD_ANCHORS 8
 #define HUD_WORDS 8
 #define HUD_PANES 1000
 #define HUD_TABLE 2048   // entries, a power of two (at most half full)
@@ -82,6 +88,7 @@ _Static_assert(2 * HUD_PANES <= HUD_TABLE, "the HUD table at most half full");
 #define HUD_STRETCH_X 32u
 #define HUD_AUTO_Y 64u
 #define HUD_AUTO_X 128u
+#define HUD_CENTRE 256u   // default=centre: the stub's own bit (no row names it), moved by the layer's growth half on both axes
 // Where the stub reads a name: none, a string in the object (inline), a pointer to one, or a 32-bit id (hashed as its 4 bytes, a row names it #<8 hex>)
 #define HUD_NAME_NONE 0
 #define HUD_NAME_INLINE 1
@@ -89,6 +96,12 @@ _Static_assert(2 * HUD_PANES <= HUD_TABLE, "the HUD table at most half full");
 #define HUD_NAME_ID 3
 #define HUD_LSTEPS 3   // pointers from the layout key's register to its name
 struct hud_name { uint8_t form, max; uint16_t off; };
+// Where the game keeps the translation's unit (scale=): from a register or a module offset (an ADRP to it: a GOT entry, say), through pointers,
+// to two floats (x, then y at + stride) the layer's growth (layout units) is multiplied by
+#define HUD_PATH_NONE 0
+#define HUD_PATH_REG 1
+#define HUD_PATH_MOD 2
+struct hud_path { uint8_t kind, reg, n; uint16_t step[HUD_LSTEPS + 1], off, stride; uint32_t moff; };
 struct hud_anchor {
   uint64_t off; uint32_t expected; uint8_t pane, gate, axes;   // the object's register; gate 0xff: none; axes bit 0 y, bit 1 x
   uint8_t preg; uint16_t tx, ty;   // the translation: x at preg + tx, y at preg + ty
@@ -96,6 +109,8 @@ struct hud_anchor {
   uint8_t skip_bit, lreg, nl, tdesc;   // tdesc: the first anchor of the plan whose names are read alike (the trace's entries say which)
   uint16_t lstep[HUD_LSTEPS];
   struct hud_name name, lname;   // lname.form HUD_NAME_NONE: no layout key
+  uint8_t centre, ydown;   // default=centre: every object starts moved by the growth half (+x, +y), and one no row names is moved so; ydown: up is -y
+  struct hud_path scale;
 };
 struct hud_word { uint64_t off; uint32_t expected, word; };
 struct hud_plan {
@@ -105,6 +120,7 @@ struct hud_plan {
   float edge_y, edge_x;
   float min_y, min_x;   // stretch_min (0 0: no floor)
   uint8_t axes;   // the union of the anchors' axes
+  uint8_t own_scale;   // every anchor reads its unit from the game (scale=): the library sizes itself to its target, no aspect row needs to grow it
 };
 // FNV-1a over the layout's name, '/', the parent pane's name ('' for the root), '/', the pane's name: the stub's own sum; 0 is the empty slot's, so 1 stands
 // for it. A name "#<8 hex>" is an id (name=id:<off>): its 4 bytes, low first
@@ -164,13 +180,15 @@ static inline int hud_xreg(const char *f, uint8_t *r) {   // "x<n>", not the stu
   return 1;
 }
 // The registers the stub reads from: the object's, the translation's and the layout key's
-static inline int hud_reg_used(const struct hud_anchor *a, unsigned r) {
-  return r == a->pane || r == a->preg || (a->lname.form != HUD_NAME_NONE && r == a->lreg);
+static inline int hud_reg_used(const struct hud_anchor *a, unsigned r) {   // 31: SP when the translation is on the game's stack (pos=sp:)
+  return r == a->pane || r == a->preg || (a->lname.form != HUD_NAME_NONE && r == a->lreg) || (a->scale.kind == HUD_PATH_REG && r == a->scale.reg);
 }
 // Whether the site's word can run in the stub before it saves anything: a load or store that is not PC-relative and neither loads into nor writes back to
 // a register the stub reads from, or a MOV-type immediate (MOVZ, MOVN, ORR from WZR: MOV W22,#1) whose destination is none of them
 static inline int hud_site_ok(uint32_t e, const struct hud_anchor *a) {
   unsigned t = e & 31, n = (e >> 5) & 31;
+  if ((e & 0x1f000000u) == 0x11000000u) return !hud_reg_used(a, t) && (t != 31 || (e >> 29) & 1);   // ADD / SUB (immediate): not into SP (CMP / CMN go to XZR)
+  if ((e & 0x7fe0ffe0u) == 0x2a0003e0u) return !hud_reg_used(a, t);   // MOV (register): ORR from the zero register
   if ((e & 0x1f000000u) == 0x12000000u) {   // logical (immediate) or move wide (immediate)
     if ((e & 0x1f800000u) == 0x12000000u && n != 31) return 0;   // logical: only from the zero register
     return !hud_reg_used(a, t) && t != 31;
@@ -233,7 +251,8 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
   if (HUD_KEY("pos", 4)) {
     char t[32];
     const char *c = v[0] == 'x' ? strchr(v, ':') : NULL;
-    if (v[0] == 'x') {
+    if (!strncmp(v, "sp:", 3)) { a->preg = 31; v += 3; }   // a matrix on the game's stack (the stub's own frame is added)
+    else if (v[0] == 'x') {
       if (!c || (size_t)(c - v) >= sizeof t) return 0;
       memcpy(t, v, (size_t)(c - v)); t[c - v] = 0;
       if (!hud_xreg(t, &a->preg)) return 0;
@@ -249,6 +268,26 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
   if (HUD_KEY("rows", 64)) {
     if (!hud_pair(v, 65520, 16, 65520, -1, &x, &y) || !y || y % 16 || x + y > 65520) return 0;
     a->rowx = (int32_t)x; a->rowy = (int32_t)(x + y);
+    return 1;
+  }
+  if (HUD_KEY("default", 512)) { if (strcmp(v, "centre")) return 0; a->centre = 1; return 1; }
+  if (HUD_KEY("ydown", 1024)) { if (strcmp(v, "1")) return 0; a->ydown = 1; return 1; }
+  if (HUD_KEY("scale", 2048)) {   // m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]
+    char t[96], *save = NULL, *parts[HUD_LSTEPS + 3];
+    unsigned np = 0;
+    uint64_t mo;
+    if (strlen(v) >= sizeof t) return 0;
+    strcpy(t, v);
+    for (char *q = strtok_r(t, "/", &save); q; q = strtok_r(NULL, "/", &save)) { if (np == HUD_LSTEPS + 3) return 0; parts[np++] = q; }
+    if (np < 2) return 0;
+    if (parts[0][0] == 'm') {
+      if (!fpw_plan_hex(parts[0] + 1, &mo) || mo > 0xffffffffu) return 0;
+      a->scale.kind = HUD_PATH_MOD; a->scale.moff = (uint32_t)mo;
+    } else if (hud_xreg(parts[0], &a->scale.reg)) a->scale.kind = HUD_PATH_REG;
+    else return 0;
+    for (unsigned i = 1; i + 1 < np; i++) { if (parts[i][0] != '*' || !hud_num(parts[i] + 1, 32760, 8, &x)) return 0; a->scale.step[a->scale.n++] = (uint16_t)x; }
+    if (!hud_pair(parts[np - 1], 16380, 4, 16380, 4, &x, &y) || x + y > 16380 || y % 4) return 0;
+    a->scale.off = (uint16_t)x; a->scale.stride = (uint16_t)y;
     return 1;
   }
   if (HUD_KEY("size", 128)) { if (!hud_num(v, 16376, 4, &x)) return 0; a->size = (int32_t)x; return 1; }
@@ -275,7 +314,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
   if (!buf) return -1;
   memcpy(buf, spec, len + 1);
   int bad = 0, any = 0, edge = 0, smin = 0;
-  unsigned nmax = 63, lmax = 64, nlong = 0, llong = 0;   // the anchors' shortest name and layout <max>; the rows' longest names
+  unsigned nmax = 63, lmax = 64, nlong = 0, llong = 0, centre = 0;   // the anchors' shortest name and layout <max>; the rows' longest names
   char *save = NULL;
   for (char *line = strtok_r(buf, ";", &save); line && !bad; line = strtok_r(NULL, ";", &save)) {
     char *f[16] = {0}, *p = line;
@@ -297,7 +336,12 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
       if (nf < 7 || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &a.off) || (a.off & 3) || !fpw_plan_word(f[3], &a.expected) || !hud_xreg(f[4], &a.pane)) { bad = 1; break; }
       a.preg = a.pane;
       for (unsigned i = 5; i < nf && !bad; i++) if (!hud_anchor_field(f[i], &a, &seen)) bad = 1;
-      if (bad || !(seen & 4) || !(seen & 8) || !hud_site_ok(a.expected, &a)) { bad = 1; break; }
+      if (bad || !(seen & 4) || (!(seen & 8) && (a.parent >= 0 || !a.centre)) || !hud_site_ok(a.expected, &a)) { bad = 1; break; }   // no name: only for default=centre
+      if (a.preg == 31) {   // on the game's stack: past the stub's own 176 bytes
+        if (a.ty + 176u > 16380u || (a.rowy >= 0 && a.rowy + 176 > 65520)) { bad = 1; break; }
+        a.tx = (uint16_t)(a.tx + 176); a.ty = (uint16_t)(a.ty + 176);
+        if (a.rowx >= 0) { a.rowx += 176; a.rowy += 176; if (a.rowx % 16) { bad = 1; break; } }
+      }
       {   // the stub fits its words, whatever the fields (and the trace's ORR of a later anchor)
         uint32_t tmp[HUD_STUB_WORDS];
         a.tdesc = 3;
@@ -312,6 +356,8 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
           if (!memcmp(&o->name, &a.name, sizeof a.name) && !memcmp(&o->lname, &a.lname, sizeof a.lname) && o->parent == a.parent && o->lreg == a.lreg && o->nl == a.nl &&
               !memcmp(o->lstep, a.lstep, sizeof a.lstep)) { a.tdesc = (uint8_t)i; break; }
         }
+        out->own_scale = (uint8_t)((out->na ? out->own_scale : 1) && a.scale.kind != HUD_PATH_NONE);
+        if (a.centre) centre = 1;
         out->a[out->na++] = a; out->axes |= a.axes; any = 1;
         if (a.name.form != HUD_NAME_ID && a.name.max < nmax) nmax = a.name.max;
         if (a.lname.form != HUD_NAME_ID && a.lname.form != HUD_NAME_NONE && a.lname.max < lmax) lmax = a.lname.max;
@@ -351,7 +397,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
   }
   free(buf);
   if (bad || nlong > nmax || llong > lmax) return -1;   // a name longer than an anchor reads: its key could never match
-  if (any && !out->np) return -1;   // an anchor with no pane to move
+  if (any && !out->np && !centre) return -1;   // an anchor with no pane to move (default=centre moves every one)
   if (!any && (out->np || out->nw)) return -1;   // panes or words with no anchor
   return any;
 }
@@ -403,9 +449,14 @@ static inline void hud_fix19(uint32_t *w, unsigned at, unsigned to) { w[at] |= (
 static inline void hud_fix14(uint32_t *w, unsigned at, unsigned to) { w[at] |= ((uint32_t)(to - at) & 0x3fff) << 5; }   // TBZ
 static inline void hud_fix26(uint32_t *w, unsigned at, unsigned to) { w[at] |= (uint32_t)(to - at) & 0x3ffffff; }   // B
 // One axis: the translation at [B, #off], bits plus / minus / auto, the page's delta in s31 (y) or s30 (x)
-static inline unsigned hud_axis(uint32_t *w, unsigned i, unsigned B, unsigned off, unsigned bplus, unsigned bminus, unsigned bauto, unsigned sd, unsigned thr_slot) {
-  unsigned j1, j2, j3, j4;
+static inline unsigned hud_axis(uint32_t *w, unsigned i, unsigned B, unsigned off, unsigned bplus, unsigned bminus, unsigned bauto, unsigned sd, unsigned thr_slot, int centre) {
+  unsigned j0, j1, j2, j3, j4;
   w[i++] = hud_ldr_s(29, B, off);   // ldr s29, [B, #t]
+  if (centre) {
+    j0 = i, w[i++] = hud_tbz(8, 13, 0);   // tbz w13, #centre, 0f
+    w[i++] = 0x1e202800u | (sd << 16) | (29u << 5) | 29;   // fadd s29, s29, sd
+    hud_fix14(w, j0, i);
+  }
   j1 = i, w[i++] = hud_tbz(bplus, 13, 0);   // tbz w13, #plus, 1f
   w[i++] = 0x1e202800u | (sd << 16) | (29u << 5) | 29;   // fadd s29, s29, sd
   hud_fix14(w, j1, i);
@@ -454,6 +505,7 @@ static inline unsigned hud_name_addr(uint32_t *w, unsigned i, const struct hud_n
 // (to patch to the word after it) go in ex[]; returns the next word
 static inline unsigned hud_name_hash(uint32_t *w, unsigned i, const struct hud_name *n, unsigned *ex, unsigned *nex) {
   unsigned l;
+  if (n->form == HUD_NAME_NONE) return i;
   if (n->form == HUD_NAME_ID) {
     w[i++] = 0x52800080u | 12;   // mov w12, #4
     l = i;
@@ -479,7 +531,7 @@ static inline unsigned hud_name_hash(uint32_t *w, unsigned i, const struct hud_n
 // HUD_STUB_WORDS
 static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *a, uint64_t site, uint64_t page) {
   uint32_t w[HUD_STUB_WORDS + 64] = {0};
-  unsigned i = 0, P = a->pane, B = a->preg, D = a->lreg, gate = 0, has_gate = a->gate != 0xff, outs[16], nout = 0, l3, f1, s1, g1 = 0, g2 = 0, z, ex[4], nex;
+  unsigned i = 0, P = a->pane, B = a->preg, D = a->lreg, gate = 0, has_gate = a->gate != 0xff, outs[16], nout = 0, l3, f1, s1, miss = 0, g1 = 0, g2 = 0, z, ex[4], nex;
   unsigned pl = (unsigned)(page & 0xfff);
   w[i++] = a->expected;   // the site's own word
   if (has_gate) gate = i, w[i++] = 0x34000000u | a->gate;   // cbz w<gate>, tail
@@ -595,7 +647,10 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
       w[i++] = 0xf9000e2du;   // str x13, [x17, #24] (the host reads no pointer out of a pane that may be gone)
     } else w[i++] = 0xf9000e3fu;   // str xzr, [x17, #24]
     w[i++] = 0xd5033abfu;   // dmb ishst
-    if (a->tdesc) w[i++] = 0x3200016bu | (a->tdesc == 1 ? (2u << 16) : a->tdesc == 2 ? (1u << 16) : ((2u << 16) | (1u << 10)));   // orr w11, w11, #(tdesc << 30): which anchor's names
+    if (a->tdesc) {   // which anchor's names, in the sequence's top 3 bits
+      w[i++] = 0x52a0000cu | ((uint32_t)a->tdesc << 13 << 5);   // movz w12, #(tdesc << 13), lsl #16
+      w[i++] = 0x2a0c016bu;   // orr w11, w11, w12
+    }
     w[i++] = 0xb900062bu;   // str w11, [x17, #4] (the sequence, last)
     hud_fix19(w, t0, i); hud_fix19(w, tf, i); hud_fix19(w, t1, i); hud_fix19(w, t2, tn); hud_fix26(w, t3, i);
     w[i++] = 0xb9400200u | ((HUD_SLOT_ON / 4) << 10) | 12;   // 9: ldr w12, [x16, #on]
@@ -607,14 +662,37 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
   l3 = i;
   w[i++] = 0x8b2a4e2bu;   // add x11, x17, w10, uxtw #3
   w[i++] = 0x2940356bu;   // ldp w11, w13, [x11]
-  outs[nout++] = i, w[i++] = 0x3400000bu;   // cbz w11, out (not in the table)
+  if (a->centre) miss = i; else outs[nout++] = i;
+  w[i++] = 0x3400000bu;   // cbz w11, out (not in the table; default=centre: miss)
   w[i++] = 0x6b09017fu;   // cmp w11, w9
   f1 = i, w[i++] = 0x54000000u;   // b.eq found
   w[i++] = 0x1100054au;   // add w10, w10, #1
   w[i++] = 0x0a0c014au;   // and w10, w10, w12
   w[i] = 0x14000000u | ((uint32_t)(l3 - i) & 0x3ffffffu); i++;   // b l3
+  if (a->centre) {
+    hud_fix19(w, miss, i);
+    w[i++] = 0x5280000du;   // miss: mov w13, #0 (no row's actions)
+  }
   hud_fix19(w, f1, i);
-  w[i++] = 0x2d407e1eu;   // found: ldp s30, s31, [x16] (dx, dy)
+  if (a->centre) w[i++] = 0x321801adu;   // found: orr w13, w13, #0x100 (every object starts centred)
+  w[i++] = 0x2d407e1eu;   // ldp s30, s31, [x16] (dx, dy)
+  if (a->scale.kind != HUD_PATH_NONE) {   // the growth in the translation's own unit: times the two floats the game keeps (a null pointer on the way: out)
+    unsigned k = 0;
+    if (a->scale.kind == HUD_PATH_MOD) {
+      uint64_t t = site - a->off + a->scale.moff;
+      if (!(w[i] = hud_adrp(17, at + 4 * i, t))) return 0;
+      i++;
+      if (t & 0xfff) w[i++] = 0x91000231u | ((uint32_t)(t & 0xfff) << 10);   // add x17, x17, #lo12
+    } else w[i++] = 0xaa0003f1u | ((uint32_t)a->scale.reg << 16);   // mov x17, x<r>
+    for (; k < a->scale.n; k++) {
+      w[i++] = 0xf9400231u | ((uint32_t)(a->scale.step[k] / 8) << 10);   // ldr x17, [x17, #step]
+      outs[nout++] = i, w[i++] = 0xb4000011u;   // cbz x17, out
+    }
+    w[i++] = hud_ldr_s(26, 17, a->scale.off);   // ldr s26, [x17, #x]
+    w[i++] = hud_ldr_s(27, 17, (unsigned)a->scale.off + a->scale.stride);   // ldr s27, [x17, #y]
+    w[i++] = 0x1e3a0bdeu;   // fmul s30, s30, s26
+    w[i++] = 0x1e3b0bffu;   // fmul s31, s31, s27
+  }
   for (unsigned r = 2; r-- > 0;) {   // stretch_y (row y), then stretch_x (row x): the row scaled by the layer's growth, the translation's lanes kept
     int row = r ? a->rowy : a->rowx;
     if (row < 0) continue;
@@ -632,8 +710,8 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
     hud_fix14(w, s1, i);
     if (a->size >= 0) hud_fix19(w, r ? g1 : g2, i);
   }
-  i = hud_axis(w, i, B, a->ty, 0, 1, 6, 31, HUD_SLOT_TY);   // 2: y (s31: dy)
-  i = hud_axis(w, i, B, a->tx, 2, 3, 7, 30, HUD_SLOT_TX);   // x (s30: dx)
+  i = hud_axis(w, i, B, a->ty, a->ydown ? 1 : 0, a->ydown ? 0 : 1, 6, 31, HUD_SLOT_TY, a->centre);   // 2: y (s31: dy; ydown: up is -y)
+  i = hud_axis(w, i, B, a->tx, 2, 3, 7, 30, HUD_SLOT_TX, a->centre);   // x (s30: dx)
   for (unsigned k = 0; k < nout; k++) {   // out:
     if ((w[outs[k]] & 0x7e000000u) == 0x36000000u) hud_fix14(w, outs[k], i); else hud_fix19(w, outs[k], i);
   }

@@ -1326,12 +1326,12 @@ static void *hud_trace_thread(void *arg) {
         uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
         for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring never goes round
             volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
-            uint32_t seq = __atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE);   // the sequence, the anchor whose names it is in its top 2 bits
-            if ((seq & 0x3fffffffu) != ((last + 1) & 0x3fffffffu)) break;   // a writer between its two stores: the next round
+            uint32_t seq = __atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE);   // the sequence, the anchor whose names it is in its top 3 bits
+            if ((seq & 0x1fffffffu) != ((last + 1) & 0x1fffffffu)) break;   // a writer between its two stores: the next round
             uint32_t key = *(volatile uint32_t *)e;
             const char *lay = *(const char *volatile *)(e + 8);
             const uint8_t *pane = *(const uint8_t *volatile *)(e + 16), *parent = *(const uint8_t *volatile *)(e + 24);
-            const struct hud_anchor *an = &g_hud_trace_plan->a[seq >> 30 < g_hud_trace_plan->na ? seq >> 30 : 0];
+            const struct hud_anchor *an = &g_hud_trace_plan->a[seq >> 29 < g_hud_trace_plan->na ? seq >> 29 : 0];
             char l[65], pa[64], pn[64], acts[96] = "-";
             if (an->lname.form == HUD_NAME_NONE) l[0] = 0;
             else hud_name_text(l, sizeof l, an->lname.form == HUD_NAME_ID, (uint32_t)(uintptr_t)lay, lay, an->lname.max);
@@ -1369,7 +1369,8 @@ static void hud_apply_plan(module_t *m) {
     int place = 1;
     if (!shape && !(lv && !strcmp(lv, "1"))) place = 0;   // 16:9 and nothing that could follow later: the game as shipped
     else if (!shape && !g_asp_live) place = 0;   // Fit, and layers that cannot follow later: nothing to place (and no matrix worked out each frame for nothing)
-    else if (!g_asp_layers) { LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
+    else if (!g_asp_layers && !p.own_scale) {   // own_scale: every anchor reads its unit from the game (scale=): the library sizes itself to its target
+        LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
     if (!place && !trace) return;
     uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(0x4000) : NULL;
     if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }

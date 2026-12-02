@@ -5,6 +5,8 @@
   generator itself, built from git, with the profiles of that commit).
 - A layout descriptor that is not nn::ui2d's (an id for a name, a translation as a vec2 in another register's matrix, a layout name in a resource,
   no parent, no flags, no stretch rows): the stub is run in Unicorn and moves the object it names, and only it.
+- default=centre with no name (a matrix on the game's stack, the unit read through scale=), run in Unicorn: every object moved by the growth half
+  times the unit, a skipped one and 16:9 left alone.
 - Malformed rows are refused, the trace's names (strings or ids) give back the stub's key.
 """
 import hashlib
@@ -205,9 +207,10 @@ class HudAnchor(unittest.TestCase):
                 f'{b},anchor,m0x30,f6030032,x19,{full};{b},pane,L,/P,up')
         out = run(self.exe, 'emu', self.spec_file('t.txt', spec), b, 0, 0x80000000, 0x84000000, 0x84010000, self.d / 'pg.bin').splitlines()
         self.assertEqual(out[0], 'parse 1 3', 'every field at once still fits the stub')
-        orr = lambda l: [w for w in l.split()[3:] if (int(w, 16) & 0xff80ffff) == 0x3200016b]
+        orr = lambda l: [w for w in l.split()[3:] if w == '2a0c016b']
+        movz = lambda l: [w for w in l.split()[3:] if (int(w, 16) & 0xffe0001f) == 0x52a0000c]
         self.assertEqual([len(orr(l)) for l in out[1:]], [0, 0, 1], 'names read alike: the first anchor\'s; read otherwise: its own index in the trace')
-        self.assertEqual(orr(out[3]), ['3201016b'], 'orr w11, w11, #0x80000000: anchor 2')
+        self.assertEqual(movz(out[3]), ['52a8000c'], 'movz w12, #0x4000, lsl #16 (2 << 29): anchor 2')
 
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
@@ -306,6 +309,57 @@ class HudAnchorEmu(unittest.TestCase):
         self.assertEqual(self.run_site(st, page, 0x2b, layout=b'other'), (100.0 + 224.0, 60.0), 'right')
         st, page = self.stubs(spec, b, 0)   # 16:9: nothing
         self.assertEqual(self.run_site(st, page, 0x2a), (100.0, 60.0))
+
+    def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091):
+        """default=centre, no name: the site is add x8, sp, #0x18 (or mov x8, sp) and the translation a matrix on the game's stack (pos=sp:);
+        the unit (scale=) two floats at + 0x5c0 of the object, found from a pointer in the module (m0x800 -> + 0 -> + 0x10 -> it) or from x19"""
+        mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
+        for a, n in ((self.BASE, 0x10000), (self.CODE, 0x10000), (self.PAGE, len(page)), (self.OBJ, 0x1000), (self.RES, 0x1000), (self.STACK - 0x10000, 0x10000)):
+            mu.mem_map(a, n)
+        mu.reg_write(A.UC_ARM64_REG_CPACR_EL1, 3 << 20)
+        (off, words), = st
+        mu.mem_write(self.BASE + off, struct.pack('<I', sp_word))
+        mu.mem_write(self.CODE, struct.pack(f'<{len(words)}I', *words))
+        mu.mem_write(self.BASE + off, struct.pack('<I', 0x14000000 | (((self.CODE - (self.BASE + off)) // 4) & 0x3ffffff)))
+        mu.mem_write(self.PAGE, page)
+        mu.mem_write(self.BASE + 0x800, struct.pack('<Q', self.RES))
+        mu.mem_write(self.RES + 0x10, struct.pack('<Q', self.OBJ))
+        mu.mem_write(self.OBJ + 0x5c0, struct.pack('<2f', *unit))
+        mu.mem_write(self.OBJ + 0xad, bytes([skip]))
+        sp = self.STACK - 0x100
+        mu.mem_write(sp + 0x18, struct.pack('<6f', 100.0, 60.0, 1.0, 0.0, 0.0, 1.0))
+        mu.reg_write(A.UC_ARM64_REG_X19, self.OBJ)
+        mu.reg_write(A.UC_ARM64_REG_SP, sp)
+        mu.reg_write(A.UC_ARM64_REG_X8, 0x5555)
+        mu.emu_start(self.BASE + off, self.BASE + off + 4, count=2000)
+        self.assertEqual(mu.reg_read(A.UC_ARM64_REG_SP), sp)
+        self.assertEqual(mu.reg_read(A.UC_ARM64_REG_X8), sp + 0x18 if sp_word == 0xe8630091 else sp, 'the site\'s own instruction ran')
+        return struct.unpack('<6f', mu.mem_read(sp + 0x18, 24))
+
+    def test_centre_default(self):
+        b = 'c' * 32
+        row = f'{b},anchor,m0x{self.SITE:x},e8630091,x19,pos=sp:0x18,default=centre,skip=0xad:3,scale=m0x800/*0x0/*0x10/0x5c0:4,axes=xy'
+        st, page = self.stubs(row, b, 1.0)   # taller: 280 along y (layout units), times the unit
+        self.assertEqual(self.run_centre(st, page)[:3], (100.0, 60.0 + 280.0 * 0.25, 1.0), 'every object moved by the growth half, in the unit\'s scale')
+        self.assertEqual(self.run_centre(st, page, skip=8)[:2], (100.0, 60.0), 'skip bit set: left alone')
+        st, page = self.stubs(row, b, 2.4)
+        self.assertEqual(self.run_centre(st, page)[:2], (100.0 + 224.0 * 0.5, 60.0))
+        st, page = self.stubs(row.replace('axes=xy', 'axes=xy,ydown=1'), b, 1.0)
+        self.assertEqual(self.run_centre(st, page)[:2], (100.0, 60.0 + 280.0 * 0.25), 'ydown turns only the up / down rows: the centre is +y either way')
+        st, page = self.stubs(row, b, 0)
+        self.assertEqual(self.run_centre(st, page)[:2], (100.0, 60.0), '16:9: nothing')
+        st, page = self.stubs(row.replace('e8630091', 'e8030091'), b, 1.0)
+        self.assertEqual(self.run_centre(st, page, sp_word=0xe8030091)[:2], (100.0, 60.0 + 70.0), 'a mov x8, sp site')
+        st, page = self.stubs(row.replace('scale=m0x800/*0x0/*0x10/0x5c0:4', 'scale=x19/0x5c0:4'), b, 1.0)
+        self.assertEqual(self.run_centre(st, page)[:2], (100.0, 60.0 + 70.0), 'the unit from a register')
+        for bad in (row.replace(',default=centre', ''),   # no name, no default
+                    row + ',parent=0x18',   # a parent needs a name
+                    row.replace('e8630091', 'ff430091'),   # add sp, sp, #0x10: moves the stack
+                    row.replace('scale=m0x800/*0x0/*0x10/0x5c0:4', 'scale=m0x800/0x5c2:4'),   # a float not 4-aligned
+                    row.replace('default=centre', 'default=left')):
+            (self.d / 'bad.txt').write_text(bad + '\n', encoding='utf-8')
+            out = run(self.exe, 'emu', self.d / 'bad.txt', b, 0, self.BASE, self.CODE, self.PAGE, self.d / 'pg.bin').splitlines()[0]
+            self.assertTrue(out.startswith('parse -1 '), (bad, out))
 
 
 if __name__ == '__main__':

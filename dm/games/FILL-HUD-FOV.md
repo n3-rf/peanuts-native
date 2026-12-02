@@ -111,18 +111,24 @@ or a turn changes the shape (`nxhost_aspect_set`, with live aspect rows): the HU
 and no overlay, and Prepare makes none (an older pack's overlay is left out).
 
 ```
-hud_anchor	<build>	m0x<off>	<expected>	x<obj>	pos=[x<r>:]<off>[:<stride>]	name=<form>	[parent=<off>]	[layout=x<r>[/*<off>...]/<form>]
-		[skip=<off>:<bit>]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]
+hud_anchor	<build>	m0x<off>	<expected>	x<obj>	pos=[x<r>:|sp:]<off>[:<stride>]	name=<form>	[parent=<off>]	[layout=x<r>[/*<off>...]/<form>]
+		[skip=<off>:<bit>]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]	[default=centre]	[ydown=1]
+		[scale=m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]]
 hud_word	<build>	m0x<off>	<expected>	<new word>
 hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down left right auto_y auto_x stretch_y stretch_x
 ```
 - The site: the word after the world matrix is stored, reached by every path that leaves one, with the pane (and what the layout key starts from) in
-  registers (not x9-x13, x16, x17). The word must be a load or store (not PC-relative) or a MOV-type immediate; it runs first in the stub.
+  registers (not x9-x13, x16, x17). The word must be a load or store (not PC-relative), a MOV-type immediate, an ADD / SUB immediate or a MOV
+  register (not into SP); it runs first in the stub.
   `gate=w<n>`: nothing when w<n> is 0. `axes`: the layer growths the game's 2D rows draw (y by default).
 - The host knows no UI library: the row declares where this one keeps what the stub reads (offsets hex or decimal). `pos`: the translation it moves, x at
   `<off>`, y at `<off>+<stride>` (default 4, a vec2), in the object or in register `x<r>`. `name`: `<off>:<max>` a string in the object, `*<off>:<max>` a
   pointer to one, `id:<off>` a 32-bit id (a `hud_pane` row names it `#<8 hex>`). `parent`: the pointer to the parent, whose name (same form) is the key's
   middle part. `layout`: from `x<r>`, through pointers (`*<off>`, a null one leaves the object alone), then a name form (up to 64 characters).
+- A layer whose origin is its top-left corner (Xenoblade Chronicles' `layer::`): `default=centre` moves every object by the growth half (+x, +y), so
+  the 16:9 frame stays in the middle and the layer keeps its target's size; `name` may then be left out (no `hud_pane` rows: every object centred).
+  `pos=sp:<off>`: a matrix on the game's stack. `scale=`: the translation's unit (the growth, in layout units, times the floats at `<off>` /
+  `<off>+<stride>`, found from a module word `m0x<off>` or `x<r>` through `*<off>` pointers). `ydown=1`: up is -y for the up / down actions.
   `skip=<off>:<bit>`: left alone while that bit is set. `rows`: the two rows of 4 floats `stretch_*` scale (the translation's lanes kept); `size`: width,
   height. Without `parent` / `layout` that part of the key is empty; without `rows` the stretch actions do nothing at that site. nn::ui2d, as the three
   games' rows declare it: `pos=0x7c:16 rows=0x70:16 size=0x50 skip=0x58:6 parent=0x18 name=0xb8:24 layout=x21/*0xc0/*0x30:64` (bit 6 of the flags: the
