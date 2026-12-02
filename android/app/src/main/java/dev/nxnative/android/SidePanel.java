@@ -762,6 +762,7 @@ final class SidePanel extends FrameLayout {
                     : want ? "Restart the game to apply Fill." : "Restart the game to leave Fill.");
         };
         fit.setOnCheckedChangeListener((g, id) -> {
+            boolean wasFill = canFill && GameSettings.filling(act, game());   // the choice before this one
             if (canFill) {
                 if (id == ID_FIT + 2 || id == ID_FIT + 3) Prefs.aspect(act, game(), ScreenShape.CHOICE);
                 else if (GameSettings.filling(act, game())) Prefs.aspect(act, game(), null);
@@ -772,7 +773,8 @@ final class SidePanel extends FrameLayout {
             send.run();
             // PEANUTS(personal build fold19): Fill is made at the start (owner 2026-12-02: one rule for every game): going into or out of Fill while the game runs pauses it
             // and asks to restart (Display is stored already) or continue as it is. Fit <-> Stretch stay live (the present only)
-            if (canFill && live && (id == ID_FIT + 2) != fillRun) { close(); ga.askRestart("Restart to apply", "Fill is set up when the game starts. Restart it to apply " + (id == ID_FIT + 2 ? "Fill" : id == ID_FIT + 1 ? "Stretch" : "Fit") + " (unsaved progress is lost), or continue as it is."); }
+            if (canFill && live && (id == ID_FIT + 2) != fillRun && (id == ID_FIT + 2) != wasFill) {   // into or out of Fill against this run, once: Fit <-> Stretch after it does not ask again
+                close(); ga.askRestart("Restart to apply", "Fill is set up when the game starts. Restart it to apply " + (id == ID_FIT + 2 ? "Fill" : id == ID_FIT + 1 ? "Stretch" : "Fit") + " (unsaved progress is lost), or continue as it is."); }
         });
         // PEANUTS end
         ss.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

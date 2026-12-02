@@ -2017,10 +2017,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     private static boolean sameShape(float a, float b) { return a > 0 && b > 0 && Math.abs(a / b - 1f) < 0.03f; }
     private void shapeWatch() {
-        if (!started || isFinishing() || startAspect <= 0) return;
+        // only a run started with Fill: its picture is made for the start's shape; Fit and Stretch fit the new window live, a restart would change nothing
+        if (!started || isFinishing() || startAspect <= 0 || !runFill) return;
         float now = windowAspect();
-        if (sameShape(now, startAspect)) {   // back to the start's shape: nothing to ask, and a question still up goes as Continue would
-            if (shapeAsk != null) { shapeAsk.dismiss(); shapeAsk = null; if (!askWasPaused) unpause(); }
+        if (sameShape(now, startAspect)) {   // back to the start's shape: nothing to ask, and a shape question still up goes as Continue would (not the panel's)
+            if (shapeAsk != null && shapeAsked > 0) { shapeAsk.dismiss(); shapeAsk = null; if (!askWasPaused) unpause(); }
             shapeAsked = 0; return;
         }
         if (sameShape(now, shapeAsked)) return;   // asked for this shape already (up, or answered Continue): once a change

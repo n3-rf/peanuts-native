@@ -24,11 +24,16 @@ public final class GameRestart extends Activity {
         if (play == null || play.getComponent() == null || !GameActivity.class.getName().equals(play.getComponent().getClassName())) { finish(); return; }
         new Thread(() -> {
             java.io.File proc = new java.io.File("/proc/" + pid);
-            for (int i = 0; pid > 0 && proc.exists() && i < 100; i++) {   // at most 10 s
+            for (int i = 0; pid > 0 && proc.exists() && i < 300; i++) {   // at most 30 s
                 try { Thread.sleep(100); } catch (InterruptedException e) { return; }
             }
+            boolean gone = pid <= 0 || !proc.exists();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
+                if (!gone) {   // the old game still runs: a new start would land in its process (one host per process)
+                    android.widget.Toast.makeText(this, "The game did not close in time: start it again from the list", android.widget.Toast.LENGTH_LONG).show();
+                    finish(); return;
+                }
                 play.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 dev.peanuts.Screens.startGame(this, play);
                 finish();
