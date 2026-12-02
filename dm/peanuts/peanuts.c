@@ -852,7 +852,7 @@ static void rt_start(void) {
 static inline uint32_t swz(uint32_t p) { return (p & 0xff00ff00u) | ((p >> 16) & 0xffu) | ((p & 0xffu) << 16); }
 static void rt_ui_rect(uint32_t w, uint32_t h, const uint32_t *px, int x0, int y0, int rw, int rh) {
     pthread_mutex_lock(&g_frame_mu);
-    if (w != g_frame_w || h != g_frame_h) { free(g_frame); g_frame = malloc((size_t)w * h * 4); g_frame_w = g_frame ? w : 0; g_frame_h = g_frame ? h : 0; x0 = 0;   /* a failed allocation is tried again at the next publish */ y0 = 0; rw = (int)w; rh = (int)h; }
+    if (w != g_frame_w || h != g_frame_h) { free(g_frame); g_frame = malloc((size_t)w * h * 4); g_frame_w = g_frame ? w : 0; g_frame_h = g_frame ? h : 0; g_pg_parted = 0; x0 = 0;   /* a failed allocation is tried again at the next publish */ y0 = 0; rw = (int)w; rh = (int)h; }
     if (g_frame) {
         if (x0 < 0) { rw += x0; x0 = 0; } if (y0 < 0) { rh += y0; y0 = 0; }
         if (x0 + rw > (int)w) rw = (int)w - x0; if (y0 + rh > (int)h) rh = (int)h - y0;
@@ -992,6 +992,7 @@ int peanuts_page_take(void *dst, int w, int h, int all, int r[4]) {
     if (g_frame && (int)g_frame_w == w && (int)g_frame_h == h && (all || g_pg_parted)) {
         int x0 = 0, y0 = 0, x1 = w, y1 = h;
         if (!all) { x0 = g_pg_part[0]; y0 = g_pg_part[1]; x1 = g_pg_part[2]; y1 = g_pg_part[3]; }
+        if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > w) x1 = w; if (y1 > h) y1 = h;   // a mark from a page of another size never reaches past this one
         int pw = x1 - x0, ph = y1 - y0;
         if (pw > 0 && ph > 0) {
             uint8_t *o = dst;
