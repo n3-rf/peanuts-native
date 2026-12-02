@@ -1,7 +1,7 @@
 # Private build: the "Peanuts dev" APK (dev.nxnative.android.peanutsdev, beside the official app), release -O2 arm64, signed with the peanutsdev key,
-# as build-peanuts.ps1 does on the PC. Each build is uploaded as an artifact and published as a GitHub pre-release (tag v<VERSION>-<branch>.<run>),
-# which Obtainium on the phone ignores (pre-releases off). A full release, the one Obtainium installs, only when the pushed head commit's message holds
-# [release] or on a manual run with "release" ticked.
+# as build-peanuts.ps1 does on the PC. Each build is uploaded as a workflow artifact; a fold* branch's build is also a GitHub pre-release
+# (tag v<VERSION>-<branch>.<run>); a full release, the one Obtainium installs, only when the pushed head commit's message holds [release] or on a manual
+# run with "release" ticked. Other branches (claude/* work branches) publish no release.
 # Inputs not in the repository:
 #   - secrets PEANUTSDEV_JKS_B64 (the keystore, base64) and PEANUTSDEV_PASS (its password; alias peanutsdev)
 #   - the packer stage and the release prewarm seeds: taken from the official APK of the same version (peanuts/VERSION) on igawa6/peanuts-native's releases,
@@ -152,8 +152,9 @@ jobs:
           retention-days: 14
 
       - name: Release
-        # every build is a pre-release (to download, Obtainium ignores it); [release] in the head commit's message, or a manual run, makes a full release
-        if: env.PN_THROWAWAY_KEY != '1'
+        # a fold* branch's build is a pre-release; [release] in the head commit's message, or a manual run with "release", makes a full release (any branch);
+        # any other branch's build (claude/* work branches) is only the workflow artifact above, no release at all
+        if: env.PN_THROWAWAY_KEY != '1' && (startsWith(github.ref_name, 'fold') || (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')))
         env:
           GH_TOKEN: ${{ github.token }}
           FULL: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')) }}
@@ -161,4 +162,11 @@ jobs:
           set -euo pipefail
           notes="Branche ${GITHUB_REF_NAME}, commit ${GITHUB_SHA:0:8}: $(git log -1 --format=%s)"
           pre=(--prerelease); [ "$FULL" = true ] && pre=()
-          gh release create "$PN_TAG" $RUNNER_TEMP/out/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$PN_TAG" --notes "$notes" "${pre[@]}"
+          # Created published at once, then the APK uploaded to it. gh release create with files makes a draft, uploads, then publishes it, and a release
+          # published from a draft stayed missing from GET /releases (the list Obtainium reads) for 4 to 15+ minutes while GET /releases/tags/<tag> had it
+          # (fold14-wip.6, fold15-wip.12). Without the APK yet, Obtainium skips the release for the few seconds of the upload.
+          gh release create "$PN_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$PN_TAG" --notes "$notes" "${pre[@]}"
+          gh release upload "$PN_TAG" $RUNNER_TEMP/out/*.apk --repo "$GITHUB_REPOSITORY"
+          sleep 5
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq '.[].tag_name' | grep -qx "$PN_TAG" && echo "listed in /releases" \
+            || echo "::warning::$PN_TAG is not in GET /releases yet (GitHub's list lags): Obtainium will see it once it is"

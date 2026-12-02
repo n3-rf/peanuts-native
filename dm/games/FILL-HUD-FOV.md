@@ -120,8 +120,12 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   `axes`: the layer growths the game's 2D rows draw (y by default). Panes whose flags (+0x58) have bit 6 (the game's own world matrix) are left alone.
 - `hud_word`: Layout::Calculate's `AND W3,W20,#1` made `MOV W3,#1` (every matrix worked out each frame), so a pane that does not move follows a fold too.
   A game with its own Layout::Calculate (Breath of the Wild's 0xf62598) needs the same row there too.
+  Safer still, and needed for Breath of the Wild (its layouts reach the root by other paths with the flag clear: the HUD did not follow a turn on the
+  Fold): Pane::Calculate's own TBZ on that flag (0x2774c) made a NOP, so every shown pane is worked out each frame whoever calls it.
 - A pane is named by its layout, its parent's name (empty for the root) and its own: Parts sub-layouts are worked out under the host layout's name and
-  repeat pane names (N_Pos_00, W_Base_00...). `stretch_*` scales the matrix's axes, not its translation (a picture under a moved parent keeps its place).
+  repeat pane names (N_Pos_00, W_Base_00...). `stretch_*` scales the matrix's axes, not its translation (a picture under a moved parent keeps its place),
+  and only while the pane's own size (which size keys change; not its scale) is at least 360 tall (`stretch_y`) or 640 wide (`stretch_x`): Breath of the Wild's
+  map capture, 1500x720 on the full map, is shrunk to 192x192 in the mini-map and keeps its shape there.
   `auto_*` tests the pane's place each frame: while an animation slides it across the threshold it jumps by the growth once (the files' keys were smooth).
 - `hud_pane` rows: `dm/tools/hud_anchor_rows.py <romfs> --build <build> --game <id>` runs the profile's `hud_fill` engine on a 1280x1152 and a 2240x720
   layer and prints what changed, by the layout's lyt1 name (what the game's Layout keeps). `auto_y` / `auto_x` (a pane an animation slides into a
@@ -131,7 +135,7 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   through every screen (HUD, map, inventory, weapons, messages, names of places, shops, pause), then `dm/tools/hud_trace_report.py <log> --romfs <romfs>`
   lists the layouts shown with no row and their panes at an edge or full screen in the files. Every nn::ui2d pane passes there: nothing shown is missed.
 - nn::ui2d's fields, the same in the three games: DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its name, the pane's name + 0xb8,
-  its world matrix + 0x70 (3 rows of 4 floats). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
+  its world matrix + 0x70 (3 rows of 4 floats), its size + 0x50 / + 0x54 (read in Breath of the Wild 1.9.0; in the two others by the same layout, not checked). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
   Super Mario Odyssey 1.4.1 m0x9095d0 in Pane::Calculate 0x909494 (MOV W22,#1 as ORR `f6030032`, x19, x21; AND m0x903d38 and eui's m0xa19b54), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
   x19, x21, gate=w22; AND m0x591424 and the game's own Layout::Calculate's m0x732658). The three games have rows (`dm/games/0100000000010000/README.md`,
   `dm/games/0100152000022000/README.md`); Mario Kart 8 Deluxe's 2D layer keeps its launch size, so a fold or a change of Fill needs a restart there.
