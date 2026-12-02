@@ -168,7 +168,7 @@ int main(void) {
                 if r[2]=='shift_op': self.assertEqual(w&0xffffec00,0x1e3f2800,r);self.assertNotEqual(w&31,31,r)
                 if r[2] in ('fn_tanf','fn_atanf'): self.assertEqual(r[4],r[5],r)
                 self.assertIn(f'main={r[1]}',text,f'{tsv}: {r[1]} is not one of the profile\'s main builds')
-        self.assertEqual(seen,49)   # fold13x: the 7 cam_matrix fill rows become 5 fovy_keep rows and their 6 fn_tanf / fn_atanf rows; fold13v: + Stray 2 (cam_matrix, bConstrainAspectRatio word); + 7 cam_matrix fill rows (Super Mario Odyssey 3, Breath of the Wild 1, Mario Kart 8 Deluxe 3); Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
+        self.assertEqual(seen,48)   # fold14: Stray's bConstrainAspectRatio word row taken out (its cinematics keep their bars); fold13x: the 7 cam_matrix fill rows become 5 fovy_keep rows and their 6 fn_tanf / fn_atanf rows; fold13v: + Stray 2 (cam_matrix, bConstrainAspectRatio word); + 7 cam_matrix fill rows (Super Mario Odyssey 3, Breath of the Wild 1, Mario Kart 8 Deluxe 3); Super Mario Odyssey 16 (9 + View height 7), Breath of the Wild 1.9.0 9 (6 + View height 3), Mario Kart 8 Deluxe 4.0.1 11 (5 + View height 6); fold13u: The Witcher 3's rows taken out (its profile as shipped)
     def test_launcher_and_loader_wiring(self):
         """The launcher passes the rows (GameActivity), the loader applies them with DM_FOV_LIVE=1 only, and the personal build turns that on (FoldBuild)."""
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')

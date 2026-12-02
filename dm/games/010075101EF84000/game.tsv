@@ -47,7 +47,4 @@ fps_target	60
 # hooked): Fit leaves it bit for bit; Fill 1.2 keeps the 16:9 horizontal FOV and gains height (Vert+), 2.4 keeps the vertical one (Hor+); FOV and View
 # height act. The HUD (UMG) draws at 1280x720 and is stretched with the picture.
 fov_plan	0dbe0a904fd985953f07063934ebe6a8	cam_matrix	m0x285b678	e923466d	B	x19	0x50
-# bConstrainAspectRatio (FMinimalViewInfo +0x30 bit 0) not followed: a cinematic camera (2.39) takes the unconstrained path (the view's own 16:9 size,
-# no letterbox), so the row above sees a 16:9 matrix; otherwise it is left alone and the stretched picture squeezes it. Also at Fit (no black bars).
-fov_plan	0dbe0a904fd985953f07063934ebe6a8	word	m0x285b3f4	28020037	1f2003d5
 aspect_plan_untested	1
