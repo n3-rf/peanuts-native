@@ -137,9 +137,9 @@ int main(void) {
  assert(get(0x10c)==0xd2807205);                                                                                  // movz x5,#720 -> #912, no stub
  // Fit at the start (no shape): the size is still the start's
  seed();assert(asp_plan_apply_full(&p,image,sizeof image,0,0x10000,0,0x20000,stubs)==4 && get(0x10c)==0xd2807205 && stubs[1]==0x52807e08);
- // the mode off: 1280 and 720, the 16:9 size
+ // the mode off: the game's own words, as shipped (a docked 1920x1080 stays)
  p.screen_w=p.screen_h=0;seed();
- assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==4 && stubs[1]==0x5280a008 && stubs[20]==0x44340000 && stubs[37]==0x40940000 && get(0x10c)==0xd2805a05);
+ assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0x20000,stubs)==4 && get(0x100)==0xb9401268 && get(0x104)==0x1e220820 && get(0x108)==0x8b030041 && get(0x10c)==0xd2805a05);
  // all or nothing: a stub row without a code page, or a word that is not the expected one, writes no row
  p.screen_w=1008;p.screen_h=912;seed();
  assert(asp_plan_apply_full(&p,image,sizeof image,21.0/9.0,0x10000,0,0,NULL)==-4 && get(0x100)==0xb9401268 && get(0x10c)==0xd2805a05);

@@ -35,7 +35,7 @@
 // "<build>,screen_reg,m0x<off>,<expected>,<w|h>:<w|x|s|d><n>". The expected word runs, then register n gets the render width or height (Wn / Xn an
 // integer, Sn / Dn a float): the site becomes a B to a stub that runs the word, sets the number and branches back (x30 kept; the word must not be
 // PC-relative, a branch or a system instruction). A MOVZ Wn,#1280 or #720 into that register (32 or 64 bit, no shift) gets the number as its immediate
-// instead. Mode off: 1280 or 720, the 16:9 size. Not live: the start's size stays.
+// instead. Mode off: the game's own word stays. Not live: the start's size stays.
 #define ASP_ROWS 64
 #define ASP_TEXT 8192
 #define ASP_K169 (16.0 / 9.0)
@@ -76,7 +76,7 @@ static inline void asp_page_values(double shape, float v[ASP_PAGE_FLOATS]) {
 struct asp_plan {
   struct asp_row row[ASP_ROWS];
   unsigned n;
-  int screen_w, screen_h;   // PEANUTS(fold13y): the screen mode's render size for screen_reg rows (loader.c g_screen_render_w/h); 0: mode off, 1280x720
+  int screen_w, screen_h;   // PEANUTS(fold13y): the screen mode's render size for screen_reg rows (loader.c g_screen_render_w/h); 0: mode off, the word stays the game's
 };
 // PEANUTS(personal build fold13y): the screen mode's render size: the game draws straight into an image of the screen's shape, at most `budget` pixels.
 // Widths are multiples of `align`, h = round(w / shape / align) * align; of the pairs within the budget, the largest, then the one nearest the shape.
@@ -498,7 +498,9 @@ static inline int asp_plan_apply_full(const struct asp_plan *plan, uint8_t *imag
       return -3;
     if (shape <= 0 && !asp_live_kind(r->kind) && r->kind != 'G')
       words[i] = r->expected;
-    if (r->kind == 'G') {   // PEANUTS(fold13y): screen_reg, the start's size (written in Fit too: it does not follow the shape)
+    if (r->kind == 'G' && (plan->screen_w <= 0 || plan->screen_h <= 0))   // PEANUTS(fold13y): screen mode off: the game's own word, as shipped (a docked 1920x1080 stays)
+      words[i] = r->expected;
+    else if (r->kind == 'G') {   // PEANUTS(fold13y): screen_reg, the start's size (written in Fit too: it does not follow the shape)
       uint32_t v = asp_screen_value(plan, r), tmp[ASP_STUB_WORDS];
       if (asp_screen_movz(r))
         words[i] = (r->expected & ~(0xffffu << 5)) | (v << 5);
