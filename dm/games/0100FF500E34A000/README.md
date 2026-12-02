@@ -140,7 +140,7 @@ the user's request.
 `ml::WorkRoot::getWidth` / `getHeight` and the NVN window's `grlib::CGLibDisplay::setup`), and 30 `fov_plan` rows widen the camera's vertical
 angle where `fw::CameraLayer::update` writes it each frame (one Fill: the 16:9 width kept, more above and below), with the Field of view slider
 on the same angle. The HUD (Monolith's own layer library, which draws from the top-left corner at s = min(W / 1280, H / 720)) keeps drawing
-over the whole render, and six `hud_anchor` rows move every root object live by the layer's growth half (centred), and 13 `hud_pane` rows glue each HUD block,
+over the whole render, and six `hud_anchor` rows move every root object live by the layer's growth half (centred), and 17 `hud_pane` rows glue each HUD block,
 moved whole, to its own edge or corner (party top-left, enemy plate top, arts palette bottom, minimap top-right...); the menus' 3D markers
 (target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout as it is shown, and the target cursor's and
 balloons' clamps take the whole screen instead of the 16:9 frame. A first try (fold23)
@@ -188,8 +188,10 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   LAGP files read (9 other offsets are shared by 23 files: a new row must check its key is not one of them). Party plates
   mnu023_cont01 and party gauge mnu022_cont01 top-left; enemy plate mnu021_cont01, vision mnu028_cont01, quest update mnu019_cont01 top;
   arts palette mnu026_cont01 bottom; minimap mnu013_cont01 and button prompts mnu012_cont01 top-right; quest navigator mnu053_cont01 and Nopon
-  bonus mnu067_cont02 bottom-right; info pop-ups mnu003_cont01 right; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
-  bottom-left. Centred: action prompts, QTE, chain attack, telops, menus. Checked from the layouts' own positions: no two blocks meet at
+  bonus mnu067_cont02 bottom-right; info pop-ups mnu003_cont01 top-right under the prompts; Nopon HUD mnu065_cont01 top-left; subtitles
+  mnu009_cont01 / cont02 bottom; chain attack mnu027_cont01 right; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
+  bottom-left. Centred: action prompts, QTE, telops, menus, and what the game places from 3D (target cursor, balloons, pop-ups).
+  To check on the phone: the screen fades (mnu002_cont01 / cont02, `bg_mc`) may leave the extra bands unfaded. Checked from the layouts' own positions: no two blocks meet at
   1008x912 or 1464x624 that do not already meet at 1280x720 (the navigator's button bar and the arts explanation share a strip in the game's
   own layout). btlhud.wilay is only a test applet's.
 - Units: those matrices are in target pixels (the layout's units times `LayerManager` + 0x5c0 / + 0x5c4); the rows' `scale=` reads that unit

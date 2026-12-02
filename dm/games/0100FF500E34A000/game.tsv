@@ -287,7 +287,7 @@ hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	nam
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
 # Blocks glued to their edge (TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file; key: the file's group-section offset u32[file + 0x3c],
 # each of these 13 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
-# stays centred: action prompts, QTE, chain attack, place / time telops, menus.
+# stays centred: action prompts, QTE, place / time telops, menus, and the blocks the game places from 3D (target cursor, balloons, pop-ups).
 # party plates (mnu023_cont01)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000fb65	/#00000000	up,left
 # party gauge (mnu022_cont01)
@@ -306,14 +306,21 @@ hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000066d3	/#00000000	up,right
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000115a	/#00000000	up,right
 # quest navigator and button bar (mnu053_cont01)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00003d25	/#00000000	down,right
-# info pop-ups (mnu003_cont01)
-hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00004689	/#00000000	right
+# info pop-ups (mnu003_cont01), stacked under the button prompts as in 16:9
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00004689	/#00000000	up,right
 # caution bar (mnu024_cont01)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00001484	/#00000000	down
 # Nopon damage bonus (mnu067_cont02)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000083ca	/#00000000	down,right
 # time-attack timer (mnu068_cont01)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000ab4	/#00000000	down,left
+# Future Connected Nopon HUD (mnu065_cont01, MenuSeqNoponStatus), above the party gauge
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000e2c	/#00000000	up,left
+# subtitles: cutscene (mnu009_cont01) and field scene with the speaker's name (mnu009_cont02), MenuSeqSubtitle (tied by its names)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000102e	/#00000000	down
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00002139	/#00000000	down
+# chain attack (mnu027_cont01): its counter is at the right edge in 16:9 (folded, centred, it met the info pop-ups)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00008eb4	/#00000000	right
 # Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
 # then x / aspect). Every reader takes it from there: the projection, the clustered lights (ml::DrShdLgtClustered::updateCluster), the shadow
 # cascades, SSAO, screen positions. With the screen's shape and the same vertical angle the sides would be cut (Hor-): one Fill keeps the 16:9 width
