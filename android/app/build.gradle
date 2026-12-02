@@ -423,6 +423,14 @@ def hudPlanOf = { String game ->
             throw new GradleException("$game: hud_edge_at row: <y> <x> in the 1280x720 frame, 0 < y < 360, 0 < x < 640")
         builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
     }
+    def mins = tsvRows(game, 'hud_stretch_min')   // fold19: stretch_y / stretch_x only while the pane is at least this tall / wide (no row: always)
+    if (mins.size() > 1) throw new GradleException("$game: several hud_stretch_min rows: one row")
+    mins.each { c ->
+        def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(v[0].toDouble() <= 720 && v[1].toDouble() <= 1280))
+            throw new GradleException("$game: hud_stretch_min row: <height> <width> in the 1280x720 frame, at most 720 and 1280")
+        builds.each { b -> out << [b, 'stretch_min', v[0], v[1]].join(',') }
+    }
     out.join(';')
 }
 def aspectsOf = { String game -> tsvRows(game, 'aspect').findAll { it.size() > 1 && it[1].trim() }.collect { it[1].trim() }.join(',') }   // game.tsv aspect rows: the picture shapes whose 3D cameras the host follows, no module variant ("21:9,4:3"); Game settings > Aspect ratio

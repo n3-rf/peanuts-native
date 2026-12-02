@@ -124,8 +124,10 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   Fold): Pane::Calculate's own TBZ on that flag (0x2774c) made a NOP, so every shown pane is worked out each frame whoever calls it.
 - A pane is named by its layout, its parent's name (empty for the root) and its own: Parts sub-layouts are worked out under the host layout's name and
   repeat pane names (N_Pos_00, W_Base_00...). `stretch_*` scales the matrix's axes, not its translation (a picture under a moved parent keeps its place),
-  and only while the pane's own size (which size keys change; not its scale) is at least 360 tall (`stretch_y`) or 640 wide (`stretch_x`): Breath of the Wild's
-  map capture, 1500x720 on the full map, is shrunk to 192x192 in the mini-map and keeps its shape there.
+  and, with a `hud_stretch_min <height> <width>` row, only while the pane's own size (which size keys change; not its scale) is at least that tall
+  (`stretch_y`) or wide (`stretch_x`): Breath of the Wild's row is `360 640`, its map capture, 1500x720 on the full map, is shrunk to 192x192 in the
+  mini-map and keeps its shape there. No row: every size stretches (Super Mario Odyssey's wipe bars grow from 0 to 360 tall, Mario Kart 8 Deluxe's 6P
+  views are 424 wide).
   `auto_*` tests the pane's place each frame: while an animation slides it across the threshold it jumps by the growth once (the files' keys were smooth).
 - `hud_pane` rows: `dm/tools/hud_anchor_rows.py <romfs> --build <build> --game <id>` runs the profile's `hud_fill` engine on a 1280x1152 and a 2240x720
   layer and prints what changed, by the layout's lyt1 name (what the game's Layout keeps). `auto_y` / `auto_x` (a pane an animation slides into a

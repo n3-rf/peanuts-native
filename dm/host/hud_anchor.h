@@ -16,8 +16,9 @@
 //            sites are reached by panes whose matrix is not new); axes: which of the layer's growths the game's 2D rows draw (y by default). Up to 4 rows.
 //   <build>,word,m0x<off>,<expected>,<new>          a word as it is (Layout::Calculate's AND W3,W20,#1 made MOV W3,#1: every pane recomputed)
 //   <build>,pane,<layout>,<parent>/<pane>,<action>[+<action>...]   up down left right auto_y auto_x stretch_y stretch_x (dm/tools/hud_anchor_rows.py)
-//            stretch_y / stretch_x act only while the pane's own size is at least 360 tall / 640 wide (half the 1280 x 720 layer; size keys move it): a
-//            full-screen picture an animation shrinks into a small window (a mini-map) keeps its shape there
+//   <build>,stretch_min,<y>,<x>                     stretch_y / stretch_x act only while the pane's own size is at least <y> tall / <x> wide (size keys move
+//            it): a full-screen picture an animation shrinks into a small window (Breath of the Wild's mini-map, 360 640) keeps its shape there.
+//            No row: 0 0, every size stretches (Super Mario Odyssey's wipe bars grow from 0 to 360 tall, Mario Kart 8 Deluxe's 6P views are 424 wide)
 //   <build>,edge_at,<y>,<x>                         auto_y / auto_x: from which |y| / |x| of the pane's place a pane is at an edge (default 140, 360)
 // The ui2d fields read (the same in Breath of the Wild 1.9.0, Super Mario Odyssey 1.4.1 and Mario Kart 8 Deluxe 4.0.1): the pane's flags at + 0x58
 // (bit 6: the game set the world matrix itself, left alone), its parent at + 0x18 (its name in the key: Parts sub-layouts repeat pane names),
@@ -50,7 +51,7 @@
 #define HUD_SLOT_TRACE 32   // DM_HUD_TRACE=1: every layout/parent/pane the stub sees, once each, into the ring for the host to log (hud_trace lines)
 #define HUD_SLOT_TIDX 36    // the ring's next entry (the stub's count, taken with LDAXR / STLXR)
 #define HUD_SLOT_TREAD 40   // the host's: entries read; the stub sends nothing while the ring is full (the key is not marked seen: it comes again)
-#define HUD_SLOT_FY 44   // stretch_y only while the pane's size is at least this tall (360: half the 720 layer), stretch_x this wide (640)
+#define HUD_SLOT_FY 44   // stretch_y only while the pane's size is at least this tall, stretch_x this wide (stretch_min row; 0: always)
 #define HUD_SLOT_FX 48
 #define HUD_TRACE_SEEN 0x8000   // HUD_TRACE_SEEN_N u32 keys already sent
 #define HUD_TRACE_SEEN_N 16384
@@ -82,6 +83,7 @@ struct hud_plan {
   struct hud_word w[HUD_WORDS]; unsigned nw;
   uint32_t key[HUD_PANES], act[HUD_PANES]; unsigned np;
   float edge_y, edge_x;
+  float min_y, min_x;   // stretch_min (0 0: no floor)
   uint8_t axes;   // the union of the anchors' axes
 };
 // FNV-1a over the layout's name, '/', the parent pane's name ('' for the root), '/', the pane's name (at most 24 characters): the stub's own sum; 0 is the empty slot's, so 1 stands for it
@@ -149,7 +151,7 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
   char *buf = malloc(len + 1);
   if (!buf) return -1;
   memcpy(buf, spec, len + 1);
-  int bad = 0, any = 0, edge = 0;
+  int bad = 0, any = 0, edge = 0, smin = 0;
   char *save = NULL;
   for (char *line = strtok_r(buf, ";", &save); line && !bad; line = strtok_r(NULL, ";", &save)) {
     char *f[8] = {0}, *p = line;
@@ -201,6 +203,11 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
       float y = strtof(f[2], &e1), x = nf == 4 ? strtof(f[3], &e2) : 0;
       if (nf != 4 || *e1 || *e2 || !(y > 0 && y < 360) || !(x > 0 && x < 640)) { bad = 1; break; }
       if (mine) { if (edge++) { bad = 1; break; } out->edge_y = y; out->edge_x = x; }
+    } else if (!strcmp(f[1], "stretch_min")) {
+      char *e1, *e2;
+      float y = strtof(f[2], &e1), x = nf == 4 ? strtof(f[3], &e2) : 0;
+      if (nf != 4 || *e1 || *e2 || !(y >= 0 && y <= 720) || !(x >= 0 && x <= 1280)) { bad = 1; break; }
+      if (mine) { if (smin++) { bad = 1; break; } out->min_y = y; out->min_x = x; }
     } else bad = 1;
   }
   free(buf);
@@ -233,8 +240,7 @@ static inline void hud_page_fill(const struct hud_plan *p, uint32_t *page, doubl
   memcpy(page, v, 16);
   memcpy(&page[HUD_SLOT_TX / 4], &p->edge_x, 4); memcpy(&page[HUD_SLOT_TY / 4], &p->edge_y, 4);
   page[HUD_SLOT_ON / 4] = on; page[HUD_SLOT_MASK / 4] = HUD_TABLE - 1;
-  const float fy = 360.0f, fx = 640.0f;
-  memcpy(&page[HUD_SLOT_FY / 4], &fy, 4); memcpy(&page[HUD_SLOT_FX / 4], &fx, 4);
+  memcpy(&page[HUD_SLOT_FY / 4], &p->min_y, 4); memcpy(&page[HUD_SLOT_FX / 4], &p->min_x, 4);
   uint32_t *t = page + HUD_SLOT_TABLE / 4;
   for (unsigned i = 0; i < p->np; i++) {
     uint32_t j = p->key[i] & (HUD_TABLE - 1);
