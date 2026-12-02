@@ -1199,24 +1199,16 @@ static void hud_trace_name(char *out, const char *s, unsigned max) {
 }
 static void *hud_trace_thread(void *arg) {
     volatile uint32_t *pg = arg;
-    uint32_t last = 0;
+    uint32_t last = 0, logged = 0;
     for (;;) {
         uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
-        if (cur - last > HUD_TRACE_N) {   // the ring went round before this thread read it: those keys sit in the seen set, so it is emptied for them to come again
-            LOG("hud_trace: %u entries lost (a screen with many new panes): the seen set is emptied, they come again", cur - last - HUD_TRACE_N);
-            memset((void *)(pg + HUD_TRACE_SEEN / 4), 0, 4 * 4096);
-            last = cur - HUD_TRACE_N;
-        }
-        for (; last != cur; last++) {
+        for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring never goes round
             volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
-            unsigned spin = 0;
-            while (__atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE) != last + 1 && spin++ < 20) usleep(50);   // a writer between its two stores, or an entry a lapped ring never got: 1 ms at most
-            if (spin > 20) continue;
+            if (__atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE) != last + 1) break;   // a writer between its two stores: the next round
             uint32_t key = *(volatile uint32_t *)e;
             const char *lay = *(const char *volatile *)(e + 8);
-            const uint8_t *pane = *(const uint8_t *volatile *)(e + 16);
+            const uint8_t *pane = *(const uint8_t *volatile *)(e + 16), *parent = *(const uint8_t *volatile *)(e + 24);
             char l[65], pa[25], pn[25], acts[96] = "-";
-            const uint8_t *parent = *(const uint8_t *const *)(pane + HUD_PANE_PARENT);
             hud_trace_name(l, lay, 64); hud_trace_name(pn, (const char *)pane + HUD_PANE_NAME, 24);
             hud_trace_name(pa, parent ? (const char *)parent + HUD_PANE_NAME : NULL, 24);
             const struct hud_plan *p = g_hud_trace_plan;
@@ -1226,7 +1218,9 @@ static void *hud_trace_thread(void *arg) {
                 for (unsigned k = 0; k < 8; k++) if (p->act[i] >> k & 1) { if (acts[0]) strcat(acts, ","); strcat(acts, names[k]); }
             }
             LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key(l, pa, pn) == key ? "" : "\tstale");
+            if (++logged == HUD_TRACE_SEEN_N / 2) LOG("[RED] hud_trace: %u panes logged, the seen set half full: from %u on, new panes may go unlogged (restart the game to go on)", logged, HUD_TRACE_SEEN_N);
         }
+        __atomic_store_n(&pg[HUD_SLOT_TREAD / 4], last, __ATOMIC_RELEASE);
         usleep(2000);
     }
     return NULL;
