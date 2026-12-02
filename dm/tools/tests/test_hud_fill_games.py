@@ -368,6 +368,12 @@ class Mk8(unittest.TestCase):
         self.assertEqual(G.mk8_live(race, MR, own=()), {('rc_Page_X', 'L_Timer_00/N_All_00'): {'up'}, ('rc_Page_X', 'N_All_00/P_A_00'): {'right'},
                                                          ('rc_RaceView_2P_Ml', 'RootPane/P_Edge_00'): {'up'}})
         self.assertEqual(G.mk8_live(race, MR, own=('rc_L_Timer_00',))[('rc_L_Timer_00', 'RootPane/N_All_00')], {'up'}, 'a part the game also loads by itself')
+        # fold15: a part's full-screen picture is stretched under its holder's name, through a part off the frame's centre too (a stretch is the picture's own)
+        fade = sarc([('', flyt(*kids(pane(b'pic1', 'P_F_00', 0, 0, 1280, 720), pane(b'pic1', 'P_Icon_00', 500, -300))))], named=False)
+        host = sarc([('', flyt(*kids(part('L_Fade_00', 'cm_Fade_X', 0, 0, 1280, 720), part('L_Half_00', 'cm_Fade_X', 300, 0, 1280, 720))))], named=False)
+        common = sarc([(n, hud_fill.yaz0_encode(d, b'\0\0\0\x80')) for n, d in (('cm_Fade_X.szs', fade), ('cm_Page_Y.szs', host))], align=0x80)
+        got = G.mk8_live(common, MR, own=())
+        self.assertEqual(got, {('cm_Page_Y', 'L_Fade_00/P_F_00'): {'stretch_x', 'stretch_y'}, ('cm_Page_Y', 'L_Half_00/P_F_00'): {'stretch_x', 'stretch_y'}})
 
     def test_merge(self):   # fold14: mk8_merge: one row on a null pane for its children's same plain move; not for one child, a stretch, or the root
         fl = flyt(*kids(pane(b'pan1', 'N_A', 0, -300), *kids(pane(b'pic1', 'P_1', -50, 0), pane(b'pic1', 'P_2', 50, 0)),

@@ -588,7 +588,7 @@ final class Ondevice {
                 if (!code && !shaders) {
                     // PEANUTS(personal build fold13): Prepare again on a pack whose code and shaders fit still makes its HUD at the edges again (the profile's
                     // hud_fill_layout rows, every screen shape this device has shown): the HUD is Prepare's only, and a newer tool or profile may make it otherwise
-                    if (again && makeHuds(r, pd, hudSizes(a, r.titleId), 0, () -> adopt(r, pd, false, false))) return;
+                    if (again && makeHuds(r, pd, hudSizes(a, r.titleId, f.pack), 0, () -> adopt(r, pd, false, false))) return;
                     adopt(r, pd, false, false);
                     return;
                 }
@@ -650,10 +650,11 @@ final class Ondevice {
 
         /** PEANUTS(personal build fold13): the overlay sizes ("WxH") Prepare again makes for a game with hud_fill_layout rows: the landscape shape of the screen now,
          *  then every shape noteShape kept (a foldable's other screen, an upright one), one a layer; empty for another game */
-        java.util.List<String> hudSizes(android.app.Activity a, String titleId) {
+        java.util.List<String> hudSizes(android.app.Activity a, String titleId, Pack pack) {
             java.util.List<String> out = new java.util.ArrayList<>();
             Profile prof = Profile.of(titleId);
             if (prof == null || !prof.hudFill) return out;
+            if (pack != null && prof.hudPlanMatches(BuildCheck.builds(pack).get("main"))) return out;   // fold15: this build's HUD is placed live (hud_anchor rows), no overlay
             android.graphics.Rect b = a.getWindowManager().getCurrentWindowMetrics().getBounds();
             java.util.List<String> shapes = new java.util.ArrayList<>();
             shapes.add(ScreenShape.ratio(Math.max(b.width(), b.height()), Math.min(b.width(), b.height()), false));

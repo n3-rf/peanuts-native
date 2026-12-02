@@ -1334,7 +1334,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // the HUD stays drawn for the other one (stretched across a wider cover screen) until a start on this screen, with its overlay from Prepare
         Profile hp = Profile.of(titleId());
         int nowKey = HudFill.layerKey(shape), startKey = HudFill.layerKey(runShape);
-        if (hp != null && hp.hudFill && nowKey != startKey && nowKey != hudToastKey) {
+        if (hp != null && hp.hudFill && !hudLive && nowKey != startKey && nowKey != hudToastKey) {   // fold15: hudFill is also set beside hud_anchor rows (another build's overlay)
             hudToastKey = nowKey;
             Toast.makeText(this, "The HUD at the edges is made for another screen: start the game on this screen (⋯ › Prepare again makes its HUD if it has none).", Toast.LENGTH_LONG).show();
         }

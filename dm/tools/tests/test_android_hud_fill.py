@@ -116,7 +116,7 @@ class Tool(unittest.TestCase):
 
     def test_wiring(self):
         pk = (REPO / 'scripts/pack_android.py').read_text(encoding='utf-8')
-        self.assertIn('huds = hud_overlays(g, romfs, out)', pk)
+        self.assertIn("huds = hud_overlays(g, romfs, out, ids.get('main'))", pk)   # fold15: the overlay unless a hud_anchor row names the pack's build
         self.assertIn("('hud_fill', f'{h}\\t{p}')", pk)
         self.assertIn('rows.getOrDefault("hud_fill"', (SRC / 'Pack.java').read_text(encoding='utf-8'))
         act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
@@ -164,6 +164,17 @@ class Sizes(unittest.TestCase):   # fold13: pack_android.hud_sizes, the overlays
                 else: os.environ['PN_HUD_SHAPES'] = old
             self.assertEqual(got, [('1152', 'hud_fill/1152'), ('1600x720', 'hud_fill/1600x720')])
             for _n, f in got: self.assertTrue((d / 'pack' / f / 'L/T.szs').is_file(), f)
+            class G3(G2):   # fold15: hud_anchor rows for another build keep the overlay; for the pack's build (or an unknown one) none
+                def values(self, key): return [['b' * 32, 'm0x10', '00000000', 'x19', 'x21']] if key == 'hud_anchor' else super().values(key)
+            os.environ['PN_HUD_SHAPES'] = '20:9'
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(pack_android.hud_overlays(G3(), d / 'romfs', d / 'pack', 'a' * 32), got)
+                    self.assertEqual(pack_android.hud_overlays(G3(), d / 'romfs', d / 'pack', 'B' * 32), [])
+                    self.assertEqual(pack_android.hud_overlays(G3(), d / 'romfs', d / 'pack'), [])
+            finally:
+                if old is None: del os.environ['PN_HUD_SHAPES']
+                else: os.environ['PN_HUD_SHAPES'] = old
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

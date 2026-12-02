@@ -751,8 +751,8 @@ def mk8_live(raws, ru=None, own=MK8_OWN, log=None):
     1280x1152 and a 2240x720 layer, as the stub's keys. dm/tools/hud_anchor_rows.py's comparison, run on each .szs with its own animations (the inner
     files have no names: by folder, every animation of an archive would go to every layout with a pane of that name), then each row moved up to the
     layouts the game calculates: a part's panes are worked out under the name of the layout holding it, its root's children under the part pane's name
-    (hud_inventory.py's rule), only through a part placed over the whole frame (at (0, 0), scale 1, the same size: what the engine takes for screen space)
-    and not stretched whole by its holder (rc_Viewer_00 in tv_Page_RaceReplay: its picture would be stretched twice). Left out: a translation along an axis whose frame is not 1280 x 720
+    (hud_inventory.py's rule), a move only through a part placed over the whole frame (at (0, 0), scale 1, the same size: what the engine takes for
+    screen space), a stretch through any part. A part pane is never stretched whole (fold15: its pictures are; a fade's loading icons, a content part). Left out: a translation along an axis whose frame is not 1280 x 720
     (the split-screen views 640 x 720, 640 x 360, 424 x 360: the stub adds half the layer's growth of a 1280 x 720 frame, twice what such a frame grows
     by), and a split-screen divider's move along x (the engine puts it at its fraction of the width, not at an edge)"""
     import hud_anchor_rows as R
@@ -794,10 +794,14 @@ def mk8_live(raws, ru=None, own=MK8_OWN, log=None):
         if lay in own or lay not in users: add(lay, key, a)
         pa, _s, pn = key.partition('/')
         for host, part in users.get(lay, ()):
-            if (host, part) in placed and (host, part) not in scaled: put(host, (part if pa == 'RootPane' else pa) + '/' + pn, a, seen | {lay})
-    scaled = {(lay, key.partition('/')[2]) for (lay, key), a in acts.items() if a & {'stretch_x', 'stretch_y'}}   # a part its holder stretches whole
+            b = a if (host, part) in placed else a & STRETCH   # fold15: a stretch is the picture's own, wherever its part is; a move only through a part over the frame
+            if b: put(host, (part if pa == 'RootPane' else pa) + '/' + pn, b, seen | {lay})
+    STRETCH = frozenset({'stretch_x', 'stretch_y'})
+    parts = {(lay, p['name']) for lay, fl in info.items() for p in lyt_panes(fl, 0)[0] if p['kind'] == 'prt1'}
     for (lay, key), a in sorted(acts.items()):
         a = set(a)
+        if (lay, key.partition('/')[2]) in parts and a & STRETCH:   # fold15: a part is not stretched whole (its corner elements, its children, a content part
+            log.append(f'{lay} {key}: a part, not stretched whole (its pictures are)'); a -= STRETCH   # such as ed_TotalResult_Team): its own pictures are
         if lay in drop_x or (lay, key) in lines: a -= {'left', 'right', 'auto_x'}
         if lay in drop_y: a -= {'up', 'down', 'auto_y'}
         if a: put(lay, key, frozenset(a), frozenset())

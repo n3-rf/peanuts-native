@@ -1270,12 +1270,14 @@ def hud_sizes(g, out, env=None):
     return sizes
 
 
-def hud_overlays(g, romfs, out):
+def hud_overlays(g, romfs, out, main=None):
     """The HUD fill overlays of a profile with hud_fill_layout rows, from this RomFS into <out>/hud_fill/<name>/ (hud_sizes: <height> or <W>x<H>): [(name, folder
     in the pack)]. A failure is a [RED] line and no overlay: the pack is made all the same, and Fill then shows the HUD at the centre"""
     d = out / 'hud_fill'
     shutil.rmtree(d, ignore_errors=True)
-    if not g.values('hud_fill_layout') or g.values('hud_anchor'): return []   # PEANUTS(personal build fold14): hud_anchor rows place the HUD live, no overlay
+    # PEANUTS(personal build fold14): hud_anchor rows place the HUD live, no overlay; only for their build (main: the pack's main build ID, None: any row)
+    # fold15: a build of the profile with no hud_anchor row (Mario Kart 8 Deluxe 4.0.0, Breath of the Wild 1.6.0) keeps its overlay
+    if not g.values('hud_fill_layout') or any(main is None or (r and r[0].lower() == main.lower()) for r in g.values('hud_anchor')): return []
     sys.path.insert(0, str(REPO / 'dm/tools'))
     import hud_fill
     try:
@@ -1517,7 +1519,7 @@ def main():
         guest_vk = verified_guest_bank(g, out, ids.get('main'))  # PEANUTS: verify before omitting the NVN translation.
         shaders = None if guest_vk or a.no_shaders else pack_shaders(a, g, work, out, vdir, (conorig, exe) if a.program else (romfs, exe), list(dlc.values()))
         scenes = scene_overlays(g, romfs, out)
-        huds = hud_overlays(g, romfs, out)   # PEANUTS(personal build fold11): HUD fill
+        huds = hud_overlays(g, romfs, out, ids.get('main'))   # PEANUTS(personal build fold11): HUD fill; fold15: the main build, for the hud_anchor rows
         ready = variant_overlays(g, romfs, out, ids)   # PEANUTS: complete variants and their game data (pack.tsv variant rows)
         top = folder.parent if pack_dump.nup.is_nup(folder) else folder   # a NUP file's paths are `<name>.nup:<package>/...`, relative to its folder
         rel = lambda p: p.relative_to(top).as_posix()
