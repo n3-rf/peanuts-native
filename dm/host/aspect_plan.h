@@ -84,11 +84,11 @@ struct asp_plan {
 #define ASP_RENDER_ALIGN 8
 #define ASP_RENDER_BUDGET (1280L * 720L)
 static inline int asp_render_size(double shape, long budget, int align, int *w, int *h) {
-  long bw = 0, bh = 0;
-  if (!(shape > 0) || align <= 0 || budget < (long)align * align)
+  int64_t bw = 0, bh = 0;   // 64-bit everywhere: x * y overflowed a 32-bit long (Windows) for narrow shapes and passed the budget check
+  if (!(shape > 0) || align <= 0 || budget < (int64_t)align * align)
     return 0;
-  for (long x = align; x * align <= budget; x += align) {
-    long y = lround(x / shape / align) * align;
+  for (int64_t x = align; x * align <= budget; x += align) {
+    int64_t y = (int64_t)llround(x / shape / align) * align;
     if (y < align || x * y > budget)
       continue;
     if (x * y > bw * bh || (x * y == bw * bh && fabs((double)x / y - shape) < fabs((double)bw / bh - shape))) {
