@@ -1146,7 +1146,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String[] hudNote = {null};   // PEANUTS(personal build fold11): Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
             String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
             String userHud = HudFill.last(user, "DM_HUD_PLAN");   // PEANUTS(personal build fold14): a DM_HUD_PLAN= line of the player's turns the live placement off: the overlay then
-            if (userHud != null && userHud.isEmpty()) hudLive = false;
+            if (userHud != null) hudLive = !userHud.isEmpty();   // fold15 review: a plan line of the player's places live too (no overlay as well)
             String hudLine = hudLive ? null : HudFill.envLine(env, pack.huds, packDir, runFill && runScreenRender == null ? runShape : null,   // PEANUTS(personal build fold13y): no HUD overlay with screen render (the HUD anchors to the image's edges itself); none with the HUD placed live (hudLive)
                     hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
                     nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape

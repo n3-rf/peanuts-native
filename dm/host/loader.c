@@ -1357,6 +1357,10 @@ static void hud_apply_plan(module_t *m) {
     const char *lv = getenv("DM_FILL_LIVE"), *tr = getenv("DM_HUD_TRACE");
     int trace = tr && !strcmp(tr, "1");
     double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
+    {   // fold15 review: with screen render the layer grows by the render image's shape (rounded to 8 pixels), as aspect_apply_plan takes it
+        double sr = screen_render_shape();
+        if (sr > 0) shape = sr > 0.4 && sr < 4.0 && fabs(sr - ASP_K169) >= 0.02 ? sr : 0;
+    }
     int place = 1;
     if (!shape && !(lv && !strcmp(lv, "1"))) place = 0;   // 16:9 and nothing that could follow later: the game as shipped
     else if (!shape && !g_asp_live) place = 0;   // Fit, and layers that cannot follow later: nothing to place (and no matrix worked out each frame for nothing)
