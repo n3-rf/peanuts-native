@@ -145,3 +145,24 @@ the menus' 3D markers (target cursor, talk balloons, overhead HUD) are mapped fr
 the unfolded screen without stretching, the HUD centred in the 16:9 band with its markers on their objects, lights and shadows at the new top
 and bottom, cinematics, menus (the blurred backgrounds behind them may be offset: the layer filters' UVs were not changed), saving (the save
 thumbnail), the Field of view slider. No View height yet.
+
+### HUD placed per block (`hud_anchor`): not yet possible (read in the disassembly of main 1.1.2, 2026-12-02)
+
+Whether the generic live placement (`dm/host/hud_anchor.h`, the fields declared by the row) can replace the band: each layer object does have a
+position recomputed every frame, but four things are missing.
+
+- Where it is: `layer::LayerObjManager::apply` (0x8aee80) calls `apply` (vtable + 0x28) on every root object each frame. A root
+  `LayerObjTopGrp::apply` (0x8bd2d0) rebuilds its own `LayerResMatrix` (2x3 floats: translation first, x at + 0x1fc, y at + 0x200) from its base
+  position (+ 0x148) every frame (`calcLayerTransRotScaleSWFMatrix` 0x8bd440, or the 3D form 0x8bd580; both reach 0x8bd59c) for its own meshes, then
+  a second copy on the stack (`calcLayerTransRotScaleLayoutMatrix`, x8 = sp at 0x8bd70c) for its children: `LayerArgMdlRenInf` + 0x18 /
+  `LayerResUpdateInfo` + 0x40 point at it, and each child builds world = parent x own on its stack (`LayerObjTopGrp::applyEnd` 0x8be938,
+  `LayerObjTopLayout::applyEnd` 0x8b7f08). So moving a root's two matrices moves its texts, gauges, masks and mem objects with it, and nothing
+  builds up (both are rebuilt each frame). The other root kinds (`LayerObjTopLayout::apply` 0x8b6c30, `LayerObj::apply` 0x8a7cd0,
+  `LayerObjTopDef::apply`, `LayerObjTopListObj::apply`) each have their own pair of sites: more than the 4 anchors a plan holds.
+- No name on the object: a group's name is only in its resource, through 32-bit relative offsets and an index (res = [obj + 0xc0],
+  R = res + u32[res + 0x3c], entry = R + u32[R] + 0x1c x s32[obj + 0x358], name = R + u32[entry + 0x18]: `LayerDataAccGrp::getGroupName`
+  0x89df10). The row's name forms (a string in the object, a pointer chain, a 32-bit id) cannot reach it.
+- Which blocks: main names only data tables (`MNU_ResLayout`) and object paths (`hud_all_mc`); the layout files (`.wilay`) were not in the dump
+  at hand, so whether the party plates, the arts palette or the enemy plate are root layouts of their own or groups of one was not seen.
+- Units: those matrices are in target pixels (the layout's units times `LayerManager` + 0x5c0 / + 0x5c4), the page's growth in the 1280x720
+  layout's: the stub would need that scale, and a default move (centred) for blocks no row names.
