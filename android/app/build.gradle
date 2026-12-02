@@ -400,12 +400,12 @@ def hudPlanOf = { String game ->
     // The same rules as dm/host/hud_anchor.h's parser, rule for rule (test_hud_anchor.py feeds one corpus of rows to both): a plan the host would refuse
     // fails the build here instead of leaving the HUD at the centre on the device
     def bad = { String what -> throw new GradleException("$game: invalid $what row") }
-    def num = { String t, long lim, long al -> // hud_num: 0x and lower-case hex, or decimal without a leading 0; at most lim, a multiple of al; null: refused
+    def num = { String t, Long lim, Long al -> // hud_num: 0x and lower-case hex, or decimal without a leading 0; at most lim, a multiple of al; null: refused
         if (t == null || !(t ==~ /0x[0-9a-f]{1,10}|0|[1-9][0-9]{0,9}/)) return null
         long v = t.startsWith('0x') ? Long.parseLong(t.substring(2), 16) : Long.parseLong(t)
         v <= lim && v % al == 0 ? v : null }
     def xreg = { String t -> def m = t =~ /^x(0|[1-9][0-9]?)$/; if (!m) return null; int r = m.group(1) as int; r > 30 || (r >= 9 && r <= 13) || r == 16 || r == 17 ? null : r }
-    def pair = { String t, long alim, long aal, long blim, long bdef -> // hud_pair: "<a>[:<b>]"
+    def pair = { String t, Long alim, Long aal, Long blim, Long bdef -> // hud_pair: "<a>[:<b>]"
         if (t.length() >= 32) return null
         int c = t.indexOf(':')
         if (c < 0) { if (bdef < 0) return null; def a = num(t, alim, aal); return a == null ? null : [a, bdef] }
@@ -429,7 +429,7 @@ def hudPlanOf = { String game ->
             if (bd.startsWith('b') ? num(bd.substring(1), 16380, 4) == null : !num(bd, 65535, 1)) return false
             n.ops << 'i'; return true }
         false }
-    def nameForm = { String t, long maxlim -> // hud_name_form: [form: 'inline' | 'ptr' | 'id' | 'path', max: <max>] or null
+    def nameForm = { String t, Long maxlim -> // hud_name_form: [form: 'inline' | 'ptr' | 'id' | 'path', max: <max>] or null
         if (t.startsWith('@')) {
             int c = t.lastIndexOf(':')
             if (c < 0 || c >= 128) return null
@@ -482,7 +482,7 @@ def hudPlanOf = { String game ->
         }
         false }
     def used = { Map a, int r -> r == a.pane || r == a.preg || (a.lname && r == a.lreg) || (a.sreg != null && r == a.sreg) }
-    def siteOk = { long e, Map a -> // hud_site_ok: the site's word runs first in the stub
+    def siteOk = { Long e, Map a -> // hud_site_ok: the site's word runs first in the stub
         int t = e & 31, n = (e >> 5) & 31
         def dest = { boolean hz -> hz && t == 31 ? true : t != 31 && !used(a, t) }
         if ((e & 0x1f000000L) == 0x11000000L) return ((e >> 29) & 1) ? dest(true) : dest(false)
@@ -533,8 +533,8 @@ def hudPlanOf = { String game ->
     }
     // per build, as hud_plan_parse: every pane row given by an anchor (hud_row_fits), keyed as each sums it (hud_key_as); one sum, one action set
     def idText = { String t -> t ==~ /#[0-9a-fA-F]{8}/ }
-    def fnv = { long h, byte[] bs -> bs.each { b -> h = ((h ^ (b & 0xff)) * 0x01000193L) & 0xffffffffL }; h }
-    def el = { long h, String t, long max, boolean id ->
+    def fnv = { Long h, byte[] bs -> bs.each { b -> h = ((h ^ (b & 0xff)) * 0x01000193L) & 0xffffffffL }; h }
+    def el = { Long h, String t, Long max, boolean id ->
         if (id && idText(t)) { long v = Long.parseLong(t.substring(1), 16); (0..3).each { k -> h = ((h ^ ((v >> (8 * k)) & 0xff)) * 0x01000193L) & 0xffffffffL }; return h }
         def bs = t.getBytes('ISO-8859-1'); fnv(h, bs.length > max ? bs[0..<max] as byte[] : bs) }
     def fits = { Map a, Map r ->
