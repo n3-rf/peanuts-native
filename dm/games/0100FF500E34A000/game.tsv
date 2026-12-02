@@ -42,3 +42,65 @@ sys_resource	0x0
 # ---- Shader split ----
 shader_groups	/chr/=chr /menu/=menu /eff/=eff /script/=script /bdat/=bdat /cs/=cs /map/=map /monolib/=monolib /sound/=sound /movie/=movie /param/=param /config/=config
 shader_note	Xenoblade Chronicles: Definitive Edition shaders
+
+# ---- Fill, field of view (personal build fold20, fiche only) ----
+# The main keeps its symbols (dynsym). Monolith's engine takes the screen's size from two functions: ml::WorkRoot::getWidth / getHeight (0x6ef860,
+# 0x6ef870: MOVZ 1280 / 720), which ml::DevGraph::getRootWidth / getRootHeight return to everything that sizes the picture: the render targets
+# (ml::DrPixlMemMan::setupMainScreenMemBuff -> setupMemBuff(w, h): every buffer from w and h, halves, quarters), the windows and viewports (ml::WinView),
+# and the cameras (ml::ScnObjCam::infoInit and setSize: RENDER_INFO +0x1f0 aspect = width / height, +0x1e0 / +0x1e4 the size). The NVN window is made
+# apart, 1280x720, in grlib::CGLibDisplay::setup (0x727c88 / 0x727c8c, then CGLibDisplay::resize). With DM_SCREEN_RENDER=1 the four MOVZ take the screen
+# mode's render size (1008x912 on the Fold unfolded). No 16:9 float is used for the picture: the only three 16/9 constants in ro are a camera shake and
+# a menu message (read in a disassembler).
+# The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850) reads the target's size and draws every layout
+# at one scale, min(width / 1280, height / 720) (FMINNM, +0x5d8): it shrinks to the 16:9 width and is never stretched. Where it sits on a taller
+# image (centred or at the top) is to be seen on the phone. 3D markers: layer::LayerAccManager::getScreenPos maps NDC to the 1280x720 layout
+# (+0x5d0 / +0x5d4), so names and numbers over characters may be pulled toward the HUD band on a taller image: to check.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c8c	165a8052	h:w22
+aspect_plan_untested	1
+# Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
+# then x / aspect). Every reader takes it from there: the projection, the clustered lights (ml::DrShdLgtClustered::updateCluster), the shadow
+# cascades, SSAO, screen positions. With the screen's shape and the same vertical angle the sides would be cut (Hor-): one Fill keeps the 16:9 width
+# and adds above and below (Vert+), so the angle is widened where the game writes it each frame, before every reader. fw::CameraLayer::update
+# writes it on two paths, one camera (0x23c38: str w8 of fw::Camera +0xb4) and a blend (0x24614: str s8), each followed by
+# ScnObjCam::updateViewMatrix(false). Both become a B to code written over fw::CtrlCamUtil::getViewMatrix (0x26070, 0x348 bytes: a debug-camera
+# helper nothing calls: no BL, no relocation, no ADRP+ADD reaches it), which takes the angle, multiplies it by the Field of view factor (ldr_k),
+# caps it at 170 degrees, gives it to hor_plus's stub with the camera's aspect (2 atan(tan(a / 2) x max(1, (16/9) / aspect))), stores it and
+# calls updateViewMatrix itself. At 16:9 (Fit, or no screen render) the factor is 1 and the angle comes back within one float step; a wider screen
+# keeps the vertical angle (Hor+, as the engine does). The game imports tanf and atan2f, not atanf: the fn_atanf row names two words over the same
+# dead function, FMOV S1,#1.0 then B atan2f (atan2f(y, 1) = atanf(y)). The fn_atanf row must come before the word rows at its address (an fn_* row
+# writes its expected word back). Run in Unicorn with the loader's own fov_plan_apply (both paths, fov 30-80, k 1-3, 1280x720, 1008x912, 856x1072,
+# 1464x624: within 0.001 degree of 2 atan(tan(min(170, fov k) / 2) max(1, (16/9) / aspect)), x19, x20, x29 and sp kept, updateViewMatrix called
+# with the camera and false). None of these words is rewritten by Peanuts (main.changed.tsv, main.sites.tsv). No View height yet: the engine keeps
+# no projection offset of its own (to find).
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	fn_tanf	m0xb2ffb0	70450090	70450090
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	fn_atanf	m0x26070	ed33bb6d	ed33bb6d
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26070	ed33bb6d	01102e1e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26074	eb2b016d	e3272c14
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26078	e923026d	80b640bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2607c	f44f03a9	05000094
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26080	fd7b04a9	f0f6ff17
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26084	fd030191	0041201e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26088	2828402d	02000094
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2608c	2c0840bd	64f9ff17
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26090	001da84e	fd7bbfa9
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26094	f40301aa	621a40f9
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26098	f30300aa	434040f9
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	adrp	m0x2609c	8d272c94	10000090
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	ldr_k	m0x260a0	0d1ca04e	010240bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260a4	001da84e	0008211e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260a8	8e272c94	4101001c
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260ac	081ca04e	0058211e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260b0	401daa4e	61f041bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	hor_plus	m0x260b4	87272c94	00000094
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260b8	091ca04e	60e801bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260bc	401daa4e	e00302aa
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260c0	88272c94	e1031f2a
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260c4	0a1ca04e	af851a94
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260c8	801dac4e	fd7bc1a8
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260cc	81272c94	c0035fd6
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260d0	0b1ca04e	00002a43
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x23c28	601a40f9	14090014
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x24608	601a40f9	9f060014
