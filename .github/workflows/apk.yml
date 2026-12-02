@@ -162,9 +162,9 @@ jobs:
           set -euo pipefail
           notes="Branche ${GITHUB_REF_NAME}, commit ${GITHUB_SHA:0:8}: $(git log -1 --format=%s)"
           pre=(--prerelease); [ "$FULL" = true ] && pre=()
-          # Created published at once, then the APK uploaded to it. gh release create with files makes a draft, uploads, then publishes it, and a release
-          # published from a draft stayed missing from GET /releases (the list Obtainium reads) for 4 to 15+ minutes while GET /releases/tags/<tag> had it
-          # (fold14-wip.6, fold15-wip.12). Without the APK yet, Obtainium skips the release for the few seconds of the upload.
+          # Created published at once, then the APK uploaded to it (no draft step). GET /releases, the list Obtainium reads, can lag far behind
+          # GET /releases/tags/<tag> (2/12: frozen for an hour during a GitHub database incident); Obtainium's "verify the latest tag" option reads
+          # /releases/latest directly, which only names full releases.
           gh release create "$PN_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$PN_TAG" --notes "$notes" "${pre[@]}"
           gh release upload "$PN_TAG" $RUNNER_TEMP/out/*.apk --repo "$GITHUB_REPOSITORY"
           sleep 5
