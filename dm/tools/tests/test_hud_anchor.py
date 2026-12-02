@@ -155,6 +155,30 @@ def group_resource(rel=0x100, names=GROUPS):
     return bytes(r)
 
 
+# Xenoblade Chronicles 1.1.2's centred roots beside TopGrp blocks named by their file (layout id) and group index (name id), glued to edges
+# (the rows of the profile being written, 2026-12-02): nameless default=centre anchors and named ones in one plan
+XC_ROWS = """hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8a7f24	680240f9	x19	pos=sp:0x8	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b4e4c	68324339	x19	pos=sp:0x38	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b6d94	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000fb65	/#00000000	up,left
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00009630	/#00000000	up,left
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00015b56	/#00000000	up
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0002151f	/#00000000	up
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000a0d	/#00000000	up
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000147b7	/#00000000	down
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000066d3	/#00000000	up,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000115a	/#00000000	up,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00003d25	/#00000000	down,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00004689	/#00000000	right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00001484	/#00000000	down
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000083ca	/#00000000	down,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000ab4	/#00000000	down,left
+"""
+
+
 @unittest.skipUnless(CC, 'no C compiler')
 class HudAnchor(unittest.TestCase):
     @classmethod
@@ -214,24 +238,24 @@ class HudAnchor(unittest.TestCase):
 
     def test_refused(self):
         b = 'a' * 32
-        ok = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24;{b},pane,L,/P,up'
+        ok = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24;{b},pane,-,/P,up'
         self.assertEqual(self.parse(ok), 'parse 1 1')
-        for bad in (f'{b},anchor,m0x10,f6030032,x19,x21,axes=xy;{b},pane,L,/P,up',   # the old positional DrawInfo: no default offsets any more
-                    f'{b},anchor,m0x10,f6030032,x19,name=0xb8:24;{b},pane,L,/P,up',   # no pos
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16;{b},pane,L,/P,up',   # no name
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7e,name=0xb8:24;{b},pane,L,/P,up',   # a float not 4-aligned
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=*0xb4:24;{b},pane,L,/P,up',   # a pointer not 8-aligned
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:64;{b},pane,L,/P,up',   # names up to 63
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,name=0xb8:24;{b},pane,L,/P,up',   # a field twice
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,rows=0x78:16;{b},pane,L,/P,up',   # rows not 16-aligned
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,skip=0x58:8;{b},pane,L,/P,up',   # a byte's bit
+        for bad in (f'{b},anchor,m0x10,f6030032,x19,x21,axes=xy;{b},pane,-,/P,up',   # the old positional DrawInfo: no default offsets any more
+                    f'{b},anchor,m0x10,f6030032,x19,name=0xb8:24;{b},pane,-,/P,up',   # no pos
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16;{b},pane,-,/P,up',   # no name
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7e,name=0xb8:24;{b},pane,-,/P,up',   # a float not 4-aligned
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=*0xb4:24;{b},pane,-,/P,up',   # a pointer not 8-aligned
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:64;{b},pane,-,/P,up',   # names up to 63
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,name=0xb8:24;{b},pane,-,/P,up',   # a field twice
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,rows=0x78:16;{b},pane,-,/P,up',   # rows not 16-aligned
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,skip=0x58:8;{b},pane,-,/P,up',   # a byte's bit
                     f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,layout=x21/*0xc0/*0xc8/*0xd0/*0xd8/*0x30:64;{b},pane,L,/P,up',   # 5 pointers (3 and the name's)
                     f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,layout=x21;{b},pane,L,/P,up',   # no name form
                     f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,layout=x21/*0xc0/*0x30;{b},pane,L,/P,up',   # a pointer without <max>
-                    f'{b},anchor,m0x10,f6030032,x19,pos=x9:0x0,name=0xb8:24;{b},pane,L,/P,up',   # the stub's own register
-                    f'{b},anchor,m0x10,08004079,x19,pos=x8:0x0,name=id:0x358;{b},pane,L,/#0000002a,up',   # the site loads the translation's register (ldrh w8,[x0])
+                    f'{b},anchor,m0x10,f6030032,x19,pos=x9:0x0,name=0xb8:24;{b},pane,-,/P,up',   # the stub's own register
+                    f'{b},anchor,m0x10,08004079,x19,pos=x8:0x0,name=id:0x358;{b},pane,-,/#0000002a,up',   # the site loads the translation's register (ldrh w8,[x0])
                     f'{b},anchor,m0x10,750240f9,x19,pos=0x7c,name=0xb8:24,layout=x21/*0x30:64;{b},pane,L,/P,up',   # the site loads the layout's register (ldr x21,[x19])
-                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:4;{b},pane,L,/Panes,up',   # a name longer than the anchor reads
+                    f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:4;{b},pane,-,/Panes,up',   # a name longer than the anchor reads
                     f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,layout=x21/0x30:4;{b},pane,Layout,/P,up'):   # a layout name longer than it reads
             self.assertTrue(self.parse(bad).startswith('parse -1 '), bad)
 
@@ -275,7 +299,7 @@ class HudAnchor(unittest.TestCase):
     def test_skip_clauses(self):
         b = 'a' * 32
         row = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24'
-        out = lambda extra: run(self.exe, 'emu', self.spec_file('s.txt', f'{row}{extra};{b},pane,L,/P,up'), b, 0, 0x80000000, 0x84000000, 0x84010000,
+        out = lambda extra: run(self.exe, 'emu', self.spec_file('s.txt', f'{row}{extra};{b},pane,-,/P,up'), b, 0, 0x80000000, 0x84000000, 0x84010000,
                                 self.d / 'pg.bin').splitlines()
         o = out(',skip=0xad:3,skip=0xcb:eq2,skip=0x10:ne255,skip=0x11:eq0')
         self.assertEqual(o[0], 'parse 1 1')
@@ -307,13 +331,48 @@ class HudAnchor(unittest.TestCase):
 
     def test_numbers(self):
         b = 'a' * 32
-        row = lambda pos: self.parse(f'{b},anchor,m0x10,f6030032,x19,pos={pos},name=0xb8:24;{b},pane,L,/P,up')
+        row = lambda pos: self.parse(f'{b},anchor,m0x10,f6030032,x19,pos={pos},name=0xb8:24;{b},pane,-,/P,up')
         self.assertEqual(row('124:16'), 'parse 1 1')
         self.assertEqual(row('0x7c:0x10'), 'parse 1 1')
         self.assertEqual(row('0:16'), 'parse 1 1')
         for bad in ('0124:16', '0x7C:16', '0X7c:16', '+124:16', '0x:16', '124:016', '00:16', '12345678901:4'):
             self.assertTrue(row(bad).startswith('parse -1 '), f'{bad}: hex 0x.. lower-case or decimal without a leading 0')
-        self.assertTrue(self.parse(f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,gate=w022;{b},pane,L,/P,up').startswith('parse -1 '))
+        self.assertTrue(self.parse(f'{b},anchor,m0x10,f6030032,x19,pos=0x7c,name=0xb8:24,gate=w022;{b},pane,-,/P,up').startswith('parse -1 '))
+
+    def test_mixed_anchors(self):
+        """Nameless default=centre anchors beside named ones: each pane row is keyed as the anchors that can give it sum it, and refused only when none can"""
+        out = run(self.exe, 'dump', self.spec_file('xc.txt', spec_of(XC_ROWS)), '92c78bb3dcbbc3f7a3caf601d7b85f7a').splitlines()
+        self.assertTrue(out[0].startswith('parse 1 na 6 nw 0 np 13 '), out[0])
+        b = 'a' * 32
+        named = f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24,layout=x21/*0x30:64'
+        nameless = f'{b},anchor,m0x20,f6030032,x19,pos=0x7c:16,default=centre'
+        byid = f'{b},anchor,m0x30,f6030032,x19,pos=0x7c:16,default=centre,layout=x19/*0xc0/id:0x3c'
+        ok = lambda *rows: self.parse(';'.join(rows))
+        self.assertEqual(ok(named, nameless, f'{b},pane,L,/P,up'), 'parse 1 2')
+        self.assertEqual(ok(named, byid, f'{b},pane,L,/P,up', f'{b},pane,#0000fb65,/,up+left'), 'parse 1 2', 'a root matched by its layout id alone')
+        self.assertEqual(ok(nameless, f'{b},pane,-,/,up'), 'parse 1 1', 'no layout, no name: every object of that anchor')
+        for bad in ((named, nameless, f'{b},pane,L,/Pane_that_is_much_longer_than_24,up'),   # longer than the named anchor reads
+                    (named, f'{b},pane,#0000fb65,/,up'),   # an empty name: only a nameless anchor gives it
+                    (named, f'{b},pane,-,/P,up'),   # no layout: only an anchor without layout= gives it
+                    (byid, f'{b},pane,btl_hud,/,up'),   # a string where the anchor reads an id
+                    (nameless, f'{b},pane,-,P/,up')):   # a parent: only with parent=
+            self.assertTrue(ok(*bad).startswith('parse -1 '), bad)
+        self.assertEqual(ok(f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24,layout=x21/*0x30:64', f'{b},pane,{"L" * 64},/P,up'), 'parse 1 1',
+                         'a layout name of 64 characters, as layout= reads and the key sums')
+
+    def test_id_text_only_for_id_anchors(self):
+        """A name spelt #<8 hex> is an id only for an anchor that reads ids: a string anchor sums its 9 characters"""
+        b = 'a' * 32
+        def key_of(rows):
+            p = self.spec_file('k.txt', ';'.join(rows))
+            run(self.exe, 'emu', p, b, 1.0, 0x80000000, 0x84000000, 0x84010000, self.d / 'pk.bin')
+            t = (self.d / 'pk.bin').read_bytes()[64:64 + 8 * 2048]
+            return {struct.unpack_from('<I', t, 8 * j)[0] for j in range(2048)} - {0}
+        fnv = lambda bs: (lambda h: h or 1)(__import__('functools').reduce(lambda h, c: ((h ^ c) * 0x01000193) & 0xffffffff, bs, 0x811c9dc5))
+        s = key_of([f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=0xb8:24,layout=x21/*0x30:64', f'{b},pane,L,/#0000002a,up'])
+        self.assertEqual(s, {fnv(b'L//#0000002a')})
+        i = key_of([f'{b},anchor,m0x10,f6030032,x19,pos=0x7c:16,name=id:0x358,layout=x21/*0x30:64', f'{b},pane,L,/#0000002a,up'])
+        self.assertEqual(i, {fnv(b'L//' + struct.pack('<I', 0x2a))})
 
     def test_keys(self):
         k = lambda *a: int(run(self.exe, 'key', *a), 16)
@@ -458,6 +517,16 @@ class HudAnchorEmu(unittest.TestCase):
         self.assertEqual(self.run_group(st, page, 0), (100.0, 60.0 + 560.0), 'default=centre and up')
         self.assertEqual(self.run_group(st, page, 2), (100.0, 60.0 + 280.0), 'default=centre alone')
         self.assertEqual(self.run_group(st, page, 7), (100.0, 60.0 + 280.0), 'no name: centred all the same')
+
+    def test_root_by_layout_id(self):
+        """A nameless default=centre anchor whose layout key is an id in the object's resource: a pane row '#<id>' '/' moves that root, every
+        other root only centred"""
+        b = 'e' * 32
+        spec = (f'{b},anchor,m0x{self.SITE:x},010500bd,x20,pos=x8:0x0:4,layout=x20/*0xc0/id:0x20,default=centre,axes=xy;'
+                f'{b},pane,#0000fb65,/,up')
+        st, page = self.stubs(spec, b, 1.0)
+        self.assertEqual(self.run_site(st, page, 0, layout=struct.pack('<I', 0xfb65)), (100.0, 60.0 + 560.0), 'its row: centred, then up')
+        self.assertEqual(self.run_site(st, page, 0, layout=struct.pack('<I', 0x9630)), (100.0, 60.0 + 280.0), 'another root: centred')
 
     def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091, cb=0):
         """default=centre, no name: the site is add x8, sp, #0x18 (or mov x8, sp) and the translation a matrix on the game's stack (pos=sp:);

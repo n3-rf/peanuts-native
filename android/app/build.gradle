@@ -414,7 +414,7 @@ def hudPlanOf = { String game ->
     }
     tsvRows(game, 'hud_pane').each { c ->
         def acts = c.size() == 5 ? c[4].split(',') as List : []
-        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[\x21-\x7e&&[^,;"\\]]{1,63}/) || !(c[3] ==~ /[\x21-\x7e&&[^,;"\\\/]]{0,63}\/[\x21-\x7e&&[^,;"\\\/]]{1,63}/)
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[\x21-\x7e&&[^,;"\\]]{1,64}/) || !(c[3] ==~ /[\x21-\x7e&&[^,;"\\\/]]{0,63}\/[\x21-\x7e&&[^,;"\\\/]]{0,63}/)
                 || acts.isEmpty() || !acts.every { it in ['up', 'down', 'left', 'right', 'auto_y', 'auto_x', 'stretch_y', 'stretch_x'] } || acts.unique(false).size() != acts.size()
                 || (acts.contains('up') && acts.contains('down')) || (acts.contains('left') && acts.contains('right')))
             throw new GradleException("$game: invalid hud_pane row")

@@ -156,6 +156,11 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   A game with its own Layout::Calculate (Breath of the Wild's 0xf62598) needs the same row there too.
   Safer still, and needed for Breath of the Wild (its layouts reach the root by other paths with the flag clear: the HUD did not follow a turn on the
   Fold): Pane::Calculate's own TBZ on that flag (0x2774c) made a NOP, so every shown pane is worked out each frame whoever calls it.
+- A `hud_pane` row is matched by the anchors that can give its names: its layout part is there exactly when the anchor has `layout=` (`-` for none),
+  its pane name exactly when it has `name=` (an empty one, `<layout> /`, is the object of an anchor without `name=`: with `default=centre` and a
+  layout id, `hud_pane <build> #0000fb65 / up,left` moves that root, every other root centred), its parent only with `parent=`; each no longer than
+  that anchor reads (layouts up to 64 characters, names up to 63). `#<8 hex>` is an id only for an anchor that reads one (`id:`); a row no anchor
+  can give is refused. Nameless `default=centre` anchors and named ones mix in one plan.
 - A pane is named by its layout, its parent's name (empty for the root) and its own: Parts sub-layouts are worked out under the host layout's name and
   repeat pane names (N_Pos_00, W_Base_00...). `stretch_*` scales the matrix's axes, not its translation (a picture under a moved parent keeps its place),
   and, with a `hud_stretch_min <height> <width>` row, only while the pane's own size (which size keys change; not its scale) is at least that tall

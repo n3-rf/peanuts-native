@@ -43,7 +43,10 @@
 //                                   alone). None: layout units. Every anchor with scale=: the layer's own size is not needed (no aspect_plan rows)
 //   <build>,word,m0x<off>,<expected>,<new>          a word as it is (Layout::Calculate's AND W3,W20,#1 made MOV W3,#1: every pane recomputed)
 //   <build>,pane,<layout>,<parent>/<pane>,<action>[+<action>...]   up down left right auto_y auto_x stretch_y stretch_x (dm/tools/hud_anchor_rows.py)
-//            names up to 63 characters (and at most the anchors' <max>), #<8 hex> for an id
+//            the layout up to 64 characters, '-' for an anchor without layout=; the names up to 63, the pane's empty for an anchor without name= (the
+//            object itself: a root matched by its layout alone), the parent's empty for the root; #<8 hex> an id for an anchor that reads ids (id:).
+//            Keyed as each anchor that can give those names sums them (hud_row_fits: each part there exactly when that anchor has it, no longer than
+//            it reads); a row no anchor can give is refused
 //   <build>,stretch_min,<y>,<x>                     stretch_y / stretch_x act only while the pane's own size is at least <y> tall / <x> wide (size keys move
 //            it): a full-screen picture an animation shrinks into a small window (Breath of the Wild's mini-map, 360 640) keeps its shape there.
 //            No row: 0 0, every size stretches (Super Mario Odyssey's wipe bars grow from 0 to 360 tall, Mario Kart 8 Deluxe's 6P views are 424 wide)
@@ -193,19 +196,32 @@ static inline int hud_id_text(const char *s, uint32_t *v) {
   *v = (uint32_t)strtoul(s + 1, NULL, 16);
   return 1;
 }
-static inline uint32_t hud_el(uint32_t h, const char *s, unsigned max) {
+static inline uint32_t hud_el(uint32_t h, const char *s, unsigned max, int id) {   // id: the anchor reads this part as a 32-bit id (id:<off>)
   uint32_t v;
-  if (!hud_id_text(s, &v)) return hud_fnv(h, s, max);
+  if (!id || !hud_id_text(s, &v)) return hud_fnv(h, s, max);
   for (unsigned k = 0; k < 4; k++) h = (h ^ ((v >> (8 * k)) & 0xff)) * 0x01000193u;
   return h;
 }
-static inline uint32_t hud_key(const char *layout, const char *parent, const char *pane) {
-  uint32_t h = hud_el(0x811c9dc5u, layout, 64);
+// The key of a row's names as an anchor whose layout (lid) / object names (nid) are ids sums them: "#<8 hex>" is an id only there
+static inline uint32_t hud_key_as(const char *layout, const char *parent, const char *pane, int lid, int nid) {
+  uint32_t h = hud_el(0x811c9dc5u, layout, 64, lid);
   h = (h ^ '/') * 0x01000193u;
-  h = hud_el(h, parent, 63);
+  h = hud_el(h, parent, 63, nid);
   h = (h ^ '/') * 0x01000193u;
-  h = hud_el(h, pane, 63);
+  h = hud_el(h, pane, 63, nid);
   return h ? h : 1;
+}
+static inline uint32_t hud_key(const char *layout, const char *parent, const char *pane) { return hud_key_as(layout, parent, pane, 1, 1); }
+// Whether anchor a can ever give the key of a row naming layout / parent / pane ('' : none): the layout part present exactly when the anchor has a
+// layout=, the pane's name exactly when it has a name=, the parent's only with parent=; each no longer than the anchor reads, an id part "#<8 hex>"
+static inline int hud_row_fits(const struct hud_anchor *a, const char *layout, const char *parent, const char *pane) {
+  uint32_t v;
+  const struct hud_name *n = &a->name, *l = &a->lname;
+  if ((l->form == HUD_NAME_NONE) != !*layout || (n->form == HUD_NAME_NONE) != !*pane || (*parent && a->parent < 0)) return 0;
+  if (*layout && (l->form == HUD_NAME_ID ? !hud_id_text(layout, &v) : strlen(layout) > l->max)) return 0;
+  for (const char *e = parent; e; e = e == parent ? pane : NULL)
+    if (*e && (n->form == HUD_NAME_ID ? !hud_id_text(e, &v) : strlen(e) > n->max)) return 0;
+  return 1;
 }
 // A name as the trace logs it (and hud_key reads it back): the string at s (at most max characters), or #<8 hex> for an id
 static inline void hud_name_text(char *out, size_t cap, int id, uint32_t v, const char *s, unsigned max) {
@@ -425,7 +441,9 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
   if (!buf) return -1;
   memcpy(buf, spec, len + 1);
   int bad = 0, any = 0, edge = 0, smin = 0;
-  unsigned nmax = 63, lmax = 64, nlong = 0, llong = 0, centre = 0;   // the anchors' shortest name and layout <max>; the rows' longest names
+  unsigned centre = 0, nrow = 0;
+  struct hud_row { const char *l, *p, *n; uint32_t act; } *row = malloc(HUD_PANES * sizeof *row);   // the pane rows, keyed once every anchor is read
+  if (!row) { free(buf); return -1; }
   char *save = NULL;
   for (char *line = strtok_r(buf, ";", &save); line && !bad; line = strtok_r(NULL, ";", &save)) {
     char *f[HUD_ROW_FIELDS] = {0}, *p = line;
@@ -470,8 +488,6 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
         out->own_scale = (uint8_t)((out->na ? out->own_scale : 1) && a.scale.kind != HUD_PATH_NONE);
         if (a.centre) centre = 1;
         out->a[out->na++] = a; out->axes |= a.axes; any = 1;
-        if (a.name.form != HUD_NAME_ID && a.name.max < nmax) nmax = a.name.max;
-        if (a.lname.form != HUD_NAME_ID && a.lname.form != HUD_NAME_NONE && a.lname.max < lmax) lmax = a.lname.max;
       }
     } else if (!strcmp(f[1], "word")) {
       struct hud_word w = {0};
@@ -480,19 +496,12 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
     } else if (!strcmp(f[1], "pane")) {
       uint32_t act;
       char *sl = nf == 5 ? strchr(f[3], '/') : NULL;   // <parent>/<pane>, the parent empty for the root
-      if (nf != 5 || !*f[2] || strlen(f[2]) > 63 || !sl || strchr(sl + 1, '/') || sl - f[3] > 63 || !sl[1] || strlen(sl + 1) > 63 || !hud_actions(f[4], &act)) { bad = 1; break; }
+      // <layout> ('-': none, for anchors without layout=, up to 64 characters), <parent>/<pane> (either may be empty: '/' for an anchor without name=)
+      if (nf != 5 || !*f[2] || strlen(f[2]) > 64 || !sl || strchr(sl + 1, '/') || sl - f[3] > 63 || strlen(sl + 1) > 63 || !hud_actions(f[4], &act)) { bad = 1; break; }
       if (mine) {
-        char par[64];
-        if ((unsigned)(sl - f[3]) > nlong) nlong = (unsigned)(sl - f[3]);
-        if (strlen(sl + 1) > nlong) nlong = (unsigned)strlen(sl + 1);
-        if (strlen(f[2]) > llong) llong = (unsigned)strlen(f[2]);
-        memcpy(par, f[3], (size_t)(sl - f[3])); par[sl - f[3]] = 0;
-        uint32_t k = hud_key(f[2], par, sl + 1);
-        unsigned i = 0;
-        while (i < out->np && out->key[i] != k) i++;
-        if (i < out->np) { bad = out->act[i] != act; if (bad) break; continue; }   // the same pane twice, or two names with one sum: refused unless the same
-        if (out->np == HUD_PANES) { bad = 1; break; }
-        out->key[out->np] = k; out->act[out->np++] = act;
+        if (nrow == HUD_PANES) { bad = 1; break; }
+        *sl = 0;
+        row[nrow].l = strcmp(f[2], "-") ? f[2] : ""; row[nrow].p = f[3]; row[nrow].n = sl + 1; row[nrow++].act = act;
       }
     } else if (!strcmp(f[1], "edge_at")) {
       char *e1, *e2;
@@ -506,8 +515,24 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
       if (mine) { if (smin++) { bad = 1; break; } out->min_y = y; out->min_x = x; }
     } else bad = 1;
   }
+  for (unsigned r = 0; r < nrow && !bad; r++) {   // a row's key as each anchor that can give it sums it (an id part only where that anchor reads ids)
+    unsigned fits = 0;
+    for (unsigned j = 0; j < out->na && !bad; j++) {
+      const struct hud_anchor *a = &out->a[j];
+      if (!hud_row_fits(a, row[r].l, row[r].p, row[r].n)) continue;
+      fits = 1;
+      uint32_t k = hud_key_as(row[r].l, row[r].p, row[r].n, a->lname.form == HUD_NAME_ID, a->name.form == HUD_NAME_ID);
+      unsigned i = 0;
+      while (i < out->np && out->key[i] != k) i++;
+      if (i < out->np) { bad = out->act[i] != row[r].act; continue; }   // the same pane twice, or two names with one sum: refused unless the same
+      if (out->np == HUD_PANES) { bad = 1; break; }
+      out->key[out->np] = k; out->act[out->np++] = row[r].act;
+    }
+    if (!fits) bad = 1;   // no anchor can ever give its key (a name longer than any reads, a part no anchor has)
+  }
+  free(row);
   free(buf);
-  if (bad || nlong > nmax || llong > lmax) return -1;   // a name longer than an anchor reads: its key could never match
+  if (bad) return -1;
   if (any && !out->np && !centre) return -1;   // an anchor with no pane to move (default=centre moves every one)
   if (!any && (out->np || out->nw)) return -1;   // panes or words with no anchor
   return any;

@@ -1344,7 +1344,7 @@ static void *hud_trace_thread(void *arg) {
                 acts[0] = 0;
                 for (unsigned k = 0; k < 8; k++) if (p->act[i] >> k & 1) { if (acts[0]) strcat(acts, ","); strcat(acts, names[k]); }
             }
-            LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key(l, pa, pn) == key ? "" : "\tstale");
+            LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key_as(l, pa, pn, an->lname.form == HUD_NAME_ID, an->name.form == HUD_NAME_ID) == key ? "" : "\tstale");
             if (++logged == HUD_TRACE_SEEN_N / 2) LOG("[RED] hud_trace: %u panes logged, the seen set half full: from %u on, new panes may go unlogged (restart the game to go on)", logged, HUD_TRACE_SEEN_N);
         }
         __atomic_store_n(&pg[HUD_SLOT_TREAD / 4], last, __ATOMIC_RELEASE);
