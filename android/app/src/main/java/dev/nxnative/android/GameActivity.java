@@ -1320,7 +1320,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return ScreenShape.ratio(b.width(), b.height(), orientationFixed());
     }
     /** Tell the host the shape Fill wants now, if it changed (the panel's Fit / Stretch / Fill, a fold, a turn); true when the host follows it live */
+    // PEANUTS(personal build fold19): Fill no longer follows a fold, a turn or the panel while the game runs (owner 2026-12-02): the game pauses and asks to restart
+    // (shapeWatch, askRestart). Kept off here rather than taken out, so DM_FILL_LIVE's host side stays as it is
+    private static final boolean FILL_FOLLOWS_LIVE = false;
     boolean fillLiveUpdate() {
+        if (!FILL_FOLLOWS_LIVE) return false;
         if (runScreenRender != null) return false;   // PEANUTS(personal build fold13y): screen render keeps the start's image (bars after a fold or a turn): the touch mapping keeps its shape
         if (!runFillLive()) return false;
         String shape = fillShapeNow();

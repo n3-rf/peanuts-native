@@ -754,7 +754,7 @@ final class SidePanel extends FrameLayout {
         // PEANUTS begin: Fill is kept at once and applies at the next start (the game's own shape number is set before its code is sealed: aspect_plan.h);
         // Fit and Stretch after Fill clear it. One line says when this run and the stored choice differ
         TextView fillNow = new TextView(act);
-        boolean fillLive = ga != null && ga.runFillLive();   // PEANUTS(personal build fold13): Fill follows at once (GameActivity.fillLiveUpdate)
+        boolean fillLive = false;   // PEANUTS(personal build fold19): no live Fill any more (owner 2026-12-02): a change of Fit / Stretch / Fill that Fill takes part in asks to restart (was ga.runFillLive())   // PEANUTS(personal build fold13): Fill follows at once (GameActivity.fillLiveUpdate)
         Runnable fillNote = () -> {
             boolean want = canFill && GameSettings.filling(act, game());
             fillNow.setVisibility(canFill && want != fillRun ? VISIBLE : GONE);
@@ -766,13 +766,13 @@ final class SidePanel extends FrameLayout {
                 if (id == ID_FIT + 2 || id == ID_FIT + 3) Prefs.aspect(act, game(), ScreenShape.CHOICE);
                 else if (GameSettings.filling(act, game())) Prefs.aspect(act, game(), null);
                 if (id != ID_FIT + 2 && id != ID_FIT + 3) Prefs.screenRender(act, game(), false);   // PEANUTS(personal build fold13y): Fit or Stretch leaves the screen-shaped image too (a later Fill is plain Fill)
-                if (canWidth) { Prefs.fillKeepWidth(act, game(), id == ID_FIT + 2); if (live) Native.keepWidthSet(id == ID_FIT + 2); }   // PEANUTS(personal build fold13v); fold18: Fill is keep width
+                if (canWidth) Prefs.fillKeepWidth(act, game(), id == ID_FIT + 2);   // PEANUTS(personal build fold13v); fold18: Fill is keep width; fold19: not live
                 fillNote.run();
             }
             send.run();
-            if (fillLive) ga.fillLiveUpdate();   // PEANUTS(personal build fold13)
-            // PEANUTS(personal build fold19): a run with the screen-shaped image (Stray) cannot leave it live: pause and ask to restart (Display is stored already)
-            else if (canFill && live && ga.runScreenRendering() && id != ID_FIT + 2) { close(); ga.askRestart("Restart to apply", "This game's picture is made for Fill at its start. Restart it to apply " + (id == ID_FIT + 1 ? "Stretch" : "Fit") + " (unsaved progress is lost), or continue as it is."); }
+            // PEANUTS(personal build fold19): Fill is made at the start (owner 2026-12-02: one rule for every game): going into or out of Fill while the game runs pauses it
+            // and asks to restart (Display is stored already) or continue as it is. Fit <-> Stretch stay live (the present only)
+            if (canFill && live && (id == ID_FIT + 2) != fillRun) { close(); ga.askRestart("Restart to apply", "Fill is set up when the game starts. Restart it to apply " + (id == ID_FIT + 2 ? "Fill" : id == ID_FIT + 1 ? "Stretch" : "Fit") + " (unsaved progress is lost), or continue as it is."); }
         });
         // PEANUTS end
         ss.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
