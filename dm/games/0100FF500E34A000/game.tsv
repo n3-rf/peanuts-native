@@ -247,6 +247,9 @@ aspect_plan_untested	1
 # degrees, and gives it to hor_plus's stub (2 atan(tan(a / 2) x max(1, (16/9) / s1))) with s1 = (16/9) x the page's FOV_SLOT_CAM_AY: the screen's
 # own shape on a screen taller than 16:9, 16/9 otherwise (fov_cam_values; the page is page-aligned, so [x16, #0x10]). So the widening depends on the
 # screen only: at Fit, or on a wider screen, every camera keeps its angle (within one float step), menu model views of their own shape included.
+# That s1 is this profile's workaround for the fold20 stub, which took (16/9) / s1 from the camera's own aspect. From fold22 on (Fill's generic fixes)
+# hor_plus's stub reads the screen's shape from the page itself (FOV_SLOT_KEEP) and no longer reads s1: the three words that build it (LDR s1 from
+# CAM_AY, LDR s2 = 16/9, FMUL) are then dead but harmless. To remove after fold23, once the generic stub is in every build this profile runs on.
 # Then it stores the angle and calls updateViewMatrix itself. The game imports tanf and atan2f, not atanf: the fn_atanf row names two words over
 # the same dead function, FMOV S1,#1.0 then B atan2f (atan2f(y, 1) = atanf(y)). An fn_* row only names a function and writes
 # nothing (fov_plan_apply, fold20), so the word rows at its address win in any order. Run in Unicorn on this main with the loader's own fov_plan_parse / fov_plan_apply
