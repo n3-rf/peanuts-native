@@ -165,6 +165,7 @@ final class ModsPanel {
         if (am != null) am.set(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 800, pi);
         Native.note("restarted by the user (the in-game panel's Mods tab)");
         ExitWatch.stopped();
+        dev.peanuts.GameReturn.homeInRecents(a, true);   // Home's card back while no game screen shows; the new screen leaves it out again
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 }

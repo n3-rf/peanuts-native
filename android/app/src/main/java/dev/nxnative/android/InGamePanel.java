@@ -108,9 +108,9 @@ public final class InGamePanel {
         rows.add(new GameMenu.Item("buttons", "Button mapping", true, () -> PadMapUi.forGame(a, game(a), () -> {})));   // applies at the next start, as its page says
         rows.add(new GameMenu.Item("log", "Share log", false, () -> menu.close(() -> shareLog(a, id, name))));
         GameMenu.Item stop = new GameMenu.Item("stop", "Stop the game", false, () -> {
+            if (a instanceof GameActivity) { ((GameActivity) a).stop(); return; }   // its screen and task go, and the process with them (GameActivity.endProcess)
             Native.note("stopped by the user");
             ExitWatch.stopped();
-            if (a instanceof GameActivity) ((GameActivity) a).backToFrontend();
             android.os.Process.killProcess(android.os.Process.myPid());
         });
         menu.items(rows, stop);

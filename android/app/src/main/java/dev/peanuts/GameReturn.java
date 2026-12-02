@@ -2,6 +2,7 @@ package dev.peanuts;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -20,10 +21,15 @@ import java.util.Map;
 /**
  * Opening the app from its icon while a game runs goes back to the game, not to Home.
  *
- * Home (MainActivity) is singleTask and the task's root, so the launcher's intent brings Home itself forward and Android closes the game's screen above it. The
- * game is not stopped by that (its process and its host go on, suspended), but the player landed on Home and had to tap the game's cover to get back (seen on
- * the AYN Thor, 2026-11-15). Here the last game started is remembered, and a plain launcher start with the game's process alive starts its screen again: the
- * game shows its "Paused" screen as after any return.
+ * The game's screen (GameActivity, process :game) has a task of its own (taskAffinity <application ID>.game, as Banana Native v0.3.51): the launcher's intent
+ * brings Home's task forward and only sends the game to the background (suspended, as any trip there). The player would land on Home and have to tap the game's
+ * cover to get back (seen on the AYN Thor, 2026-11-15). Here the last game started is remembered, and a plain launcher start with the game's process alive brings
+ * its screen forward again: the game shows its "Paused" screen as after any return. (Before the game had its own task, the icon closed its screen above Home,
+ * and the screen started here could meet the old one still closing: a black screen, docs/reference/threads.md, "Two game instances".)
+ * <p>
+ * While the game's screen shows, Home's task is left out of Recents ({@link #homeInRecents}), so Recents has one card for the game, not two; Home puts its card
+ * back each time it shows. The game's task leaves Recents when its screen finishes (autoRemoveFromRecents; GameActivity ends its process then), and a game ended
+ * from outside its process takes its task with it ({@link #removeGameTask}).
  *
  * Only the launcher's own intent does this (MAIN + LAUNCHER, no extras): a shortcut, a frontend or an adb start that names what it wants is left alone.
  */
@@ -78,6 +84,50 @@ public final class GameReturn {
         } catch (RuntimeException e) {
             Log.w(Companion.TAG, "could not go back to the running game: " + e);
             return false;
+        }
+    }
+
+    /**
+     * Home's task in Recents (shown) or out of it: GameActivity.onResume leaves it out, MainActivity.onResume and a game screen that ends put it back. Home's task is
+     * the app's task whose root is MainActivity (getAppTasks lists the app's tasks for either process); the game's own task is never touched. Best effort: a task
+     * that went meanwhile, or a system that refuses, only leaves two cards, as before. As Banana Native v0.3.51's GameReturn.homeInRecents
+     */
+    public static void homeInRecents(Context c, boolean shown) {
+        ActivityManager am = c.getSystemService(ActivityManager.class);
+        if (am == null) return;
+        ComponentName home = new ComponentName(c, "dev.nxnative.android.MainActivity");
+        try {
+            for (ActivityManager.AppTask t : am.getAppTasks()) {
+                ActivityManager.RecentTaskInfo info = t.getTaskInfo();
+                if (info == null) continue;
+                ComponentName root = info.baseActivity != null ? info.baseActivity : info.baseIntent != null ? info.baseIntent.getComponent() : null;
+                if (home.equals(root)) t.setExcludeFromRecents(!shown);
+            }
+        } catch (RuntimeException e) {
+            Log.w(Companion.TAG, "Home's card in Recents: " + e);
+        }
+    }
+
+    /**
+     * The game's task goes from Recents (its screen finishes; GameActivity then ends its process too): for an end from outside the game's process (the control
+     * interface's game stop, the shader build's end of a capture), which kills the process. A game killed in the foreground loses its card by itself (its activity
+     * has no saved state, so Android removes it and the emptied task leaves Recents); one killed in the background keeps its activity record, and tapping its card
+     * would recreate the screen with a saved state, which shows "stopped in the background". Taking the task out first removes the card in both cases. Best
+     * effort, as homeInRecents
+     */
+    public static void removeGameTask(Context c) {
+        ActivityManager am = c.getSystemService(ActivityManager.class);
+        if (am == null) return;
+        ComponentName game = new ComponentName(c, GAME_ACTIVITY);
+        try {
+            for (ActivityManager.AppTask t : am.getAppTasks()) {
+                ActivityManager.RecentTaskInfo info = t.getTaskInfo();
+                if (info == null) continue;
+                ComponentName root = info.baseActivity != null ? info.baseActivity : info.baseIntent != null ? info.baseIntent.getComponent() : null;
+                if (game.equals(root)) t.finishAndRemoveTask();
+            }
+        } catch (RuntimeException e) {
+            Log.w(Companion.TAG, "the game's card in Recents: " + e);
         }
     }
 
