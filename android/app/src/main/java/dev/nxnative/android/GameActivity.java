@@ -1263,6 +1263,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (sceneNote != null) Native.note(sceneNote);
             input = Native.hasInput();
             started = true;
+            startAspect = windowAspect();   // PEANUTS(personal build fold19): the shape this start was made for (shapeWatch)
             hostSetup();
             overlay.setText(name + ": starting. Log: " + log);
             ui.postDelayed(this::tail, 500);
@@ -1997,11 +1998,54 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (started) rotationWatch.now();   // PEANUTS: through RotationWatch, which tells the host only a change (#811)
         fillLiveUpdate();   // PEANUTS(personal build fold13): a fold, an unfold or a turn changes Fill's shape
         noteShape();
+        ui.postDelayed(this::shapeWatch, 400);   // PEANUTS(personal build fold19): the window settles after a fold or a turn
+    }
+
+    // PEANUTS(personal build fold19): the game is made for the screen's shape at its start (Fill, the HUD, Stray's screen-shaped image); a fold, an unfold or a
+    // turn is not followed while it runs any more (owner 2026-12-02: simpler). The game pauses and the player picks: restart it for this screen, or carry on as it is
+    private static float startAspect;   // the window's width / height at this process's start, 0 before
+    private AlertDialog shapeAsk;
+    private float shapeAsked;   // the shape the question was asked for, so one change asks once
+    private float windowAspect() {
+        android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+        return b.height() > 0 ? b.width() / (float) b.height() : 0f;
+    }
+    private static boolean sameShape(float a, float b) { return a > 0 && b > 0 && Math.abs(a / b - 1f) < 0.03f; }
+    private void shapeWatch() {
+        if (!started || isFinishing() || startAspect <= 0) return;
+        float now = windowAspect();
+        if (sameShape(now, startAspect)) { if (shapeAsk != null) { shapeAsk.dismiss(); shapeAsk = null; } shapeAsked = 0; return; }   // back to the start's shape: nothing to ask
+        if (sameShape(now, shapeAsked) && shapeAsk != null) return;
+        shapeAsked = now;
+        Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", startAspect) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + " now): game paused, restart asked");
+        askRestart("The screen changed", "The game was started for the other screen shape. Restart it to fit this screen (unsaved progress is lost), or continue as it is.");
+    }
+    /** Pause, and ask: restart the game (what changed applies at the start) or continue as it is. Also the in-game panel's Display change on a run whose picture is fixed at the start */
+    void askRestart(String title, String message) {
+        if (shapeAsk != null) shapeAsk.dismiss();
+        boolean wasPaused = paused;
+        pause();
+        shapeAsk = new AlertDialog.Builder(this).setTitle(title)
+                .setMessage(message)
+                .setCancelable(false)
+                .setPositiveButton("Restart the game", (d, w) -> { shapeAsk = null; restartGame(); })
+                .setNegativeButton("Continue", (d, w) -> { shapeAsk = null; if (!wasPaused) unpause(); })
+                .show();
+    }
+    /** The game ends and starts again in a new process (GameRestart waits for this one to end: one host per process, Native.load) */
+    /** Whether this run renders the screen-shaped image (Stray): its picture is fixed at the start, so Display changes need a restart */
+    boolean runScreenRendering() { return runScreenRender != null; }
+    private void restartGame() {
+        Native.note("[nxlaunch] restart for the new screen shape, asked by the player");
+        GameRestart.start(this);
+        ExitWatch.stopped();
+        finishAndRemoveTask();
+        endProcess();
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); noteShape(); }   // fold13u (review): a start held upright notes its shape too   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD)
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); fillLiveUpdate(); }   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD); fold13: Fill live
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); fillLiveUpdate(); ui.postDelayed(this::shapeWatch, 400); }   // fold19: shapeWatch   // PEANUTS: displayRefreshUpdate (DM_VK_REFRESH_FOLD); fold13: Fill live
     @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
 
     private static boolean gamepad(int source) {

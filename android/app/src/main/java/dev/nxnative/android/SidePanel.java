@@ -771,6 +771,8 @@ final class SidePanel extends FrameLayout {
             }
             send.run();
             if (fillLive) ga.fillLiveUpdate();   // PEANUTS(personal build fold13)
+            // PEANUTS(personal build fold19): a run with the screen-shaped image (Stray) cannot leave it live: pause and ask to restart (Display is stored already)
+            else if (canFill && live && ga.runScreenRendering() && id != ID_FIT + 2) { close(); ga.askRestart("Restart to apply", "This game's picture is made for Fill at its start. Restart it to apply " + (id == ID_FIT + 1 ? "Stretch" : "Fit") + " (unsaved progress is lost), or continue as it is."); }
         });
         // PEANUTS end
         ss.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
