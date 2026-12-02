@@ -1115,11 +1115,13 @@ static int present_one(const pq_item *it) {
     // mod lays its 4:3 picture out in the game's 16:9 frame: shown at 4:3 it fills a 4:3 screen and gets side bars on a 16:9 one). Stretch still fills the screen
     // PEANUTS(personal build fold13y): screen render: the game's image already has the screen's shape (of the start): shown at its own shape (the crop's), filling
     // the display when within 1 % of it (vka_fit_near: a few pixels of the size's rounding), else fitted with bars (a fold or a turn since the start), never stretched
-    int screen = g_screen_render_w > 0 && g_screen_render_h > 0;
+    // (review) only an image of the size's shape (within 1 %) is taken as the screen render's; any other (a menu or a video at 16:9) keeps the Fill rule below
+    int screen = g_screen_render_w > 0 && g_screen_render_h > 0 && ch > 0
+                 && llabs((long long)cw * g_screen_render_h - (long long)ch * g_screen_render_w) * 100 < (long long)ch * g_screen_render_w;
     int fw = cw; if (!screen) { const char *pa = getenv("DM_VK_PICTURE_ASPECT"); int aw = 0, ah = 0; if (pa && sscanf(pa, "%d:%d", &aw, &ah) == 2 && aw > 0 && ah > 0) fw = (int)((long)ch * aw / ah);
         int lw = __atomic_load_n(&g_vk_picture_live_w, __ATOMIC_RELAXED), lh = __atomic_load_n(&g_vk_picture_live_h, __ATOMIC_RELAXED);   // PEANUTS(personal build fold13): Fill live (loader.c nxhost_aspect_set)
         if (lw >= 0) fw = lw > 0 && lh > 0 ? (int)((long)ch * lw / lh) : cw; }
-    int fr[4]; vka_fit_rect(ew, eh, fw, ch, stretch_wanted() || (screen && vka_fit_near(ew, eh, fw, ch)), picture_size(), g_place_x, g_place_y, fr);
+    int fr[4]; vka_fit_rect(ew, eh, fw, ch, screen ? vka_fit_near(ew, eh, fw, ch) : stretch_wanted(), picture_size(), g_place_x, g_place_y, fr);
     int dx = fr[0], dy = fr[1], dw = fr[2], dh = fr[3];
     static VkFormat s_last_fmt; static VkFormatProperties s_last_fp;
     VkFormatProperties fp = {0};

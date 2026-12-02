@@ -126,7 +126,9 @@ int main(void) {
    B",screen_reg,m0x100,c0035fd6,w:w8",B",screen_reg,m0x100,1f2003d5,w:w8",B",screen_reg,m0x100,00000000,w:w8",B",screen_reg,m0x100,05000054,w:w8"};
  for (unsigned i=0;i<sizeof bad/sizeof *bad;i++) { struct asp_plan p;assert(asp_plan_parse(bad[i],B,&p)==-1); }
  const char *s=B",screen_reg,m0x100,681240b9,w:w8;"B",screen_reg,m0x104,2008221e,h:s0;"B",screen_reg,m0x108,4100038b,w:d3;"B",screen_reg,m0x10c,055a80d2,h:x5";
- struct asp_plan p;assert(asp_plan_parse(s,B,&p)==4 && asp_plan_needs_code(&p) && !asp_plan_needs_page(&p) && !asp_live_kind('G'));
+ struct asp_plan p;assert(asp_plan_parse(s,B,&p)==4 && !asp_plan_needs_code(&p) && !asp_plan_needs_page(&p) && !asp_live_kind('G'));   // (review) the mode off: no code page
+ assert(asp_plan_screen_rows(&p)==4);
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_needs_code(&p));
  static uint32_t stubs[4*ASP_STUB_WORDS];
  // the mode on, 1008x912: image at 0x10000, stubs at 0x20000 (64 bytes a row)
  p.screen_w=1008;p.screen_h=912;seed();
@@ -154,6 +156,82 @@ int main(void) {
             exe=pathlib.Path(d)/'t'
             subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
+    def test_screen_review(self):
+        """PEANUTS(personal build fold13y, review): the MOVZ shortcut only for the dimension's own 1280 (w) or 720 (h), else a stub; the exclusives
+        (LDXR, STXR, LDAXR, STLXR) refused as stub words (LDAR still taken); asp_spec_has_screen: the mode only for a build with a screen_reg row."""
+        c=r'''
+#include <assert.h>
+#include "aspect_plan.h"
+#define B "a6ce40dc3aedb1becacd2f1ff4515307"
+#define O "00000000000000000000000000000001"
+static int parses(const char *row) { struct asp_plan p;return asp_plan_parse(row,B,&p)==1; }
+int main(void) {
+ struct asp_plan p;
+ // movz x5,#720 (055a80d2): h takes it as its immediate; w would not (a stub runs it, then sets x5)
+ assert(asp_plan_parse(B",screen_reg,m0x10c,055a80d2,h:x5",B,&p)==1 && asp_screen_movz(&p.row[0]));
+ assert(asp_plan_parse(B",screen_reg,m0x10c,055a80d2,w:x5",B,&p)==1 && !asp_screen_movz(&p.row[0]));
+ p.screen_w=1008;p.screen_h=912;assert(asp_plan_needs_code(&p));
+ // movz w8,#1280 (08a08052): w only
+ assert(asp_plan_parse(B",screen_reg,m0x10c,08a08052,w:w8",B,&p)==1 && asp_screen_movz(&p.row[0]));
+ assert(asp_plan_parse(B",screen_reg,m0x10c,08a08052,h:w8",B,&p)==1 && !asp_screen_movz(&p.row[0]));
+ // the exclusives: ldxr w0,[x0] ; stxr w1,w0,[x2] ; ldaxr w0,[x0] ; stlxr w1,w0,[x2] ; ldxp w0,w1,[x2]
+ const char *ex[]={B",screen_reg,m0x100,007c5f88,w:w8",B",screen_reg,m0x100,407c0188,w:w8",B",screen_reg,m0x100,00fc5f88,w:w8",B",screen_reg,m0x100,40fc0188,w:w8",
+   B",screen_reg,m0x100,40047f88,w:w8"};
+ for (unsigned i=0;i<sizeof ex/sizeof *ex;i++) assert(!parses(ex[i]));
+ assert(!asp_movable(0x885f7c00u) && !asp_movable(0xc85ffc00u) && asp_movable(0x88dffc00u) && asp_movable(0xb9401268u));   // ldaxr x0 refused; ldar w0, ldr w8 taken
+ assert(parses(B",screen_reg,m0x100,00fcdf88,w:w8"));   // ldar w0,[x0]
+ // the mode's decision needs a screen_reg row for the main build
+ const char *spec=B",ratio_f32,m0x100,398ee33f;"O",screen_reg,m0x10c,08a08052,w:w8";
+ assert(!asp_spec_has_screen(spec,B) && asp_spec_has_screen(spec,O) && !asp_spec_has_screen(NULL,O) && !asp_spec_has_screen(spec,"") && !asp_spec_has_screen(spec,NULL));
+ assert(!asp_spec_has_screen("junk",O));   // a malformed plan: off
+ return 0;
+}'''
+        with tempfile.TemporaryDirectory() as d:
+            src=pathlib.Path(d)/'t.c';src.write_text(c)
+            exe=pathlib.Path(d)/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            subprocess.run([str(exe)],check=True)
+    def test_render_size_matches_java(self):
+        """PEANUTS(personal build fold13y, review): the launcher's ScreenShape.renderSize (its touch mapping's size) and the host's asp_render_size (the
+        game's image) give the same size for every shape from 0.4 to 4 (0.001 apart) and for real screens' shapes; skipped without javac."""
+        javac,java=shutil.which('javac'),shutil.which('java')
+        if not javac or not java: self.skipTest('no javac / java')
+        real=[(2184,1968),(1968,2184),(2352,2172),(2172,2352),(2400,1080),(2448,1080),(2340,1080),(2160,1080),(1080,2400),(2560,1600),(1920,1080),(1280,720),
+              (2208,1768),(2316,904),(2520,1080),(2800,1260),(1812,2176),(2076,2152),(4,5),(399,100),(273,246),(34,15),(13,6),(196,181)]
+        args=[f'{w}:{h}' for w,h in real]
+        c=r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include "aspect_plan.h"
+static void one(double s) { int w=0,h=0; if (!asp_render_size(s,ASP_RENDER_BUDGET,ASP_RENDER_ALIGN,&w,&h)) w=h=0; printf("%d %d\n",w,h); }
+int main(int argc,char **argv) {
+ for (int i=400;i<=4000;i++) one(i/1000.0);
+ for (int i=1;i<argc;i++) { int a,b; sscanf(argv[i],"%d:%d",&a,&b); one((double)a/b); }
+ return 0;
+}'''
+        j=r'''
+package dev.nxnative.android;
+public final class RenderSizeDump {
+    static void one(double s) { int[] r = ScreenShape.renderSize(s, ScreenShape.RENDER_BUDGET, ScreenShape.RENDER_ALIGN); System.out.println(r == null ? "0 0" : r[0] + " " + r[1]); }
+    public static void main(String[] a) {
+        for (int i = 400; i <= 4000; i++) one(i / 1000.0);
+        for (String x : a) { String[] p = x.split(":"); one((double) Integer.parseInt(p[0]) / Integer.parseInt(p[1])); }
+    }
+}'''
+        with tempfile.TemporaryDirectory() as d:
+            d=pathlib.Path(d)
+            src=d/'t.c';src.write_text(c);exe=d/'t'
+            subprocess.run([CC,'-std=c11','-D_GNU_SOURCE','-Wall','-Werror','-I',str(ROOT/'dm/host'),str(src),'-lm','-o',str(exe)],check=True)
+            got_c=subprocess.run([str(exe)]+args,check=True,capture_output=True,text=True).stdout.splitlines()
+            jd=d/'j';jd.mkdir();(jd/'RenderSizeDump.java').write_text(j)
+            cls=d/'cls'
+            r=subprocess.run([javac,'-nowarn','-d',str(cls),str(ROOT/'android/app/src/main/java/dev/nxnative/android/ScreenShape.java'),str(jd/'RenderSizeDump.java')],capture_output=True,text=True)
+            if r.returncode: self.skipTest('ScreenShape.java does not compile alone: '+r.stderr[:200])
+            got_j=subprocess.run([java,'-cp',str(cls),'dev.nxnative.android.RenderSizeDump']+args,check=True,capture_output=True,text=True).stdout.splitlines()
+        self.assertEqual(len(got_c),3601+len(real));self.assertEqual(len(got_j),len(got_c))
+        shapes=[f'{i/1000:.3f}' for i in range(400,4001)]+args
+        bad=[(s,a,b) for s,a,b in zip(shapes,got_c,got_j) if a!=b]
+        self.assertEqual(bad[:10],[],f'{len(bad)} shapes differ (shape, C, Java)')
     def test_stray_screen_rows(self):
         """PEANUTS(personal build fold13y): Stray 1.0.0's screen_reg rows (its window's default 1280x720, r.SetRes's receiver): read from its profile, written on
         an image holding the expected words: the two MOVZ get 1008 and 912, the three loads a stub that sets w20 / w21."""

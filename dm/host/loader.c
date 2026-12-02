@@ -1085,38 +1085,49 @@ __attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
     return 1;
 }
 __attribute__((visibility("default"))) int nxhost_aspect_live(void) { return g_asp_live || g_cam_live; }
-// PEANUTS(personal build fold13y): the screen mode (screen_render.h): decided once, from the start's lines; here so every host links
+// PEANUTS(personal build fold13y): the screen mode (screen_render.h): decided once, from the start's lines and main's build (the profile must have a
+// screen_reg row for it: without one the game would keep rendering 1280x720 while the size, the touch and the present took the screen's); here so every host links
 #include "screen_render.h"
 int g_screen_render_w, g_screen_render_h;
-void dm_screen_render_init(void) {
+void dm_screen_render_init(const char *main_build) {
     static int done; if (done) return; done = 1;
     const char *sw = getenv("DM_SCREEN_RENDER"), *ov = getenv("DM_ROMFS_OVERLAY"), *a = getenv("DM_VK_PICTURE_ASPECT");
-    int w = 0, h = 0;
-    if (asp_screen_render(sw, a, ov, &w, &h)) { g_screen_render_w = w; g_screen_render_h = h; LOG("screen render: the game renders %dx%d, the %s picture's shape (DM_SCREEN_RENDER)", w, h, a); }
-    else if (sw && !strcmp(sw, "1")) LOG("screen render: off (%s)", ov && strstr(ov, "hud_fill/") ? "a HUD overlay laid out for its size" : "no picture shape (DM_VK_PICTURE_ASPECT)");
+    int w = 0, h = 0, want = sw && !strcmp(sw, "1");
+    if (!asp_screen_render(sw, a, ov, &w, &h)) { if (want) LOG("screen render: off (%s)", ov && strstr(ov, "hud_fill/") ? "a HUD overlay laid out for its size" : "no picture shape (DM_VK_PICTURE_ASPECT)"); return; }
+    if (!asp_spec_has_screen(getenv("DM_ASPECT_PLAN"), main_build)) { LOG("[RED] screen render: off: the profile has no screen_reg row for main build %s (the game keeps its 1280x720)", main_build && *main_build ? main_build : "?"); return; }
+    g_screen_render_w = w; g_screen_render_h = h; LOG("screen render: the game renders %dx%d, the %s picture's shape (DM_SCREEN_RENDER)", w, h, a);
+}
+// (review) the screen mode given up before the game runs (its screen_reg rows not written): the size, the touch and the present back to 1280x720's
+static void screen_render_off(const char *why) {
+    if (!g_screen_render_w) return;
+    LOG("[RED] screen render: off: %s", why); g_screen_render_w = g_screen_render_h = 0;
 }
 static void aspect_apply_plan(module_t *m) {
     if (strcmp(m->name,"main") || m->nro) return;
+    dm_screen_render_init(m->build_id);   // PEANUTS(personal build fold13y): load_modules decided it already (a host that skips it decides here, before any row is read)
     const char *spec=getenv("DM_ASPECT_PLAN");if (!spec || !*spec) return;
     const char *lv=getenv("DM_FILL_LIVE"); int live=lv && !strcmp(lv,"1");
     double shape=asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
-    if (screen_render_shape()>0) {   // PEANUTS(personal build fold13y): screen render: the image's exact shape, fixed for the run (asp_shape's range: about 16:9 is as shipped)
+    int screen=screen_render_shape()>0;
+    if (screen) {   // PEANUTS(personal build fold13y): screen render: the image's exact shape, fixed for the run (asp_shape's range: about 16:9 is as shipped)
         double sr=screen_render_shape(); shape=sr>0.4 && sr<4.0 && fabs(sr-ASP_K169)>=0.02?sr:0; live=0;
     }
-    if (!shape && !live) return;   // 16:9 or no shape: the game as shipped
+    if (!shape && !live && !screen) return;   // 16:9 or no shape: the game as shipped (screen render: its screen_reg rows still get the size, shape 0)
     struct asp_plan p;int n=asp_plan_parse(spec,m->build_id,&p);
     if (n<0) die("Aspect plan is malformed");
-    dm_screen_render_init(); p.screen_w=g_screen_render_w; p.screen_h=g_screen_render_h;   // PEANUTS(fold13y): screen_reg rows get the render size (0 0 with the mode off: the words stay the game's)
-    if (!n) { if (shape) LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape);return; }
-    if (!shape && !asp_plan_needs_page(&p)) return;   // live, Fit, and nothing that could follow later: as shipped
+    p.screen_w=g_screen_render_w; p.screen_h=g_screen_render_h;   // PEANUTS(fold13y): screen_reg rows get the render size (0 0 with the mode off: the words stay the game's)
+    if (!n) { if (shape) LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape); screen_render_off("no aspect rows"); return; }
+    int screen_rows=screen?asp_plan_screen_rows(&p):0;
+    if (screen && !screen_rows) { screen_render_off("no screen_reg row"); if (!shape) return; }
+    if (!shape && !screen_rows && !asp_plan_needs_page(&p)) return;   // live, Fit, and nothing that could follow later: as shipped
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
     uint32_t *page=NULL,*code=NULL;   // PEANUTS(personal build fold12): page rows read their numbers for the shape from a page after the modules; fold13: stubs in a code page
     if (asp_plan_needs_page(&p)) {
         page=dm_module_arena_tail(0x4000);
-        if (!page) { LOG("[RED] aspect plan: no page after the modules (module arena off or full): the game's 16:9 view");return; }
+        if (!page) { LOG("[RED] aspect plan: no page after the modules (module arena off or full): the game's 16:9 view"); screen_render_off("no aspect page"); return; }
         uint32_t v[ASP_PAGE_WORDS];asp_page_words(shape,v);memcpy(page,v,sizeof v);
     }
-    if (asp_plan_needs_code(&p) && !(code=dm_module_arena_tail(0x4000))) { LOG("[RED] aspect plan: no code page after the modules: the game's 16:9 view");return; }
+    if (asp_plan_needs_code(&p) && !(code=dm_module_arena_tail(0x4000))) { LOG("[RED] aspect plan: no code page after the modules: the game's 16:9 view"); screen_render_off("no code page for the screen_reg stubs"); return; }
     n=asp_plan_apply_full(&p,m->base,original,shape,(uint64_t)(uintptr_t)m->base,(uint64_t)(uintptr_t)page,(uint64_t)(uintptr_t)code,code);
     if (n<0) die("Aspect plan for %s failed its expected-word/bounds/width check (%d); nothing written",m->build_id,n);
     if (code) {
@@ -1127,7 +1138,9 @@ static void aspect_apply_plan(module_t *m) {
     int all_live=1; for (unsigned i=0;i<p.n;i++) if (!asp_live_kind(p.row[i].kind)) all_live=0;   // a row that keeps the start's shape (ratio_fmov, *_movz, tall_word) would leave the view half moved
     if (live && page && all_live) { g_asp_page=page; g_asp_live=1; }
     else if (live && page) LOG("%s: aspect plan: rows of kinds that keep the shape of the start: Fill follows at the next start only",m->name);
-    LOG("%s: aspect plan: %d words for the %.4f picture (%s)",m->name,n,shape?shape:16.0/9.0,g_asp_live?"live: Fill and the screen's shape follow while the game runs":"restart to change");
+    int changed=0; for (unsigned i=0;i<p.n;i++) { uint32_t w; memcpy(&w,m->base+p.row[i].off,4); changed+=w!=p.row[i].expected; }   // (review) the words that changed, not the rows read
+    if (screen) LOG("%s: aspect plan: %d of %d words changed for the screen render %dx%d (%.4f)",m->name,changed,n,g_screen_render_w,g_screen_render_h,shape?shape:16.0/9.0);
+    else LOG("%s: aspect plan: %d of %d words changed for the %.4f picture (%s)",m->name,changed,n,shape?shape:16.0/9.0,g_asp_live?"live: Fill and the screen's shape follow while the game runs":"restart to change");
 }
 // PEANUTS: field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1 (cam_matrix rows also for Fill without it). The game's camera reads its factor from a page
 // of the arena's tail; nxhost_fov_set (the in-game panel's slider) writes it while the game runs. A row that does not match leaves the game as shipped
@@ -1153,7 +1166,7 @@ static void cam_aspect_set(double shape) {
         if (!g_keep_v) return;
     }
     if (g_cam_fill || g_keep_v) {   // fold13v: the band follows the shape too; fold13x: and the angle's factor
-        if (g_cam_fill) { fov_cam_keep(shape, g_cam_keepw, v); cam_page_set(v); }
+        if (g_cam_fill && !g_cam_screen) { fov_cam_keep(shape, g_cam_keepw, v); cam_page_set(v); }   // (review) the screen render's matrices stay fov_cam_screen's
         if (g_keep_v) { float f = fov_keep_factor(shape, g_cam_keepw); uint32_t b; memcpy(&b, &f, 4); __atomic_store_n((volatile uint32_t *)&g_fov_page[FOV_SLOT_KEEP / 4], b, __ATOMIC_RELAXED); }
         return;
     }
@@ -1450,7 +1463,6 @@ void load_modules(const char *dir, const char **names, int n) {
     static char vdirs[64][1024]; const char *mdir[64];
     if (n > 64) die("%d modules: the loader takes 64", n);
     strlcpy(g_module_dir, dir, sizeof g_module_dir);
-    dm_screen_render_init();   // PEANUTS(personal build fold13y): the screen mode, before any row or game code reads it
     for (int i = 0; i < n; i++) {
         mdir[i] = variant_dir(dir, names[i], vdirs[i], sizeof vdirs[i]);
         if (!strcmp(names[i], "main")) strlcpy(g_main_dir, mdir[i], sizeof g_main_dir);   // main's own folder (a variant's): the cheat engine reads main.changed.tsv there
@@ -1465,6 +1477,7 @@ void load_modules(const char *dir, const char **names, int n) {
         strlcpy(m->name, names[i], sizeof m->name);
         read_layout(m, mdir[i]);
     }
+    for (int i = 0; i < n; i++) if (!strcmp(g_mod[i].name, "main") && !g_mod[i].nro) dm_screen_render_init(g_mod[i].build_id);   // PEANUTS(personal build fold13y): the screen mode, once main's build is known, before any row or game code reads it
     plat_slots_init();
 #if PLAT_ANDROID
     g_hook_pack = hook_pack(dir, mdir, names, n);   // PEANUTS: a hook module changes the arena (see hook_pack)

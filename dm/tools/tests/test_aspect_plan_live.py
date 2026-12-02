@@ -92,9 +92,19 @@ int main(void) {
         self.assertIn('shape=sr>0.4 && sr<4.0 && fabs(sr-ASP_K169)>=0.02?sr:0; live=0;',loader)   # aspect_apply_plan: exact shape, nothing live
         self.assertIn('if (screen_render_shape() > 0) { shape = screen_render_shape(); fill_live = 0; }',loader)   # fov_apply_plan: no g_cam_live
         self.assertIn('fov_cam_screen(shape, g_cam_keepw && !g_keep_v, v)',loader)
-        self.assertIn('int g_screen_render_w, g_screen_render_h;\nvoid dm_screen_render_init(void) {',loader)   # defined once, in loader.c
+        self.assertIn('int g_screen_render_w, g_screen_render_h;\nvoid dm_screen_render_init(const char *main_build) {',loader)   # defined once, in loader.c
+        # (review) on only with a screen_reg row for main's build, decided once main's build is read (before the mapping), and again at aspect_apply_plan's head
+        self.assertIn('if (!asp_spec_has_screen(getenv("DM_ASPECT_PLAN"), main_build))',loader)
+        lm=loader.index('void load_modules(');rl=loader.index('read_layout(m, mdir[i]);',lm);ini=loader.index('dm_screen_render_init(g_mod[i].build_id);',lm);mp=loader.index('map_image(m, mdir[i]);',lm)
+        self.assertTrue(rl<ini<mp)
+        ap=loader.index('static void aspect_apply_plan(module_t *m) {')
+        self.assertLess(loader.index('dm_screen_render_init(m->build_id);',ap),loader.index('getenv("DM_ASPECT_PLAN")',ap))
+        self.assertIn('if (!shape && !live && !screen) return;',loader)   # a ~16:9 render still gets its screen_reg rows
+        self.assertIn('screen_render_off("no code page for the screen_reg stubs")',loader)
+        self.assertIn('if (g_cam_fill && !g_cam_screen) { fov_cam_keep(',loader)   # fov_cam_screen's matrices stay
         present=(ROOT/'dm/gfx/vk_android/vka_present.c').read_text(encoding='utf-8')
-        self.assertIn('stretch_wanted() || (screen && vka_fit_near(ew, eh, fw, ch))',present)
+        self.assertIn('screen ? vka_fit_near(ew, eh, fw, ch) : stretch_wanted()',present)   # (review) never stretched in the screen mode
+        self.assertIn('llabs((long long)cw * g_screen_render_h - (long long)ch * g_screen_render_w) * 100 < (long long)ch * g_screen_render_w',present)   # only the render's shape
         self.assertIn('int fw = cw; if (!screen)',present)
         self.assertIn('panel_w() - 1',(ROOT/'dm/host/hle_touch.c').read_text(encoding='utf-8'))
         ga=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameActivity.java').read_text(encoding='utf-8')

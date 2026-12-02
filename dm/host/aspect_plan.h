@@ -123,6 +123,7 @@ static inline int asp_movable(uint32_t w) {
   if ((w & 0x3b000000u) == 0x18000000u) return 0;   // LDR (literal), LDRSW (literal), PRFM (literal)
   if ((w & 0x1c000000u) == 0x14000000u) return 0;   // branches, exception generating and system instructions (B, BL, B.cond, CBZ, TBZ, BR, RET, SVC, MSR, hints)
   if ((w & 0x18000000u) == 0) return 0;   // the reserved, SME and SVE groups (UDF among them)
+  if ((w & 0x3f800000u) == 0x08000000u) return 0;   // (review) the exclusives (LDXR, STXR, LDAXR, STLXR, their pairs; CASP): a branch between them may lose the monitor
   return 1;
 }
 // PEANUTS(fold13y): a screen_reg row's number (mode off: 1280 or 720), and whether its word is the MOVZ whose immediate takes it
@@ -133,8 +134,8 @@ static inline uint32_t asp_screen_value(const struct asp_plan *plan, const struc
   return (uint32_t)(hdim ? plan->screen_h : plan->screen_w);
 }
 static inline int asp_screen_movz(const struct asp_row *r) {
-  unsigned cls = (r->word >> 5) & 3, n = r->word & 31, imm = (r->expected >> 5) & 0xffff;
-  return cls < 2 && (r->expected & 0x7fe00000u) == 0x52800000u && (r->expected & 31) == n && (imm == 1280 || imm == 720);
+  unsigned cls = (r->word >> 5) & 3, n = r->word & 31, imm = (r->expected >> 5) & 0xffff, hdim = (r->word >> 8) & 1;
+  return cls < 2 && (r->expected & 0x7fe00000u) == 0x52800000u && (r->expected & 31) == n && imm == (hdim ? 720u : 1280u);   // (review) the width's 1280, the height's 720
 }
 // DM_VK_PICTURE_ASPECT=<w>:<h> -> w / h, or 0 (unset, invalid, outside 0.4..4, or within 0.02 of 16:9): wide_shape.h's rule
 static inline double asp_shape(const char *e) {
@@ -379,9 +380,22 @@ static inline int asp_plan_needs_page(const struct asp_plan *plan) {
 // PEANUTS(fold13): whether the plan has stub rows (the loader then gives it a code page too), and whether a kind follows the page while the game runs
 static inline int asp_plan_needs_code(const struct asp_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (strchr("CZJK", plan->row[i].kind) || (plan->row[i].kind == 'G' && !asp_screen_movz(&plan->row[i])))   // fold13y: a screen_reg stub (it needs no page)
+    if (strchr("CZJK", plan->row[i].kind)
+        || (plan->row[i].kind == 'G' && plan->screen_w > 0 && plan->screen_h > 0 && !asp_screen_movz(&plan->row[i])))   // fold13y: a screen_reg stub (no page), mode on only
       return 1;
   return 0;
+}
+// PEANUTS(personal build fold13y, review): the screen_reg rows of the plan, and whether `spec` has one for `build` (a malformed plan has none): the
+// screen mode is on only for a main build whose profile hands the render size to the game
+static inline int asp_plan_screen_rows(const struct asp_plan *plan) {
+  int k = 0;
+  for (unsigned i = 0; i < plan->n; i++)
+    k += plan->row[i].kind == 'G';
+  return k;
+}
+static inline int asp_spec_has_screen(const char *spec, const char *build) {
+  struct asp_plan p;
+  return build && *build && asp_plan_parse(spec, build, &p) > 0 && asp_plan_screen_rows(&p) > 0;
 }
 static inline int asp_live_kind(char k) { return strchr("WPSLDERXCZJK", k) != NULL; }
 #define ASP_STUB_WORDS 16
