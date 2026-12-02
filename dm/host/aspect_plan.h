@@ -36,6 +36,8 @@
 // integer, Sn / Dn a float): the site becomes a B to a stub that runs the word, sets the number and branches back (x30 kept; the word must not be
 // PC-relative, a branch or a system instruction). A MOVZ Wn,#1280 or #720 into that register (32 or 64 bit, no shift) gets the number as its immediate
 // instead. Mode off: the game's own word stays. Not live: the start's size stays.
+// Personal build fold16: W and H (capitals) give the register the game's own 1280 or 720 instead, with the mode on only: for a computation that must
+// keep seeing the 16:9 size it was tuned for while the game renders at the screen's shape (Unreal's UMG DPI scale: its curve on the shortest side).
 #define ASP_ROWS 64
 #define ASP_TEXT 8192
 #define ASP_K169 (16.0 / 9.0)
@@ -45,7 +47,7 @@ struct asp_row {
                // PEANUTS(fold13): 'C' call_ratio, 'Z' tail_ratio, 'J' call_layer_h, 'K' call_layer_w, 'X' page_ldr_w640, 'V' wide_f32_movz
                // PEANUTS(fold13y): 'G' screen_reg
   uint64_t off;
-  uint32_t expected, word;   // word: the fifth field (W T P S L D E R X); 'G': dim << 8 | class << 5 | n (dim 0 w, 1 h; class 0 w, 1 x, 2 s, 3 d)
+  uint32_t expected, word;   // word: the fifth field (W T P S L D E R X); 'G': own << 9 | dim << 8 | class << 5 | n (dim 0 w, 1 h; class 0 w, 1 x, 2 s, 3 d; own: W / H, the game's 1280 / 720)
 };
 // PEANUTS(fold12): the page's floats: [0] scale, [1] tall, [2] 0.5, [3] 0.5 * tall, [4] 0.5, [5] 360 * tall
 #define ASP_PAGE_SCALE 0
@@ -129,7 +131,7 @@ static inline int asp_movable(uint32_t w) {
 // PEANUTS(fold13y): a screen_reg row's number (mode off: 1280 or 720), and whether its word is the MOVZ whose immediate takes it
 static inline uint32_t asp_screen_value(const struct asp_plan *plan, const struct asp_row *r) {
   int hdim = (r->word >> 8) & 1;
-  if (plan->screen_w <= 0 || plan->screen_h <= 0)
+  if (plan->screen_w <= 0 || plan->screen_h <= 0 || ((r->word >> 9) & 1))   // fold16: W / H, the game's own size
     return hdim ? 720u : 1280u;
   return (uint32_t)(hdim ? plan->screen_h : plan->screen_w);
 }
@@ -343,15 +345,15 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
     int five = strchr("WTPSLDERXG", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word (fold13y: screen_reg its register)
     if ((nf == 5) != five || (five && r.kind != 'G' && !fpw_plan_word(f[4], &r.word)))
       return -1;
-    if (r.kind == 'G') {   // PEANUTS(fold13y): <w|h>:<w|x|s|d><n>, n 0..31 without a leading zero
+    if (r.kind == 'G') {   // PEANUTS(fold13y): <w|h>:<w|x|s|d><n>, n 0..31 without a leading zero (fold16: W|H, the game's own 1280 / 720)
       const char *g = f[4], *cls = strlen(g) >= 4 && g[1] == ':' ? strchr("wxsd", g[2]) : NULL;
       char *end = NULL;
-      if ((g[0] != 'w' && g[0] != 'h') || !cls || !g[2] || !isdigit((unsigned char)g[3]) || (g[3] == '0' && g[4]))
+      if (!g[0] || !strchr("whWH", g[0]) || !cls || !g[2] || !isdigit((unsigned char)g[3]) || (g[3] == '0' && g[4]))
         return -1;
       unsigned long n = strtoul(g + 3, &end, 10);
       if (*end || n > 31)
         return -1;
-      r.word = (g[0] == 'h' ? 1u << 8 : 0) | ((uint32_t)(cls - "wxsd") << 5) | (uint32_t)n;
+      r.word = (g[0] == 'W' || g[0] == 'H' ? 1u << 9 : 0) | (g[0] == 'h' || g[0] == 'H' ? 1u << 8 : 0) | ((uint32_t)(cls - "wxsd") << 5) | (uint32_t)n;
     }
     if ((r.kind == 'P' && (r.word & 0x9f000000u) != 0x90000000u) || ((r.kind == 'S' || r.kind == 'L' || r.kind == 'R' || r.kind == 'X') && (r.word & 0xffc00000u) != 0xbd400000u)
         || ((r.kind == 'D' || r.kind == 'E') && (r.word & 0xffc00000u) != 0x2d400000u))   // ADRP, LDR St,[Xn,#imm], LDP St1,St2,[Xn,#imm] (signed offset)
