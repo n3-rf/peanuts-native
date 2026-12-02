@@ -10,8 +10,8 @@
 //
 // Spec (DM_HUD_PLAN): rows between ';', fields between ',', each starting with the main build (32 hex); a row of another build is checked and left out:
 //   <build>,anchor,m0x<off>,<expected>,x<obj>,<field>[,<field>...]
-//            the site (a word that is neither PC-relative nor a branch, run first in the stub, which must not load the object's, the layout key's or
-//            the translation's register nor write back to it); x<obj> the object (pane) being worked out. Up to 8 rows. The fields say where the UI
+//            the site (a word that is neither PC-relative nor a branch, run first in the stub, which must not load the object's, the layout key's, the scale=
+//            register or the translation's nor write back to it); x<obj> the object (pane) being worked out. Up to 8 rows. The fields say where the UI
 //            library keeps what the stub reads: nothing of any library is built in, the profile declares it (offsets hex 0x.. lower-case, or decimal, no leading 0):
 //     pos=[x<r>:|sp:]<off>[:<stride>]   the translation the stub moves: x at <off>, y at <off> + <stride> (default 4: a vec2), from the object, from
 //                                   register x<r> (a matrix the game builds elsewhere) or from the game's stack (sp:, its frame as the site sees it). nn::ui2d's world matrix (3 rows of 4 floats at + 0x70, the
@@ -565,6 +565,14 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
   if (bad) return -1;
   if (any && !out->np && !centre) return -1;   // an anchor with no pane to move (default=centre moves every one)
   if (!any && (out->np || out->nw)) return -1;   // panes or words with no anchor
+  {   // review: scale= on some anchors only would place those by the picture's growth while the game renders 1280 x 720 (own_scale is for all or none)
+    unsigned sc = 0;
+    for (unsigned i = 0; i < out->na; i++) sc += out->a[i].scale.kind != HUD_PATH_NONE;
+    if (sc && sc != out->na) return -1;
+  }
+  for (unsigned i = 0; i < out->na + out->nw; i++)   // review: two rows over one word: the later write would undo the other's (an anchor's B to its stub)
+    for (unsigned j = i + 1; j < out->na + out->nw; j++)
+      if ((i < out->na ? out->a[i].off : out->w[i - out->na].off) == (j < out->na ? out->a[j].off : out->w[j - out->na].off)) return -1;
   return any;
 }
 // The 2D layer Fill draws on a screen of shape s (w / h; 0 or within 0.02 of 16:9: 1280 x 720): taller 1280 x 720 (16/9) / s, wider 1280 s / (16/9) x 720

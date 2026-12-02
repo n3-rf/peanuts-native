@@ -393,7 +393,7 @@ def fovPlanOf = { String game ->
 }
 // PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane / hud_edge_at rows (dm/host/hud_anchor.h): the HUD placed live, no overlay.
 // "<build>,anchor,m0x<off>,<expected>,x<obj>,pos=..,name=..[,parent=..][,layout=..][,skip=..(up to 4)][,rows=..][,size=..][,gate=w<n>][,axes=..][,default=centre]
-// [,ydown=1][,scale=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<pane>,<a>+<b>", "<build>,edge_at,<y>,<x>"
+// [,ydown=1][,scale=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<parent>/<pane>,<a>+<b>" (commas between the actions in the tsv), "<build>,edge_at,<y>,<x>"
 def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
@@ -499,7 +499,7 @@ def hudPlanOf = { String game ->
         int t2 = (e >> 10) & 31
         if (load && !vec && ((t != 31 && used(a, t)) || (pr && t2 != 31 && used(a, t2)))) return false
         !(wb && used(a, n)) }
-    def plan = [:].withDefault { [anchors: [], rows: [], words: 0] }   // per build
+    def plan = [:].withDefault { [anchors: [], rows: [], words: 0, woffs: []] }   // per build
     def ok = { String t -> t ==~ /[\x21-\x7e&&[^,;"\\]]*/ }   // a field the spec can carry (',' and ';' are its separators)
     anchors.each { c ->
         if (c.size() < 7 || c.size() > 20 || !(c[1] ==~ /[0-9a-f]{32}/) || !c.every { ok(it) }) bad('hud_anchor')
@@ -517,6 +517,7 @@ def hudPlanOf = { String game ->
     tsvRows(game, 'hud_word').each { c ->
         if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || mhex(c[2]) == null || mhex(c[2]) % 4 || word8(c[3]) == null || word8(c[4]) == null) bad('hud_word')
         if (++plan[c[1]].words > 8) bad('hud_word (more than 8 for a build)')
+        plan[c[1]].woffs << mhex(c[2])
         out << ([c[1], 'word'] + c[2..-1]).join(',')
     }
     def acts = ['up', 'down', 'right', 'left', 'stretch_y', 'stretch_x', 'auto_y', 'auto_x']
@@ -554,15 +555,17 @@ def hudPlanOf = { String game ->
                 keys[h] = r.act
             }
         }
-        if (keys.size() > 1000) bad('hud_pane (more than 1000 keys for a build)')
+        if (pl.rows.size() > 1000 || keys.size() > 1000) bad('hud_pane (more than 1000 rows or keys for a build)')   // the host counts rows (HUD_PANES)
         if (keys.isEmpty() && !pl.anchors.any { it.seen.contains('default') }) bad('hud_anchor (no pane to move, and no default=centre)')
+        if (pl.anchors.any { it.seen.contains('scale') } && !pl.anchors.every { it.seen.contains('scale') }) bad('hud_anchor (scale= on every anchor of a build or on none)')
+        def offs = pl.anchors.collect { it.off } + pl.woffs; if (offs.unique(false).size() != offs.size()) bad('hud_anchor or hud_word (two rows over one word)')
     }
     def builds = anchors.collect { it[1] }.unique()
     def edges = tsvRows(game, 'hud_edge_at')   // the engines' row (the 1280x720 frame's y, x) serves the stub's auto_y / auto_x too
     if (edges.size() > 1) throw new GradleException("$game: several hud_edge_at rows: one row")
     edges.each { c ->
         def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
-        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(v[0].toDouble() > 0 && v[0].toDouble() < 360 && v[1].toDouble() > 0 && v[1].toDouble() < 640))
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(Float.parseFloat(v[0]) > 0 && Float.parseFloat(v[0]) < 360 && Float.parseFloat(v[1]) > 0 && Float.parseFloat(v[1]) < 640))   // floats as the host's strtof rounds them
             throw new GradleException("$game: hud_edge_at row: <y> <x> in the 1280x720 frame, 0 < y < 360, 0 < x < 640")
         builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
     }
@@ -570,7 +573,7 @@ def hudPlanOf = { String game ->
     if (mins.size() > 1) throw new GradleException("$game: several hud_stretch_min rows: one row")
     mins.each { c ->
         def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
-        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(v[0].toDouble() <= 720 && v[1].toDouble() <= 1280))
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(Float.parseFloat(v[0]) <= 720 && Float.parseFloat(v[1]) <= 1280))
             throw new GradleException("$game: hud_stretch_min row: <height> <width> in the 1280x720 frame, at most 720 and 1280")
         builds.each { b -> out << [b, 'stretch_min', v[0], v[1]].join(',') }
     }

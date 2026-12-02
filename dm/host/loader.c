@@ -1375,7 +1375,7 @@ static void hud_apply_plan(module_t *m) {
     int place = hud_place_decide(p.own_scale, asp_shape(getenv("DM_VK_PICTURE_ASPECT")), screen_render_shape(), lv && !strcmp(lv, "1"), g_asp_live, g_asp_layers, &shape);
     if (place < 0) {
         LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
-    else if (!place && p.own_scale && asp_shape(getenv("DM_VK_PICTURE_ASPECT")) > 0) LOG("HUD placement: off (the plan's layer is its render target's size: it grows only with screen render, which is off)");
+    else if (!place && p.own_scale && asp_shape(getenv("DM_VK_PICTURE_ASPECT")) > 0) LOG("HUD placement: off (the plan's layer is its render target's size: it grows only with screen render, which is off or at 16:9)");
     if (!place && !trace) return;
     uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(HUD_CODE_BYTES) : NULL;
     if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }

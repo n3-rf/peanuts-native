@@ -287,6 +287,18 @@ def parity_corpus():
         out.append(T(anchor(*ok_fields), pane(), 'hud_edge_at\t' + e))
     for e in ('360 640', '720 1280', '721 0', '0 0', '-1 0'):
         out.append(T(anchor(*ok_fields), pane(), 'hud_stretch_min\t' + e))
+    # review round 2: scale= on all anchors or none; two rows over one word; floats as strtof rounds them; the host's 1000 counts rows
+    sc = 'scale=m0x800/*0x0/0x5c0:4'
+    out.append(T(anchor(*ok_fields, sc), anchor('pos=0x7c', 'default=centre', site='m0x20'), pane()))
+    out.append(T(anchor(*ok_fields, sc), anchor('pos=0x7c', 'default=centre', sc, site='m0x20'), pane()))
+    out.append(T(anchor(*ok_fields), anchor('pos=0x7c', 'default=centre'), pane()))   # two anchors over one word
+    out.append(T(anchor(*ok_fields), f'hud_word\t{b}\tm0x10\tf6030032\td503201f', pane()))   # a word over the anchor's
+    out.append(T(anchor(*ok_fields), f'hud_word\t{b}\tm0x20\t1f2003d5\td503201f', f'hud_word\t{b}\tm0x20\t1f2003d5\td503201f', pane()))
+    for e in ('359.99999 360', '140 639.99999', '0.' + '0' * 50 + '1 360', '359.9999 360'):
+        out.append(T(anchor(*ok_fields), pane(), 'hud_edge_at\t' + e))
+    out.append(T(anchor(*ok_fields), pane(), 'hud_stretch_min\t720.00001 0'))
+    out.append(T(anchor(*ok_fields), *[pane('L', f'/P{k}') for k in range(999)], pane('L', '/P0'), pane('L', '/P1')))   # 1001 rows, 999 keys
+    out.append(T(anchor(*ok_fields), *[pane('L', f'/P{k}') for k in range(999)], pane('L', '/P0')))   # 1000 rows
     out.append(XC_ROWS)
     for g in sorted((ROOT / 'dm' / 'games').glob('*/game.tsv')):
         t = g.read_text(encoding='utf-8')
