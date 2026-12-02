@@ -133,9 +133,9 @@ def main():
         acts = actions(orig, tall, wide, log)
         for l in log: print('# ' + l)
         for (lay, pane), s in sorted(acts.items()):
-            pa, pn = pane.split('/')
-            if not (lay + pane).isascii() or any(ch in lay + pa + pn for ch in ',;"\\/') or not lay or not pn or len(lay) > 63 or len(pa) > 24 or len(pn) > 24:
-                print(f'# [warn] {lay} / {pane}: a name the profile cannot carry (not ASCII, or , ; " \\, or too long): left out'); continue
+            pa, _s, pn = pane.partition('/')
+            if pane.count('/') != 1 or not all(0x21 <= ord(ch) <= 0x7e and ch not in ',;"\\' for ch in lay + pa + pn) or not lay or not pn or len(lay) > 63 or len(pa) > 24 or len(pn) > 24:
+                print(f'# [warn] {lay} / {pane}: a name the profile cannot carry (not printable ASCII, a space, , ; " \\ /, or too long): left out'); continue
             if s: print(f'hud_pane\t{a.build}\t{lay}\t{pane}\t{",".join(sorted(s))}')
     except (Error, OSError) as e: sys.exit(f'[RED] {e}')
 

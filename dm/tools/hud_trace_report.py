@@ -20,7 +20,9 @@ def read(path):
         m = re.search(r'hud_trace\t([^\t]*)\t([^\t]*)\t([^\t\r\n]*)(\tstale)?', line)
         if not m: continue
         lay, pane, act, stale = m.group(1), m.group(2), m.group(3), bool(m.group(4))
-        seen.setdefault(lay, {})[pane] = (act, stale)
+        if stale:   # names read after the pane was gone: not to be trusted, nor to replace a good line
+            seen.setdefault('', {})[f'{lay}/{pane}'] = (act, True); continue
+        seen.setdefault(lay, {})[pane] = (act, False)
     return seen
 
 
@@ -63,7 +65,7 @@ def main():
     if not seen: sys.exit('[RED] no hud_trace line in the log (DM_HUD_TRACE=1, and a hud_anchor row for the main build?)')
     ed = edges(a.romfs, a.game) if a.romfs else {}
     bare = []
-    for lay in sorted(seen):
+    for lay in sorted(k for k in seen if k):
         ps = seen[lay]; moved = sum(1 for v in ps.values() if v[0] != '-')
         print(f'{lay}: {len(ps)} panes seen, {moved} placed by the rows')
         if not moved: bare.append(lay)
