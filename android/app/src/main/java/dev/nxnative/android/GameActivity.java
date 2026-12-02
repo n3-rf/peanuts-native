@@ -2005,6 +2005,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // turn is not followed while it runs any more (owner 2026-12-02: simpler). The game pauses and the player picks: restart it for this screen, or carry on as it is
     private static float startAspect;   // the window's width / height at this process's start, 0 before
     private AlertDialog shapeAsk;
+    private boolean askWasPaused;   // whether the game was paused before the question paused it
     private float shapeAsked;   // the shape the question was asked for, so one change asks once
     private float windowAspect() {
         android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
@@ -2014,8 +2015,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void shapeWatch() {
         if (!started || isFinishing() || startAspect <= 0) return;
         float now = windowAspect();
-        if (sameShape(now, startAspect)) { if (shapeAsk != null) { shapeAsk.dismiss(); shapeAsk = null; } shapeAsked = 0; return; }   // back to the start's shape: nothing to ask
-        if (sameShape(now, shapeAsked) && shapeAsk != null) return;
+        if (sameShape(now, startAspect)) {   // back to the start's shape: nothing to ask, and a question still up goes as Continue would
+            if (shapeAsk != null) { shapeAsk.dismiss(); shapeAsk = null; if (!askWasPaused) unpause(); }
+            shapeAsked = 0; return;
+        }
+        if (sameShape(now, shapeAsked)) return;   // asked for this shape already (up, or answered Continue): once a change
         shapeAsked = now;
         Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", startAspect) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + " now): game paused, restart asked");
         askRestart("The screen changed", "The game was started for the other screen shape. Restart it to fit this screen (unsaved progress is lost), or continue as it is.");
@@ -2023,18 +2027,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** Pause, and ask: restart the game (what changed applies at the start) or continue as it is. Also the in-game panel's Display change on a run whose picture is fixed at the start */
     void askRestart(String title, String message) {
         if (shapeAsk != null) shapeAsk.dismiss();
-        boolean wasPaused = paused;
+        else askWasPaused = paused;   // the first question's: a second one while it is up keeps it
         pause();
         shapeAsk = new AlertDialog.Builder(this).setTitle(title)
                 .setMessage(message)
                 .setCancelable(false)
                 .setPositiveButton("Restart the game", (d, w) -> { shapeAsk = null; restartGame(); })
-                .setNegativeButton("Continue", (d, w) -> { shapeAsk = null; if (!wasPaused) unpause(); })
+                .setNegativeButton("Continue", (d, w) -> { shapeAsk = null; if (!askWasPaused) unpause(); })
                 .show();
     }
-    /** The game ends and starts again in a new process (GameRestart waits for this one to end: one host per process, Native.load) */
     /** Whether this run renders the screen-shaped image (Stray): its picture is fixed at the start, so Display changes need a restart */
     boolean runScreenRendering() { return runScreenRender != null; }
+    /** The game ends and starts again in a new process (GameRestart waits for this one to end: one host per process, Native.load) */
     private void restartGame() {
         Native.note("[nxlaunch] restart for the new screen shape, asked by the player");
         GameRestart.start(this);
