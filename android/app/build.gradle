@@ -369,7 +369,7 @@ def aspectPlanOf = { String game ->
     tsvRows(game, 'aspect_plan').collect { c ->
         // PEANUTS(personal build fold12): word, tall_word and the page kinds have a fifth field, the new word (aspect_plan.h)
         // PEANUTS(personal build fold13y): screen_reg's fifth field is the register that gets the screen mode's render width or height, <w|h>:<w|x|s|d><n>
-        // (personal build fold16: W|H, the game's own 1280 / 720, with the mode on)
+        // (personal build fold16: W|H, the largest 16:9 image within the render, with the mode on)
         boolean five = c.size() > 2 && c[2] in ['word', 'tall_word', 'page_adrp', 'page_ldr_scale', 'page_ldr_tall', 'page_ldp_half', 'page_ldp_h360', 'page_ldr_h360', 'page_ldr_w640', 'screen_reg']
         if (c.size() != (five ? 6 : 5) || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['ratio_f32', 'width_movz', 'width_u32', 'area_width_u32', 'area_height_u32', 'nop', 'ratio_fmov', 'ratio_movz', 'ratio_movk', 'layout_height_bl', 'word', 'tall_word', 'page_adrp', 'page_ldr_scale', 'page_ldr_tall', 'page_ldp_half', 'page_ldp_h360', 'page_ldr_h360', 'tall_f32_movz', 'page_ldr_w640', 'call_ratio', 'tail_ratio', 'call_layer_h', 'call_layer_w', 'wide_f32_movz', 'screen_reg']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/) || (five && !(c[5] ==~ (c[2] == 'screen_reg' ? /[whWH]:[wxsd]([0-9]|[12][0-9]|3[01])/ : /[0-9a-f]{8}/))))
             throw new GradleException("$game: invalid aspect_plan row")
