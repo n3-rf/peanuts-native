@@ -91,7 +91,7 @@ int main(void) {
         self.assertIn('screen render keeps its %dx%d image until the next start',loader)   # nxhost_aspect_set: not followed
         self.assertIn('shape=sr>0.4 && sr<4.0 && fabs(sr-ASP_K169)>=0.02?sr:0; live=0;',loader)   # aspect_apply_plan: exact shape, nothing live
         self.assertIn('if (screen_render_shape() > 0) { shape = screen_render_shape(); fill_live = 0; }',loader)   # fov_apply_plan: no g_cam_live
-        self.assertIn('fov_cam_screen(shape, g_cam_keepw && !g_keep_v, v)',loader)
+        self.assertIn('fov_cam_screen(shape, g_cam_keepw && !g_keep_v && !g_cam_hfov, v)',loader)
         self.assertIn('int g_screen_render_w, g_screen_render_h;\nvoid dm_screen_render_init(const char *main_build) {',loader)   # defined once, in loader.c
         # (review) on only with a screen_reg row for main's build, decided once main's build is read (before the mapping), and again at aspect_apply_plan's head
         self.assertIn('if (!asp_spec_has_screen(getenv("DM_ASPECT_PLAN"), main_build))',loader)
