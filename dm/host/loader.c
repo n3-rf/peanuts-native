@@ -1313,10 +1313,11 @@ static void hud_aspect_set(double shape) {
 // every pane the game works out a world matrix for (the HUD, menus, map, messages, the names of places: all nn::ui2d), so a profile's author sees what
 // the rows miss by playing (dm/tools/hud_trace_report.py sorts a log). Names are read when logged: a pane freed meanwhile reads as stale.
 static const struct hud_plan *g_hud_trace_plan;
-static void hud_trace_name(char *out, const char *s, unsigned max) {
-    unsigned i = 0;
-    if (s) for (; i < max && s[i]; i++) out[i] = s[i] >= 0x20 && s[i] < 0x7f ? s[i] : '?';
-    out[i] = 0;
+static void hud_trace_name(char *out, size_t cap, const struct hud_name *n, const uint8_t *obj) {   // an object's name as its anchor declares it
+    uint32_t id = 0;
+    if (!obj || n->form == HUD_NAME_NONE) { out[0] = 0; return; }
+    if (n->form == HUD_NAME_ID) memcpy(&id, obj + n->off, 4);
+    hud_name_text(out, cap, n->form == HUD_NAME_ID, id, n->form == HUD_NAME_PTR ? *(const char *const *)(obj + n->off) : (const char *)obj + n->off, n->max);
 }
 static void *hud_trace_thread(void *arg) {
     volatile uint32_t *pg = arg;
@@ -1325,13 +1326,17 @@ static void *hud_trace_thread(void *arg) {
         uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
         for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring never goes round
             volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
-            if (__atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE) != last + 1) break;   // a writer between its two stores: the next round
+            uint32_t seq = __atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE);   // the sequence, the anchor whose names it is in its top 2 bits
+            if ((seq & 0x3fffffffu) != ((last + 1) & 0x3fffffffu)) break;   // a writer between its two stores: the next round
             uint32_t key = *(volatile uint32_t *)e;
             const char *lay = *(const char *volatile *)(e + 8);
             const uint8_t *pane = *(const uint8_t *volatile *)(e + 16), *parent = *(const uint8_t *volatile *)(e + 24);
-            char l[65], pa[25], pn[25], acts[96] = "-";
-            hud_trace_name(l, lay, 64); hud_trace_name(pn, (const char *)pane + HUD_PANE_NAME, 24);
-            hud_trace_name(pa, parent ? (const char *)parent + HUD_PANE_NAME : NULL, 24);
+            const struct hud_anchor *an = &g_hud_trace_plan->a[seq >> 30 < g_hud_trace_plan->na ? seq >> 30 : 0];
+            char l[65], pa[64], pn[64], acts[96] = "-";
+            if (an->lname.form == HUD_NAME_NONE) l[0] = 0;
+            else hud_name_text(l, sizeof l, an->lname.form == HUD_NAME_ID, (uint32_t)(uintptr_t)lay, lay, an->lname.max);
+            hud_trace_name(pn, sizeof pn, &an->name, pane);
+            hud_trace_name(pa, sizeof pa, &an->name, parent);
             const struct hud_plan *p = g_hud_trace_plan;
             for (unsigned i = 0; p && i < p->np; i++) if (p->key[i] == key) {
                 static const char *names[8] = {"up", "down", "right", "left", "stretch_y", "stretch_x", "auto_y", "auto_x"};

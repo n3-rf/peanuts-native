@@ -111,13 +111,22 @@ or a turn changes the shape (`nxhost_aspect_set`, with live aspect rows): the HU
 and no overlay, and Prepare makes none (an older pack's overlay is left out).
 
 ```
-hud_anchor	<build>	m0x<off>	<expected>	x<pane>	x<drawinfo>	[gate=w<n>]	[axes=y|x|xy]
+hud_anchor	<build>	m0x<off>	<expected>	x<obj>	pos=[x<r>:]<off>[:<stride>]	name=<form>	[parent=<off>]	[layout=x<r>[/*<off>...]/<form>]
+		[skip=<off>:<bit>]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]
 hud_word	<build>	m0x<off>	<expected>	<new word>
 hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down left right auto_y auto_x stretch_y stretch_x
 ```
-- The site: the word after the world matrix is stored, reached by every path that leaves one, with the pane and the DrawInfo in registers (not x9-x13,
-  x16, x17). The word must be a load or store (not PC-relative) or a MOV-type immediate; it runs first in the stub. `gate=w<n>`: nothing when w<n> is 0.
-  `axes`: the layer growths the game's 2D rows draw (y by default). Panes whose flags (+0x58) have bit 6 (the game's own world matrix) are left alone.
+- The site: the word after the world matrix is stored, reached by every path that leaves one, with the pane (and what the layout key starts from) in
+  registers (not x9-x13, x16, x17). The word must be a load or store (not PC-relative) or a MOV-type immediate; it runs first in the stub.
+  `gate=w<n>`: nothing when w<n> is 0. `axes`: the layer growths the game's 2D rows draw (y by default).
+- The host knows no UI library: the row declares where this one keeps what the stub reads (offsets hex or decimal). `pos`: the translation it moves, x at
+  `<off>`, y at `<off>+<stride>` (default 4, a vec2), in the object or in register `x<r>`. `name`: `<off>:<max>` a string in the object, `*<off>:<max>` a
+  pointer to one, `id:<off>` a 32-bit id (a `hud_pane` row names it `#<8 hex>`). `parent`: the pointer to the parent, whose name (same form) is the key's
+  middle part. `layout`: from `x<r>`, through pointers (`*<off>`, a null one leaves the object alone), then a name form (up to 64 characters).
+  `skip=<off>:<bit>`: left alone while that bit is set. `rows`: the two rows of 4 floats `stretch_*` scale (the translation's lanes kept); `size`: width,
+  height. Without `parent` / `layout` that part of the key is empty; without `rows` the stretch actions do nothing at that site. nn::ui2d, as the three
+  games' rows declare it: `pos=0x7c:16 rows=0x70:16 size=0x50 skip=0x58:6 parent=0x18 name=0xb8:24 layout=x21/*0xc0/*0x30:64` (bit 6 of the flags: the
+  game's own world matrix).
 - `hud_word`: Layout::Calculate's `AND W3,W20,#1` made `MOV W3,#1` (every matrix worked out each frame), so a pane that does not move follows a fold too.
   A game with its own Layout::Calculate (Breath of the Wild's 0xf62598) needs the same row there too.
   Safer still, and needed for Breath of the Wild (its layouts reach the root by other paths with the flag clear: the HUD did not follow a turn on the
@@ -136,8 +145,9 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   too). The stub sends each layout/parent/pane the game works out, once each, and the log gets `hud_trace <layout> <parent>/<pane> <actions or ->`. Play
   through every screen (HUD, map, inventory, weapons, messages, names of places, shops, pause), then `dm/tools/hud_trace_report.py <log> --romfs <romfs>`
   lists the layouts shown with no row and their panes at an edge or full screen in the files. Every nn::ui2d pane passes there: nothing shown is missed.
-- nn::ui2d's fields, the same in the three games: DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its name, the pane's name + 0xb8,
-  its world matrix + 0x70 (3 rows of 4 floats), its size + 0x50 / + 0x54 (read in Breath of the Wild 1.9.0; in the two others by the same layout, not checked). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
+- nn::ui2d's fields, the same in the three games (declared in each one's row): DrawInfo + 0xc0 the Layout during Layout::Calculate, Layout + 0x30 its
+  name, the pane's name + 0xb8, its world matrix + 0x70 (3 rows of 4 floats), its size + 0x50 / + 0x54 (read in Breath of the Wild 1.9.0; in the two
+  others by the same layout, not checked). Sites: Breath of the Wild 1.9.0 m0x27ae4 (MOV W22,#1, x19, x21; Layout::Calculate's AND m0x25c9c),
   Super Mario Odyssey 1.4.1 m0x9095d0 in Pane::Calculate 0x909494 (MOV W22,#1 as ORR `f6030032`, x19, x21; AND m0x903d38 and eui's m0xa19b54), Mario Kart 8 Deluxe 4.0.1 m0x592dec and m0x592e2c (LDR X23,[X19,#0x28],
   x19, x21, gate=w22; AND m0x591424 and the game's own Layout::Calculate's m0x732658). The three games have rows (`dm/games/0100000000010000/README.md`,
   `dm/games/0100152000022000/README.md`); Mario Kart 8 Deluxe's 2D layer keeps its launch size, so a fold or a change of Fill needs a restart there.
