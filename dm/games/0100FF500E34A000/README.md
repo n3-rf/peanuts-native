@@ -165,8 +165,30 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   `LayerObjTopDef::apply`, `LayerObjTopListObj::apply`) each have their own site: six rows in all (HUD_ANCHORS is now 8).
 - No name on the object: a group's name is only in its resource, through 32-bit relative offsets and an index (res = [obj + 0xc0],
   R = res + u32[res + 0x3c], entry = R + u32[R] + 0x1c x s32[obj + 0x358], name = R + u32[entry + 0x18]: `LayerDataAccGrp::getGroupName`
-  0x89df10). The row's name forms (a string in the object, a pointer chain, a 32-bit id) cannot reach it yet: a chained form is being added.
-- Which blocks: main names only data tables (`MNU_ResLayout`) and object paths (`hud_all_mc`); the layout files (`.wilay`) were not in the dump
-  at hand, so whether the party plates, the arts palette or the enemy plate are root layouts of their own or groups of one was not seen.
+  0x89df10). The row's name forms (a string in the object, a pointer chain, a 32-bit id) cannot reach it. **Since then:** the generic name path
+  (`name=@*0xc0.r0x3c.b.r0x0.i0x358*0x1c<b0x4.br0x18:63`, `dm/games/FILL-HUD-FOV.md`) reaches it; the TopGrp rows carried it for a while. Another reading of the layout files found a root's group name is always "top" (not checked here): the
+  block is told by its file instead, `layout=x19/*0xc0/id:0x3c` with the existing forms, so the rows no longer carry the path. Checked in Unicorn
+  on main 1.1.2 with a synthetic group resource (no game data): `getGroupName` and `LayerAccGrpObj::getName` (0x89bfe0) give the names the path
+  gives, and the stubs at 0x8bd59c / 0x8bd70c send those names' keys (the empty name's for an index at the count, a negative one, a 2^24 offset,
+  a null resource). Only TopGrp keeps the group index at + 0x358 (`workGrpCreate` 0x8bbea8); TopDef and LayerObjLayout keep other things there.
+- Space type: + 0xcb (`LAYER_SPACE_TYPE`) 2 is a world-space object. LayerObj, TopDef and TopGrp pass it to `LayerObj::updateDefSpace`
+  (0x8a7410), which sets bits 10 and 11 of + 0xac for it (0xc00); TopLayout and TopListObj branch on it themselves (0x8b6ccc, 0x8bfa9c) after
+  their own `updateSpace` (0x8b7170, 0x8c0170) set the same 0xc00, so `skip=0xad:3` already caught them; their rows add `skip=0xcb:eq2`, the
+  branch itself (Unicorn at both sites: + 0xcb 2 or bit 11: left alone; 0 or 1: centred). `updateDefUniformBlock` (0x8a78b8) takes a bit-11
+  matrix as it is (world), any other through the layer's 2D scale.
+- Offscreen targets: `LayerShdManager` + 0x378 (the target a layer draws into) is set only while drawing (`setViewPort` from the objects'
+  `finalRender`), and reset by `resetViewPort` / `endShader`; the rows' sites run in `LayerManager::apply`, before, where it is always 0: no gate on
+  it can tell those roots apart there. A TopLayout's own view port (`calcLayerRenderView` 0x8b8190, from `updateEndLayout` just after the site) is
+  built from the matrix the stub has moved, so it moves with it. Whether a root drawn into a target smaller than the screen is placed right is not
+  settled (not read further, not seen).
+- Which blocks (read in the layout files from the phone, `menu/image/*.wilay`, 2026-12-02): every HUD block is its own TopGrp root, made from
+  its own LAGP file by `MenuLayerBuilderManager::createBuilder` (0x2145c0) → `LayerObjManager::createStaticObj` (0x8acca0), + 0xc0 the file's
+  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) differs for each of the 181 LAGP files read: the rows' key. Party plates
+  mnu023_cont01 and party gauge mnu022_cont01 top-left; enemy plate mnu021_cont01, vision mnu028_cont01, quest update mnu019_cont01 top;
+  arts palette mnu026_cont01 bottom; minimap mnu013_cont01 and button prompts mnu012_cont01 top-right; quest navigator mnu053_cont01 and Nopon
+  bonus mnu067_cont02 bottom-right; info pop-ups mnu003_cont01 right; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
+  bottom-left. Centred: action prompts, QTE, chain attack, telops, menus. Checked from the layouts' own positions: no two blocks meet at
+  1008x912 or 1464x624 that do not already meet at 1280x720 (the navigator's button bar and the arts explanation share a strip in the game's
+  own layout). btlhud.wilay is only a test applet's.
 - Units: those matrices are in target pixels (the layout's units times `LayerManager` + 0x5c0 / + 0x5c4); the rows' `scale=` reads that unit
   through the GOT entry, and `default=centre` moves the blocks no row names.

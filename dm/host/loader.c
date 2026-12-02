@@ -1314,19 +1314,24 @@ static void hud_aspect_set(double shape) {
 // the rows miss by playing (dm/tools/hud_trace_report.py sorts a log). Names are read when logged: a pane freed meanwhile reads as stale.
 static const struct hud_plan *g_hud_trace_plan;
 static void hud_trace_name(char *out, size_t cap, const struct hud_name *n, const uint8_t *obj) {   // an object's name as its anchor declares it
-    uint32_t id = 0;
     if (!obj || n->form == HUD_NAME_NONE) { out[0] = 0; return; }
-    if (n->form == HUD_NAME_ID) memcpy(&id, obj + n->off, 4);
-    hud_name_text(out, cap, n->form == HUD_NAME_ID, id, n->form == HUD_NAME_PTR ? *(const char *const *)(obj + n->off) : (const char *)obj + n->off, n->max);
+    hud_name_read(out, cap, n, (uint64_t)(uintptr_t)obj, plat_mem_read);   // through the kernel: a pane freed meanwhile reads as no name, not a fault
 }
 static void *hud_trace_thread(void *arg) {
     volatile uint32_t *pg = arg;
-    uint32_t last = 0, logged = 0;
+    uint32_t last = 0, logged = 0, lost = 0;
     for (;;) {
         uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
-        for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring never goes round
+        for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring goes round only in the overrun below
             volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
             uint32_t seq = __atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE);   // the sequence, the anchor whose names it is in its top 3 bits
+            uint32_t ahead = (seq - (last + 1)) & 0x1fffffffu;
+            if (ahead && ahead < 0x10000000u && ahead % HUD_TRACE_N == 0) {   // overwritten: two stubs passed the room check together at the full mark (it is
+                // not inside their LDAXR / STLXR), and the later one took the entry HUD_TRACE_N on, in this slot: this entry is lost, the later one is read
+                // when its turn comes. Waiting for this one would wait for ever
+                if (!lost++) LOG("[RED] hud_trace: the ring overran (several threads at once while full): an entry lost, its pane not logged (logged once)");
+                continue;
+            }
             if ((seq & 0x1fffffffu) != ((last + 1) & 0x1fffffffu)) break;   // a writer between its two stores: the next round
             uint32_t key = *(volatile uint32_t *)e;
             const char *lay = *(const char *volatile *)(e + 8);
@@ -1334,7 +1339,9 @@ static void *hud_trace_thread(void *arg) {
             const struct hud_anchor *an = &g_hud_trace_plan->a[seq >> 29 < g_hud_trace_plan->na ? seq >> 29 : 0];
             char l[65], pa[64], pn[64], acts[96] = "-";
             if (an->lname.form == HUD_NAME_NONE) l[0] = 0;
-            else hud_name_text(l, sizeof l, an->lname.form == HUD_NAME_ID, (uint32_t)(uintptr_t)lay, lay, an->lname.max);
+            else if (an->lname.form == HUD_NAME_PATH) hud_trace_name(l, sizeof l, &an->lname, (const uint8_t *)lay);   // the stub sends a path's start
+            else if (an->lname.form == HUD_NAME_ID) hud_name_text(l, sizeof l, 1, (uint32_t)(uintptr_t)lay, NULL, 0);   // the id itself
+            else { struct hud_name at = an->lname; at.form = HUD_NAME_INLINE; at.off = 0; hud_trace_name(l, sizeof l, &at, (const uint8_t *)lay); }   // the string's address
             hud_trace_name(pn, sizeof pn, &an->name, pane);
             hud_trace_name(pa, sizeof pa, &an->name, parent);
             const struct hud_plan *p = g_hud_trace_plan;
@@ -1343,7 +1350,7 @@ static void *hud_trace_thread(void *arg) {
                 acts[0] = 0;
                 for (unsigned k = 0; k < 8; k++) if (p->act[i] >> k & 1) { if (acts[0]) strcat(acts, ","); strcat(acts, names[k]); }
             }
-            LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key(l, pa, pn) == key ? "" : "\tstale");
+            LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key_as(l, pa, pn, an->lname.form == HUD_NAME_ID, an->name.form == HUD_NAME_ID) == key ? "" : "\tstale");
             if (++logged == HUD_TRACE_SEEN_N / 2) LOG("[RED] hud_trace: %u panes logged, the seen set half full: from %u on, new panes may go unlogged (restart the game to go on)", logged, HUD_TRACE_SEEN_N);
         }
         __atomic_store_n(&pg[HUD_SLOT_TREAD / 4], last, __ATOMIC_RELEASE);
@@ -1361,18 +1368,16 @@ static void hud_apply_plan(module_t *m) {
     if (!n) { LOG("HUD placement plan: no rows for main build %s", m->build_id); return; }
     const char *lv = getenv("DM_FILL_LIVE"), *tr = getenv("DM_HUD_TRACE");
     int trace = tr && !strcmp(tr, "1");
-    double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
-    {   // fold15 review: with screen render the layer grows by the render image's shape (rounded to 8 pixels), as aspect_apply_plan takes it
-        double sr = screen_render_shape();
-        if (sr > 0) shape = sr > 0.4 && sr < 4.0 && fabs(sr - ASP_K169) >= 0.02 ? sr : 0;
-    }
-    int place = 1;
-    if (!shape && !(lv && !strcmp(lv, "1"))) place = 0;   // 16:9 and nothing that could follow later: the game as shipped
-    else if (!shape && !g_asp_live) place = 0;   // Fit, and layers that cannot follow later: nothing to place (and no matrix worked out each frame for nothing)
-    else if (!g_asp_layers && !p.own_scale) {   // own_scale: every anchor reads its unit from the game (scale=): the library sizes itself to its target
+    // fold15 review: with screen render the layer grows by the render image's shape (rounded to 8 pixels), as aspect_apply_plan takes it. A plan whose
+    // every anchor has scale= (the library sizes itself to its render target) is placed only with screen render: without it the game renders 1280 x 720
+    // whatever the picture's shape, and moving its HUD by the picture's growth put it off the frame (review: (0, 219) at 1.105, render off)
+    double shape;
+    int place = hud_place_decide(p.own_scale, asp_shape(getenv("DM_VK_PICTURE_ASPECT")), screen_render_shape(), lv && !strcmp(lv, "1"), g_asp_live, g_asp_layers, &shape);
+    if (place < 0) {
         LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
+    else if (!place && p.own_scale && asp_shape(getenv("DM_VK_PICTURE_ASPECT")) > 0) LOG("HUD placement: off (the plan's layer is its render target's size: it grows only with screen render, which is off)");
     if (!place && !trace) return;
-    uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(0x4000) : NULL;
+    uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(HUD_CODE_BYTES) : NULL;
     if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }
     hud_page_fill(&p, page, shape);
     if (!place) page[HUD_SLOT_ON / 4] = 0;   // tracing only
@@ -1381,8 +1386,8 @@ static void hud_apply_plan(module_t *m) {
     uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
     n = hud_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
     if (n < 0) { LOG("[RED] HUD placement plan for %s failed its %s check (%d); nothing written, the HUD stays at the centre", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
-    if (mprotect(code, 0x4000, PROT_READ | PROT_EXEC)) die("HUD placement: code page permissions");
-    plat_icache_invalidate((uint8_t *)code, 0x4000);
+    if (mprotect(code, HUD_CODE_BYTES, PROT_READ | PROT_EXEC)) die("HUD placement: code page permissions");
+    plat_icache_invalidate((uint8_t *)code, HUD_CODE_BYTES);
     for (unsigned i = 0; i < p.na; i++) if (p.a[i].off < m->text_end) plat_icache_invalidate(m->base + p.a[i].off, 4);
     for (unsigned i = 0; i < p.nw; i++) if (p.w[i].off < m->text_end) plat_icache_invalidate(m->base + p.w[i].off, 4);
     g_hud_axes = p.axes;

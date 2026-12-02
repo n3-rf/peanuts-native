@@ -154,12 +154,14 @@ aspect_plan_untested	1
 # at + 8 (both paths reach 0x8a7f24); TopDef: + 0x38 (0x8b4e4c, three paths); TopLayout and TopListObj: + 0x18 (0x8b6d94, 0x8bfc3c); TopGrp: its
 # own + 0x1fc for its meshes (0x8bd59c) and a copy at + 0 of its stack for its children (0x8bd70c). The translation is in the layer's own unit
 # (layout units x LayerManager::getScreenCalcPosWidth / Height, LayerShdManager + 0x5c0 / + 0x5c4, through the GOT entry at 0x13e5530): scale=.
-# 3D-space objects (bit 11 of + 0xac: world markers projected by the camera) are left alone (skip). No name yet: every root is centred
-# (default=centre); blocks glued to an edge need hud_pane rows, so names (see README).
+# 3D-space objects (bit 11 of + 0xac: world markers projected by the camera) are left alone (skip); TopLayout and TopListObj pick their
+# world-space matrix by their space type, + 0xcb == 2 (0x8b6ccc, 0x8bfa9c), which their updateSpace marks with that same bit 11 before the site
+# (0x8b7334, 0x8c0334): skip=0xcb:eq2 states the branch itself. Every root is centred (default=centre); blocks glued to an edge need hud_pane rows
+# (see README).
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8a7f24	680240f9	x19	pos=sp:0x8	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b4e4c	68324339	x19	pos=sp:0x38	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
-hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b6d94	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
-hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b6d94	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 # Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
