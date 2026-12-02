@@ -16,11 +16,13 @@
 //            sites are reached by panes whose matrix is not new); axes: which of the layer's growths the game's 2D rows draw (y by default). Up to 4 rows.
 //   <build>,word,m0x<off>,<expected>,<new>          a word as it is (Layout::Calculate's AND W3,W20,#1 made MOV W3,#1: every pane recomputed)
 //   <build>,pane,<layout>,<parent>/<pane>,<action>[+<action>...]   up down left right auto_y auto_x stretch_y stretch_x (dm/tools/hud_anchor_rows.py)
+//            stretch_y / stretch_x act only while the pane's own size is at least 360 tall / 640 wide (half the 1280 x 720 layer; size keys move it): a
+//            full-screen picture an animation shrinks into a small window (a mini-map) keeps its shape there
 //   <build>,edge_at,<y>,<x>                         auto_y / auto_x: from which |y| / |x| of the pane's place a pane is at an edge (default 140, 360)
 // The ui2d fields read (the same in Breath of the Wild 1.9.0, Super Mario Odyssey 1.4.1 and Mario Kart 8 Deluxe 4.0.1): the pane's flags at + 0x58
 // (bit 6: the game set the world matrix itself, left alone), its parent at + 0x18 (its name in the key: Parts sub-layouts repeat pane names),
 // its name at + 0xb8 (24 characters), its world matrix (3 rows of 4 floats, the translation
-// last in each) at + 0x70.
+// last in each) at + 0x70, its size (width, height) at + 0x50 (read in Breath of the Wild 1.9.0; the two others assumed alike).
 #ifndef DM_HUD_ANCHOR_H
 #define DM_HUD_ANCHOR_H
 #include "fpslocker_plan.h"
@@ -35,7 +37,8 @@
 #define HUD_TABLE 2048   // entries, a power of two (at most half full)
 #define HUD_STUB_WORDS 192
 #define HUD_PAGE_BYTES 0x20000   // the header and the table (64 + 8 x HUD_TABLE bytes), the trace's seen set (0x8000) and ring (0x18000)
-// the page: floats dx, dy (extra half width / height of the layer), qx, qy (width / 1280, height / 720), thresholds x, y, then u32 on, mask, the table
+// the page: floats dx, dy (extra half width / height of the layer), qx, qy (width / 1280, height / 720), thresholds x, y, then u32 on, mask, the trace's
+// slots, the stretch floors y, x (44, 48), the table
 #define HUD_SLOT_DX 0
 #define HUD_SLOT_DY 4
 #define HUD_SLOT_QX 8
@@ -47,6 +50,8 @@
 #define HUD_SLOT_TRACE 32   // DM_HUD_TRACE=1: every layout/parent/pane the stub sees, once each, into the ring for the host to log (hud_trace lines)
 #define HUD_SLOT_TIDX 36    // the ring's next entry (the stub's count, taken with LDAXR / STLXR)
 #define HUD_SLOT_TREAD 40   // the host's: entries read; the stub sends nothing while the ring is full (the key is not marked seen: it comes again)
+#define HUD_SLOT_FY 44   // stretch_y only while the pane's size is at least this tall (360: half the 720 layer), stretch_x this wide (640)
+#define HUD_SLOT_FX 48
 #define HUD_TRACE_SEEN 0x8000   // HUD_TRACE_SEEN_N u32 keys already sent
 #define HUD_TRACE_SEEN_N 16384
 #define HUD_TRACE_RING 0x18000   // 512 entries of 32 bytes: key, sequence (index + 1, written last), the layout's name pointer, the pane, its parent
@@ -60,6 +65,7 @@ _Static_assert(2 * HUD_PANES <= HUD_TABLE, "the HUD table at most half full");
 #define HUD_PANE_NAME 0xb8
 #define HUD_PANE_PARENT 0x18
 #define HUD_PANE_MTX 0x70
+#define HUD_PANE_SIZE 0x50   // width, height (floats; an animation's size keys write them)
 // actions (bits of a table entry)
 #define HUD_UP 1u
 #define HUD_DOWN 2u
@@ -227,6 +233,8 @@ static inline void hud_page_fill(const struct hud_plan *p, uint32_t *page, doubl
   memcpy(page, v, 16);
   memcpy(&page[HUD_SLOT_TX / 4], &p->edge_x, 4); memcpy(&page[HUD_SLOT_TY / 4], &p->edge_y, 4);
   page[HUD_SLOT_ON / 4] = on; page[HUD_SLOT_MASK / 4] = HUD_TABLE - 1;
+  const float fy = 360.0f, fx = 640.0f;
+  memcpy(&page[HUD_SLOT_FY / 4], &fy, 4); memcpy(&page[HUD_SLOT_FX / 4], &fx, 4);
   uint32_t *t = page + HUD_SLOT_TABLE / 4;
   for (unsigned i = 0; i < p->np; i++) {
     uint32_t j = p->key[i] & (HUD_TABLE - 1);
@@ -273,10 +281,25 @@ static inline unsigned hud_axis(uint32_t *w, unsigned i, unsigned P, unsigned ro
   w[i++] = hud_str_s(29, P, off);   // 3: str s29, [P, #t]
   return i;
 }
+// A stretch's guard: from `i`, the branch (patched) that skips the stretch when the pane's own size along that axis (+ 0x50 width, + 0x54 height, which
+// an animation's size keys write) is under the page's floor. A full-screen picture an animation resizes into a window (Breath of the Wild's map capture,
+// 1500 x 720, made 192 x 192 in the mini-map) keeps its shape: the layer has the screen's own shape, and only a picture covering it needs the layer's
+// growth. The size alone, not times the matrix's scale: a zoom done with scale keys stays smooth (no jump where it crosses the floor), and a rotated
+// pane keeps its stretch. A NaN skips. Returns the index of the B.LT to patch, and the next word in *next.
+static inline unsigned hud_stretch_guard(uint32_t *w, unsigned i, unsigned P, unsigned row, unsigned *next) {
+  w[i++] = hud_ldr_s(29, P, HUD_PANE_SIZE + 4 * row);   // ldr s29, [P, #size (w or h)]
+  w[i++] = 0x1e20c000u | (29u << 5) | 29;   // fabs s29, s29
+  w[i++] = hud_ldr_s(28, 16, row ? HUD_SLOT_FY : HUD_SLOT_FX);   // ldr s28, [x16, #floor]
+  w[i++] = 0x1e202000u | (28u << 16) | (29u << 5);   // fcmp s29, s28
+  unsigned j = i;
+  w[i++] = 0x5400000bu;   // b.lt skip (unordered: lt too)
+  *next = i;
+  return j;
+}
 // The stub of anchor a at `at` for its site at `site`, the page at `page`: 0 when the ADRP or the B back cannot reach
 static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *a, uint64_t site, uint64_t page) {
   uint32_t w[HUD_STUB_WORDS] = {0};
-  unsigned i = 0, P = a->pane, D = a->di, gate = HUD_STUB_WORDS, outs[12], nout = 0, l1, l1e, l2, l2e, l3, lp0, lp, lpe, f1, s1, s2;
+  unsigned i = 0, P = a->pane, D = a->di, gate = HUD_STUB_WORDS, outs[12], nout = 0, l1, l1e, l2, l2e, l3, lp0, lp, lpe, f1, s1, s2, g1, g2;
   unsigned pl = (unsigned)(page & 0xfff);
   w[i++] = a->expected;   // the site's own word
   if (a->gate != 0xff) gate = i, w[i++] = 0x34000000u | a->gate;   // cbz w<gate>, tail
@@ -409,21 +432,23 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
   hud_fix19(w, f1, i);
   w[i++] = 0x2d407e1eu;   // found: ldp s30, s31, [x16] (dx, dy)
   s1 = i, w[i++] = hud_tbz(4, 13, 0);   // tbz w13, #stretch_y, 1f
+  g1 = hud_stretch_guard(w, i, P, 1, &i);   // b.lt 1f (sized under half the layer's height: not a full-screen picture now)
   w[i++] = hud_ldr_q(29, P, HUD_PANE_MTX + 16);
   w[i++] = 0x4ebd1fbbu;   // mov v27.16b, v29.16b
   w[i++] = hud_ldr_s(28, 16, HUD_SLOT_QY);
   w[i++] = 0x4f9c93bdu;   // fmul v29.4s, v29.4s, v28.s[0]
   w[i++] = 0x6e1c677du;   // mov v29.s[3], v27.s[3] (the translation stays: a picture under a moved parent keeps its place)
   w[i++] = hud_str_q(29, P, HUD_PANE_MTX + 16);
-  hud_fix14(w, s1, i);
+  hud_fix14(w, s1, i); hud_fix19(w, g1, i);
   s2 = i, w[i++] = hud_tbz(5, 13, 0);   // 1: tbz w13, #stretch_x, 2f
+  g2 = hud_stretch_guard(w, i, P, 0, &i);   // b.lt 2f (sized under half the layer's width)
   w[i++] = hud_ldr_q(29, P, HUD_PANE_MTX);
   w[i++] = 0x4ebd1fbbu;   // mov v27.16b, v29.16b
   w[i++] = hud_ldr_s(28, 16, HUD_SLOT_QX);
   w[i++] = 0x4f9c93bdu;   // fmul v29.4s, v29.4s, v28.s[0]
   w[i++] = 0x6e1c677du;   // mov v29.s[3], v27.s[3] (the translation stays: a picture under a moved parent keeps its place)
   w[i++] = hud_str_q(29, P, HUD_PANE_MTX);
-  hud_fix14(w, s2, i);
+  hud_fix14(w, s2, i); hud_fix19(w, g2, i);
   i = hud_axis(w, i, P, 1, 0, 1, 6, 31, HUD_SLOT_TY);   // 2: y (s31: dy)
   i = hud_axis(w, i, P, 0, 2, 3, 7, 30, HUD_SLOT_TX);   // x (s30: dx)
   for (unsigned k = 0; k < nout; k++) {   // out:

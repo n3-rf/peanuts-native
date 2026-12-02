@@ -12,7 +12,8 @@ the root: Parts sub-layouts repeat pane names under the host layout's name), <ac
   up, down, right, left     the pane moves by the layer's extra half height (half width) toward that edge, its subtree with it
   auto_y, auto_x            the pane moves toward the edge it stands at, but only while it stands there (an element an animation slides into a
                             corner): |y| (|x|) of its place on the layer at least the row hud_anchor's thresholds
-  stretch_y, stretch_x      a full-screen picture: the pane's matrix scaled by the layer's height / 720 (width / 1280)
+  stretch_y, stretch_x      a full-screen picture: the pane's matrix scaled by the layer's height / 720 (width / 1280), only while the pane's own size
+                            is at least 360 tall (640 wide) on the 1280x720 layer (a picture an animation shrinks into a mini-map keeps its shape)
 Nothing is written. Run it once per game version (the rows depend on the game's files, not on the screen) and paste the rows into the profile.
 
   hud_anchor_rows.py <romfs> --build <main build> [--game ID] [--only <RomFS path>]
