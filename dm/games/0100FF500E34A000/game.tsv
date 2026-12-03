@@ -69,7 +69,7 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 #   MenuObjPosUtil::GetTargetCursorPos; the talk balloons: MenuSeqTalkBalloon / MenuSeqAutoTalkBalloon::setObjectScreenPos) kept them within
 #   [0, 1280] x [0, 720] (getScreenWidth / Height), the centred 16:9 frame: they now take the whole render in layout units, [-g, 1280 + g] with
 #   g = (root - 1280 s) / 2 / s per axis. The menus' own clamps (Kizunagram, area maps, screen cursor) keep 1280 x 720.
-# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 194 aspect rows (ASP_ROWS 256).
+# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 206 aspect rows (ASP_ROWS 256).
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
@@ -222,14 +222,33 @@ aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	f12dde17
 # no caller.
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8be1e4	2119231e	2141201e
 # The same unit slip in the 9-slice windows (frames, gauges' cases): layer::LayerObjMesh::call_uniform_win (0x8af640) and setUniformWinHeight
-# (0x8b0530) take the window's size from its matrix (column length / the layer's unit +0x5c8 = layout units, no s in it) and then multiply it
-# by 2 / +0x5e4 (= 1 / s), where setUniformWinGaX / GaY (0x8b01c0, 0x8b0380) start from the NDC box (+0x184..+0x190, which holds s) and need
-# it. At s = 1 the factor is 1; elsewhere the border and centre fractions come out for a window 1 / s times its size (borders s^2 instead of s
-# on screen). The LDR of +0x5e4 at 0x8af698 / 0x8b05a4 becomes FMOV #2.0 (2s at 1280 wide, so 1280x720 is bit-identical). Run in Unicorn on
-# main 1.1.2 (each function, a synthetic window): every uniform word at 1008x912, 1464x624, 1008x567 and 1920x1080 = the 1280x720 one (the
-# original: 32 and 10 words off); GaX / GaY = 1280x720 with or without the rows.
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8af698	61e545bd	0110201e
-aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b05a4	20e545bd	0010201e
+# (0x8b0530) take the window's size from its matrix (column length / the layer's unit +0x5c8 = 1 / W) and then multiply it by 2 / +0x5e4
+# (= 1 / s), where setUniformWinGaX / GaY (0x8b01c0, 0x8b0380) start from the NDC box (+0x184..+0x190, which holds s) and need it. A 2D
+# window's matrix is in 1 / W units, so its size wants the factor 1 (the original's 1 / s draws the borders s^2 on screen). A world-space
+# window (bit 11 of +0xac, the bit both pass to 0x8b0060) has its matrix in the W-independent +0x94 unit (1 / 320), so its size wants
+# 1280 / W: the original's 1 / s is right only where s = W / 1280 (1008x912, any 16:9), wrong on height-limited targets (1464x624). One
+# word can't give both, so each LDR of +0x5e4 (0x8af698, 0x8b05a4) becomes a BL to a six-word cave that returns 2.0 for a 2D window and
+# 2 x +0x5dc (2 W / 1280) for a world-space one; it keeps the site's own registers (base x11 / x9, object x20 / x21, result s1 / s0) and
+# uses only w16 besides (free in both functions; both save x30 in their prologue). At 1280 wide both values are exactly 2s = 2.0, so
+# 1280x720 is bit-identical. The caves sit over fw::CtrlCamUtil::getFrustum (0x263c0, 0x80 bytes, just after the getViewMatrix cave): no
+# BL / B / ADR / ADRP+ADD reaches it or any word inside it, no relocation names it, its only pointer is its own dynsym entry, and no other
+# module imports it (read on main 1.1.2). Run in Unicorn on main 1.1.2 (each function, a synthetic window, 2D and world space): at
+# 1008x912, 1464x624, 1008x567 and 1920x1080 every uniform word equals the 1280x720 one within float rounding (largest relative
+# difference 1.7e-7; the original: up to 0.55 for 2D, and 32 / 10 words off in world space at 1464x624); 1280x720 bit-identical both ways.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c0	2004472d	90ae40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c4	3038201e	61dd45bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c8	220c462d	2128211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263cc	6738221e	50005837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d0	4228231e	0110201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d4	2028201e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d8	4240211e	b0ae40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263dc	0040211e	20dd45bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e0	4218271e	0028201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e4	a88b00d0	50005837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e8	2494532d	0010201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263ec	a138241e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8af698	61e545bd	4adbdd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b05a4	20e545bd	8dd7dd97
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ddc	35861b94	06b5f997
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e10	0820201e	0020221e
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e14	e903271e	4940201e

@@ -149,9 +149,10 @@ gave the layer a 16:9 band instead; it is gone. The party bars at 0.79 of the te
 `LayerObjTopGrp::updateEndLink` (0x8bdf40) divides the place of every object linked to a group's rect (texts, portraits, icons) by the target's
 width / 1280, which only a 1280-wide target makes 1.0; one `aspect_plan` word (0x8be1e4, FDIV to FMOV) keeps that factor at 1.0, so the linked
 objects follow their group's meshes at any size. The 9-slice windows (`LayerObjMesh::call_uniform_win` 0x8af640, `setUniformWinHeight`
-0x8b0530) divide their size by s where it holds none, so two more words (0x8af698, 0x8b05a4: LDR of 2s to FMOV #2.0) keep their borders
-scaling with the rest (Unicorn, 2026-12-03; 1280x720 bit-identical; not yet seen on the Fold). Natively the layer's target is always
-1280x720, docked too (`ml::WorkRoot::getWidth` / `getHeight` are MOVZ 1280 / 720), so s = 1 and the three words only differ from the
+0x8b0530) divide their size by s where it holds none (2D windows) or where it wants 1280 / W (world-space windows, bit 11 of + 0xac),
+so each load of 2s (0x8af698, 0x8b05a4) calls a small cave over the dead `fw::CtrlCamUtil::getFrustum` (0x263c0) that returns 2.0 or
+2 W / 1280 by that bit, and their borders scale with the rest (Unicorn, 2026-12-03; 1280x720 bit-identical; not yet seen on the Fold). Natively the layer's target is always
+1280x720, docked too (`ml::WorkRoot::getWidth` / `getHeight` are MOVZ 1280 / 720), so s = 1 and these rows only differ from the
 game's own on a target this profile makes. The details and how each address was found are in
 the comments above the rows. To see on the Fold: the picture fills the unfolded screen without stretching, each HUD block against its edge,
 no text or bar over another, the target cursor reaching the screen's edges, the markers on their objects, lights and shadows at the new top and bottom, cinematics, menus (the blurred backgrounds behind them may be offset:
