@@ -1214,7 +1214,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // a size of their own, the touch maps the image the game will draw; and the mode needs screen_reg rows for this pack's main build
             runScreenRender = ScreenShape.screenRender(screenSw, screenAspect, screenOverlay, Profile.screenRegIn(screenPlan, BuildCheck.builds(pack).get("main")));
             if (runScreenRender != null) picAspect = runScreenRender[0] / (float) runScreenRender[1];   // the picture at the image's own shape (vka_present.c)
-            controls.setAspect(picAspect);
+            controls.setAspect(runPicAspect = picAspect);
             controls.setFillNear(runScreenRender != null);   // PEANUTS(personal build fold13y): within 1 % of the screen's shape it fills (vka_fit_near)
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
@@ -1281,6 +1281,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static android.content.Intent runIntent;
     /** The run's DM_VK_STRETCH (Game settings › Display, the in-game panel) and DM_VK_PICTURE_SIZE, as the host has them now, for a screen that attaches to the running game */
     private static boolean runStretch;
+    private static float runPicAspect = 16f / 9f;   // the picture's shape at this start (start: Fill, 4:3, screen render), for a recreated screen (attach)
     private static int runPictureSize = PictureFit.SIZE_MAX;
     /** The run's live control file (DM_CTL), null when an env line turned it off: the in-game panel's changes then apply at the next start */
     private static String runCtl;
@@ -1410,6 +1411,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         overlay.setVisibility(View.GONE);
         input = Native.hasInput();
         started = true;
+        controls.setAspect(runPicAspect);   // the picture's shape and screen render as start() gave them: a recreated screen's touch and free space map the same picture
+        controls.setFillNear(runScreenRender != null);
         controls.setPicture(runStretch, runPictureSize);
         hostSetup();
         prewarmTick();   // PEANUTS: restore the progress cover after recreation

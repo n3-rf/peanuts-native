@@ -13,7 +13,7 @@
 
 __attribute__((weak)) int peanuts_ovl_bands(int slot, int ew, int eh, int *out, int max);   // the stats block's bands (dm/peanuts/peanuts_graph.c); 0 = its corner, -1 = not drawn
 __attribute__((weak)) int peanuts_page_rect(int ew, int eh, int out[4]);   // the page's rectangle of the display (dm/peanuts/peanuts_graph.c); 0 = not shown there
-__attribute__((weak)) void nxhost_peanuts_frame_size(int *w, int *h);   // the page's size (dm/peanuts/peanuts.c); asking also tells the runtime the page is seen
+__attribute__((weak)) int nxhost_peanuts_frame_size_try(int *w, int *h);   // the page's size (dm/peanuts/peanuts.c), 0 while busy; asking also tells the runtime the page is seen
 __attribute__((weak)) int peanuts_page_take(void *dst, int w, int h, int all, int r[4]);   // the page's rows changed since the last take (dm/peanuts/peanuts.c)
 
 // ---------- A part of a block given again ----------
@@ -151,7 +151,7 @@ static int pg_image(int w, int h) {
 }
 // Frame k: the page's changed rows into its image, then the image into its rectangle of the swapchain image idx. Nothing at all while the page is not in the free space
 static void pg_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
-    if (g_pg.failed || !peanuts_page_rect || !peanuts_page_take || !nxhost_peanuts_frame_size) return;
+    if (g_pg.failed || !peanuts_page_rect || !peanuts_page_take || !nxhost_peanuts_frame_size_try) return;
     int ew = (int)(rot_quarter(g_pre) ? g_ext.height : g_ext.width), eh = (int)(rot_quarter(g_pre) ? g_ext.width : g_ext.height);   // the display, as the user sees it
     int rc[4];
     if (!peanuts_page_rect(ew, eh, rc)) {   // not shown: after a while its memory goes back
@@ -160,7 +160,7 @@ static void pg_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
     }
     g_pg.unused = 0;
     int w = 0, h = 0;
-    nxhost_peanuts_frame_size(&w, &h);   // also what tells the runtime the page is seen (peanuts.c: presence)
+    if (!nxhost_peanuts_frame_size_try(&w, &h)) return;   // the runtime holds the frame: the present does not wait (the image keeps what it shows); also what tells the runtime the page is seen
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return;   // no page yet
     if (!g_sview[idx]) return;
     if (!rot_ready(g_swap_fmt)) { VRED_ONCE("companion page: the rotated copy's pipeline is not ready (format %#x): not drawn in the free space", g_swap_fmt); return; }   // it draws the page: no blend, opaque

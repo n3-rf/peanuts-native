@@ -420,12 +420,13 @@ public final class FreeSpace {
     }
 
     private static final Rect pageAt = new Rect();
+    private static int pageW, pageH;   // the window size the page was sent for
     private static void sendPage(Rect c) {
-        if (c == null ? !pageSent : pageSent && c.equals(pageAt)) return;
+        if (c == null ? !pageSent : pageSent && c.equals(pageAt) && pageW == winW && pageH == winH) return;   // the window's size too: the host scales the page by it
         try {
             if (c == null) Bridge.pageRect(0, 0, 0, 0, 0, 0); else Bridge.pageRect(c.left, c.top, c.width(), c.height(), winW, winH);
             pageSent = c != null;
-            if (c != null) pageAt.set(c);
+            if (c != null) { pageAt.set(c); pageW = winW; pageH = winH; }
         } catch (UnsatisfiedLinkError e) { pageSent = false; }
     }
 

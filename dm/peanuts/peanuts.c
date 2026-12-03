@@ -963,6 +963,15 @@ void nxhost_peanuts_frame_size(int *w, int *h) {
     if (w) *w = (int)g_frame_w; if (h) *h = (int)g_frame_h;
     pthread_mutex_unlock(&g_frame_mu);
 }
+// The same from the present (vka_freespace.inc pg_draw), which never waits: 0 while the runtime holds the frame (a whole page's swizzle), the page is then
+// drawn at the next present
+int nxhost_peanuts_frame_size_try(int *w, int *h) {
+    atomic_store(&g_page_asked_ms, mono_ns() / 1000000);
+    if (pthread_mutex_trylock(&g_frame_mu) != 0) return 0;
+    if (w) *w = (int)g_frame_w; if (h) *h = (int)g_frame_h;
+    pthread_mutex_unlock(&g_frame_mu);
+    return 1;
+}
 
 // The newest frame as RGBA8 bytes (Android's ARGB_8888 bitmaps hold R, G, B, A in memory; the runtime's pixels are 0xAARRGGBB words)
 static _Atomic unsigned g_frame_polls;   // times the launcher's second-screen page asked for a frame: CompanionPresentation polls it while it shows

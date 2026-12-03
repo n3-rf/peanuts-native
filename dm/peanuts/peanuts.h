@@ -13,6 +13,7 @@ __attribute__((visibility("default"))) size_t nxhost_peanuts_snapshot(char *out,
 // The companion page as pixels (the DSMod runtime, dm/peanuts/rt): its size (0x0 while no package is loaded), the newest frame (RGBA8, w*h*4 bytes; 1 when a new
 // frame was copied, 0 when nothing changed or no page), and a touch on it (pointer id, page coordinates, down/up)
 __attribute__((visibility("default"))) void nxhost_peanuts_frame_size(int *w, int *h);
+__attribute__((visibility("default"))) int nxhost_peanuts_frame_size_try(int *w, int *h);   // the same without waiting: 0 while the runtime holds the frame (the present)
 __attribute__((visibility("default"))) int nxhost_peanuts_frame(void *out_rgba, int w, int h);
 // The next nxhost_peanuts_frame call copies the frame there is even when it was handed out before: for a page window made again (the game came back from the
 // background, or its display was attached again), which holds no pixels yet and would stay black until the companion drew something new
