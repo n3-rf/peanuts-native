@@ -41,7 +41,7 @@ GAMES = (  # (main image, the rows it must give exactly)
                                             ('shift_add', 0x9684ac, 0xbd40b803, 0x1e3f2863), ('shift_add', 0x968520, 0xbd40b801, 0x1e3f2821),
                                             ('shift_add', 0x968550, 0xbd40b801, 0x1e3f2821)]),
 )
-# the images are kept beside the repo (C:/Users/theor/Documents/peanuts-adb), or where DM_SEAD_IMAGES says
+# the images are kept in the folder beside the repository, or where DM_SEAD_IMAGES says
 IMAGES = pathlib.Path(os.environ.get('DM_SEAD_IMAGES', ROOT.parent))
 
 

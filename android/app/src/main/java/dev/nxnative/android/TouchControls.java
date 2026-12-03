@@ -186,7 +186,7 @@ final class TouchControls extends View {
     }
 
     /** Where the picture sits in the free space by default: the middle; in a portrait window (Settings › Screen rotation: Automatic) the top, so the controls have the free area below it */
-    private float defY() { return getHeight() > getWidth() || dev.peanuts.PeanutsPrefs.freeSpace(getContext()) ? 0f : 0.5f; }   // PEANUTS(personal build): FoldBuild, the picture at the top so the free space is one band
+    private float defY() { return getHeight() > getWidth() || (getContext() instanceof android.app.Activity && dev.peanuts.FreeSpace.on((android.app.Activity) getContext())) ? 0f : 0.5f; }   // this run's free space (large screen, the game's choice, not on a TV), not the stored setting alone: a tablet keeps the picture centred
 
     private void layout(int w, int h) {
         if (w <= 0 || h <= 0) return;

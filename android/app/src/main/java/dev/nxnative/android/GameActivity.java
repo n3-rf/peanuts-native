@@ -2023,7 +2023,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static boolean sameShape(float a, float b) { return a > 0 && b > 0 && Math.abs(a / b - 1f) < 0.03f; }
     private void shapeWatch() {
         // only a run started with Fill: its picture is made for the start's shape; Fit and Stretch fit the new window live, a restart would change nothing
-        if (!started || isFinishing() || startAspect <= 0 || !runFill || dev.peanuts.build.ShaderCapture.active(this)) return;   // not during Build's automatic shader capture (no player to answer)
+        if (!started || isFinishing() || startAspect <= 0 || !runFill || isInMultiWindowMode() || dev.peanuts.build.ShaderCapture.active(this)) return;   // not in split-screen, freeform or desktop windows either: each drag would ask again   // not during Build's automatic shader capture (no player to answer)
         float now = windowAspect(), start = startAspect;
         if (now <= 0) return;
         if (startLandscape) { now = Math.max(now, 1f / now); start = Math.max(start, 1f / start); }

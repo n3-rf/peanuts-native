@@ -40,7 +40,7 @@
 // 1008x912 -> 1008x567), with the mode on only: for a computation tuned for a 16:9 image (Unreal's UMG DPI scale, its curve on the shortest side), so
 // the HUD keeps the size and the 1920-unit layout width it has in a 16:9 picture as wide as the render, still anchored to the render's edges.
 #define ASP_ROWS 256   // fold20: 64 -> 256 (Xenoblade: 206 rows; the 0x4000 code page holds exactly 256 stubs of 64 bytes)
-#define ASP_TEXT 16384   // fold20: 8192 -> 16384 (Xenoblade's 206 rows take about 13.4 KB)
+#define ASP_TEXT 32768   // 16384 -> 32768: a profile with a second build as large as Xenoblade's would not fit (the game would not start); was: fold20: 8192 -> 16384 (Xenoblade's 206 rows take about 13.4 KB)
 #define ASP_K169 (16.0 / 9.0)
 struct asp_row {
   char kind;   // 'r' ratio_f32, 'w' width_movz, 'u' width_u32, 'a' area_width_u32, 'h' area_height_u32, 'n' nop, 'f' ratio_fmov, 'l' ratio_movz, 'k' ratio_movk, 'H' layout_height_bl
