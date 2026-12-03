@@ -414,8 +414,9 @@ public final class PeanutsPrefs {
     /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one: a second screen, a TV or the in-game menu shows it) */
     public static boolean installCompanion(Context c, String titleId) {   // not chosen: on with a second display (as 0.1.11) or with Companion screen This screen; never with Off
         String k = key(titleId, "install_companion");
-        String screen = companionScreen(c);
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : !screen.equals("off") && (Companion.hasSecondDisplay(c) || screen.equals("free"));   // a phone downloads no companion it did not ask for
+        String screen = c.getSharedPreferences(dev.peanuts.settings.CompanionSection.PREFS, Context.MODE_MULTI_PROCESS)
+                .getString(dev.peanuts.settings.CompanionSection.KEY_SECOND_SCREEN + titleId, companionScreen(c));   // the game's own choice, else the setting; This screen counts on any screen size here (a foldable may Prepare folded)
+        return of(c).contains(k) ? of(c).getBoolean(k, true) : !screen.equals(dev.peanuts.settings.CompanionSection.OFF) && (Companion.hasSecondDisplay(c) || screen.equals(dev.peanuts.settings.CompanionSection.FREE));   // a phone downloads no companion it did not ask for
     }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 

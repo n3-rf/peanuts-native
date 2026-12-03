@@ -160,7 +160,10 @@ static void pg_draw(VkCommandBuffer cb, unsigned k, uint32_t idx) {
     }
     g_pg.unused = 0;
     int w = 0, h = 0;
-    if (!nxhost_peanuts_frame_size_try(&w, &h)) return;   // the runtime holds the frame: the present does not wait (the image keeps what it shows); also what tells the runtime the page is seen
+    if (!nxhost_peanuts_frame_size_try(&w, &h)) {   // the runtime holds the frame: the present does not wait; the page image drawn again as it is (the take skips the upload)
+        if (!g_pg.img || g_pg.fresh) return;
+        w = g_pg.w; h = g_pg.h;
+    }   // asking also tells the runtime the page is seen
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return;   // no page yet
     if (!g_sview[idx]) return;
     if (!rot_ready(g_swap_fmt)) { VRED_ONCE("companion page: the rotated copy's pipeline is not ready (format %#x): not drawn in the free space", g_swap_fmt); return; }   // it draws the page: no blend, opaque
