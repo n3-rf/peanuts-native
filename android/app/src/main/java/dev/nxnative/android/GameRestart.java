@@ -33,8 +33,12 @@ public final class GameRestart extends Activity {
     static void start(GameActivity g) {
         Intent play = new Intent(g, GameActivity.class).putExtras(g.getIntent());
         play.removeExtra("pn_lift_at"); play.removeExtra("pn_lift_from"); play.removeExtra("pn_lift_screen");   // LaunchLift's: no cover lift from Home's tile
+        play.removeExtra("peanuts_tv");   // Screens.TV: Screens.startGame decides the TV again, as Home's Play does
+        // on the built-in screen, as Home: Screens.startGame picks the game's screen (TV, Swap screens) from the launcher's own display, and on the TV it would skip
+        // the TV branch (a game moved to a TV mid-run came back without its TV setup, or on Screen 2 with Swap screens)
         g.startActivity(new Intent(g, GameRestart.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra("restart_pid", android.os.Process.myPid()).putExtra("restart_game", play));
+                .putExtra("restart_pid", android.os.Process.myPid()).putExtra("restart_game", play),
+                android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle());
     }
 
     @Override protected void onCreate(Bundle saved) {
@@ -74,7 +78,16 @@ public final class GameRestart extends Activity {
                     finish(); return;
                 }
                 ready = true;
-                if (resumed) startNow(); else note("waiting for the restart screen to be in front");
+                if (resumed) startNow();
+                else {   // left (Home, another app) during the wait: it is out of Recents, so it would linger out of reach; give up after 10 s
+                    note("waiting for the restart screen to be in front");
+                    getWindow().getDecorView().postDelayed(() -> {
+                        if (started || isFinishing() || isDestroyed()) return;
+                        note("not started: the restart screen was not in front within 10 s");
+                        android.widget.Toast.makeText(this, "The game did not start again: start it from the list", android.widget.Toast.LENGTH_LONG).show();
+                        finish();
+                    }, 10_000);
+                }
             });
         }, "nx-restart").start();
     }
