@@ -16,9 +16,16 @@ public final class GameRestart extends Activity {
                 .putExtra("restart_pid", android.os.Process.myPid()).putExtra("restart_game", play));
     }
 
+    private boolean handed;   // the game was started again: a screen recreated after that has nothing left to do
+
+    // A restart asked after a turn or a fold: when the game's screen (locked to landscape) goes, the display turns back, and a screen recreated by that change
+    // used to finish at once, so the game ended and never started again. configChanges keeps this screen through the change (manifest); if Android recreates it
+    // anyway, the new one waits and starts the game, unless the old one had already done it
+    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putBoolean("handed", handed); }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (saved != null) { finish(); return; }
+        if (saved != null && saved.getBoolean("handed")) { finish(); return; }
         Intent play = getIntent().getParcelableExtra("restart_game");
         int pid = getIntent().getIntExtra("restart_pid", 0);
         if (play == null || play.getComponent() == null || !GameActivity.class.getName().equals(play.getComponent().getClassName())) { finish(); return; }
@@ -35,6 +42,8 @@ public final class GameRestart extends Activity {
                     finish(); return;
                 }
                 play.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                handed = true;
+                android.util.Log.i("nxlaunch", "restart: the old game's process ended, the game starts again");
                 dev.peanuts.Screens.startGame(this, play);
                 finish();
             });

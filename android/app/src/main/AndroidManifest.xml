@@ -81,7 +81,8 @@
             android:taskAffinity=""
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />   <!-- the game's landscape lock goes with it: the turn back must not recreate this screen mid-wait -->
         <!-- No intent filters: Android 15 checks an explicit intent against an exported component's filters when it has any (and never matches one with no
              action, Daijisho's -e game {file.path}), so the frontends' alias has none and takes every form (FRONTENDS.md) -->
         <activity-alias
