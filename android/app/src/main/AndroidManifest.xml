@@ -74,14 +74,15 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <!-- PEANUTS(personal build fold19): starts the game again once its process has ended (GameActivity: Restart after the screen's shape changed); draws nothing -->
+        <!-- PEANUTS(personal build fold19): starts the game again once its process has ended (GameActivity: Restart after the screen's shape changed).
+             fold27: an opaque "Restarting" screen without noHistory, so it is still there (and visible) when it starts the game -->
         <activity
             android:name=".GameRestart"
             android:exported="false"
             android:taskAffinity=""
             android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
         <!-- No intent filters: Android 15 checks an explicit intent against an exported component's filters when it has any (and never matches one with no
              action, Daijisho's -e game {file.path}), so the frontends' alias has none and takes every form (FRONTENDS.md) -->
         <activity-alias
