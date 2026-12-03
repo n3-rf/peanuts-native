@@ -144,8 +144,11 @@ over the whole render, and six `hud_anchor` rows move every root object live by 
 moved whole, to its own edge or corner (party top-left, enemy plate top, arts palette bottom, minimap top-right...); the menus' 3D markers
 (target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout as it is shown, and the target cursor's and
 balloons' clamps take the whole screen instead of the 16:9 frame. A first try (fold23)
-gave the layer a 16:9 band instead: its gauges, sized from the real target, did not follow the texts (party bars at 0.79 of the text spacing,
-the enemy bar over its name, seen on the Fold on 2026-12-02), so the band is gone. The details and how each address was found are in
+gave the layer a 16:9 band instead; it is gone. The party bars at 0.79 of the text spacing and the enemy bar over its name seen then (Fold,
+2026-12-02) came back without the band, with menu texts right of and below their frames and the arts palette's icons out of their circles:
+`LayerObjTopGrp::updateEndLink` (0x8bdf40) divides the place of every object linked to a group's rect (texts, portraits, icons) by the target's
+width / 1280, which only a 1280-wide target makes 1.0; one `aspect_plan` word (0x8be1e4, FDIV to FMOV) keeps that factor at 1.0, so the linked
+objects follow their group's meshes at any size (Unicorn, 2026-12-03; 1280x720 bit-identical; not yet seen on the Fold). The details and how each address was found are in
 the comments above the rows. To see on the Fold: the picture fills the unfolded screen without stretching, each HUD block against its edge,
 no text or bar over another, the target cursor reaching the screen's edges, the markers on their objects, lights and shadows at the new top and bottom, cinematics, menus (the blurred backgrounds behind them may be offset:
 the layer filters' UVs were not changed), saving (the save

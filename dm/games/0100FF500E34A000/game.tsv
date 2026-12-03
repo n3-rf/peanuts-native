@@ -53,10 +53,10 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 # a menu message (read in a disassembler).
 # The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850, from LayerManager::finalRender) reads the
 # target's size (+0x580 / +0x584 of the draw info, kept at +0x5b0 / +0x5b4) and draws every layout at one scale s = min(width / 1280, height / 720)
-# (FMINNM, +0x5d8), from the top-left corner. It is left drawing over the whole render (layer size = target size: its gauges, which take the
-# target's own size, and its texts then agree), and the hud_anchor rows further down move it live. An earlier build (fold23) gave the layer a
-# 16:9 band instead (screen_reg on beginShader's two UCVTF); the gauges did not follow it (party bars 0.79 of the text spacing, the enemy bar over
-# its name: seen on the Fold, 2026-12-02), so the band is gone. What stays here, over the same dead function (0x26100 on, root = ml::WorkRoot::
+# (FMINNM, +0x5d8), from the top-left corner. It is left drawing over the whole render (layer size = target size), and the hud_anchor rows
+# further down move it live. An earlier build (fold23) gave the layer a 16:9 band instead (screen_reg on beginShader's two UCVTF); the party
+# bars at 0.79 of the text spacing and the enemy bar over its name seen then (Fold, 2026-12-02) were not the band's doing: they came back without
+# it, with the menu texts out of their frames, and come from the rect-linked objects' factor (the 0x8be1e4 row below). What stays here, over the same dead function (0x26100 on, root = ml::WorkRoot::
 # getWidth / getHeight, the render size; the 16:9 size the HUD covers is s x the layout's size, +0x5d8 x +0x5d0 / +0x5d4):
 # - the menus' 3D markers (target cursor, overhead HUD, talk balloons, field popups, character info: MenuActorDataAccessor x2,
 #   MenuObjPosUtil::GetTargetCursorPos, MenuPartsFieldPopup::refreshPos, MenuSeqCharacterInfo) call game::CameraUtil::calcScreenPos, which gives
@@ -69,7 +69,7 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 #   MenuObjPosUtil::GetTargetCursorPos; the talk balloons: MenuSeqTalkBalloon / MenuSeqAutoTalkBalloon::setObjectScreenPos) kept them within
 #   [0, 1280] x [0, 720] (getScreenWidth / Height), the centred 16:9 frame: they now take the whole render in layout units, [-g, 1280 + g] with
 #   g = (root - 1280 s) / 2 / s per axis. The menus' own clamps (Kizunagram, area maps, screen cursor) keep 1280 x 720.
-# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 191 aspect rows (ASP_ROWS 256).
+# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 192 aspect rows (ASP_ROWS 256).
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
@@ -210,6 +210,17 @@ aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43da6c	9deaf597	c0a1ef97
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6b4	00b145bd	00d145bd
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6e4	00b545bd	00d545bd
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	f12dde17
+# Rect-linked objects (the texts, portraits and icons a TopGrp group hangs on its rects: LayerAccRectObj::createFontObj / createTexObj,
+# game::UILayerBuilderDefGrp::createChildUILayerFont) are placed by layer::LayerObjTopGrp::updateEndLink (0x8bdf40): their rect's anchor, in
+# layout units, is divided by +0x5dc (target width / 1280; FDIV S1, S9, S3 at 0x8be1e4, S9 = 1.0) before the layer's unit 1 / W (+0x5c0).
+# The group's meshes take the unit only. At 1280 wide the factor is 1.0; on any other target the linked objects' offsets in their group come
+# out 1280 / W times the meshes' (1008x912: 1.27, the layout's own numbers in pixels; 1464x624: 0.87). Seen on the Fold (1008x912, and
+# already in the band, 1008x567): menu texts right of and below their frames, party bars at 0.79 of the names' spacing, the arts palette's
+# icons out of their circles. The FDIV becomes FMOV S1, S9: the factor the game has at 1280 wide (1280x720 bit-identical). Run in Unicorn
+# on main 1.1.2 (this function, a synthetic group and linked object, three anchor types): the linked anchor = a mesh at the same layout
+# point (s x layout + the centre move) at 1008x912, 1464x624, 1008x567 and 1920x1080. getRectDataInfo (0x8bed00) divides the same way but has
+# no caller.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8be1e4	2119231e	2141201e
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ddc	35861b94	06b5f997
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e10	0820201e	0020221e
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e14	e903271e	4940201e
