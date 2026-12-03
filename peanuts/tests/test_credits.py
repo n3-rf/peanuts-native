@@ -31,11 +31,21 @@ class Credits(unittest.TestCase):
         self.assertEqual(order[:4], list(credits_mod.MAIN))
         self.assertNotIn('igawa6', order, 'the project owner is no contributor')
 
-    def test_the_others_are_folded(self):
-        shown, folded = credits_mod.contributors().split('<details>')
-        for login in dict.fromkeys(r[0] for r in credits_mod.rows()):
-            self.assertIn(f'#### [{login}](', shown if login in credits_mod.MAIN else folded)
-        self.assertTrue(folded.endswith('</details>'))
+    def test_each_contributor_is_folded(self):
+        text = credits_mod.contributors()
+        logins = list(dict.fromkeys(r[0] for r in credits_mod.rows()))
+        shut = [x for x in logins if x not in credits_mod.OPEN]
+        self.assertEqual(text.count('<details>'), len(shut), 'one folded entry per person but the ones written out')
+        self.assertEqual(text.count('</details>'), len(shut))
+        for login in credits_mod.OPEN:
+            self.assertIn(f'#### [{login}](https://github.com/{login})', text, 'written out')
+            self.assertNotIn(f'<summary><b>{login}</b></summary>', text)
+        at = [text.index(f'#### [{login}](') for login in credits_mod.OPEN] + [text.index(f'<summary><b>{login}</b></summary>') for login in shut]
+        self.assertEqual(at[:4], sorted(at)[:4], 'the main contributors come first')
+        for login in shut:
+            self.assertIn(f'[github.com/{login}](https://github.com/{login})', text)
+        self.assertNotIn('Other contributors', text)
+        self.assertIn('#### [', credits_mod.contributors(fold=False), 'CONTRIBUTORS.md keeps its headings')
 
     def test_text(self):
         for login, area, feature, text, prs in credits_mod.rows():

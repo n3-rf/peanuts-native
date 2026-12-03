@@ -93,7 +93,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../
 from profile_guess import glsl_sources
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import uepak
 GAME = _game.load()   # the current game profile (DM_GAME, required): source group rules and the table header note
-GROUPS, NOTE = GAME.pairs('shader_groups'), GAME.get('shader_note')
+# shader_groups is optional: without it every source is in the group "other" (group()). A profile of a game that draws through the Vulkan or OpenGL layer has none
+# (Hades, Balatro, Super Mario Galaxy 1 and 2): the split stopped with a KeyError before reading a file, so those games did not build (issue #1388)
+GROUPS, NOTE = GAME.pairs('shader_groups', ''), GAME.get('shader_note')
 KEY_SKIP = tuple(int(x, 0) for x in GAME.get('shader_key_skip', '0+0').split('+'))   # control bytes the keys hash as zeros (key_ctl); dm/games/game.py checks the form
 # The sources are what the game files hold, with no profile switch: GLSLC outputs in main (glslc_shaders), the outputs the game compiles at run time when a capture is there (DM_GLSLC_CAPTURE,
 # hle_glslc.c), the shader code archives of Unreal paks once decoded on the Mac (uepak.py, DM_OODLE_JOB, hle_oodle.c), the NSP script deciding from the files which of these two to make; and shaders the
@@ -5078,10 +5080,11 @@ def profile_files(files, main_v, version=None):
     # PEANUTS begin: resolve the active version's paths without treating a missing required shader as optional.
     other_versions = versions - {version} if version else set()
     optional = optional_in_other_versions(other_versions)
-    required_sources = {}
+    required_sources, named = {}, False   # named: the map has a shader row at all, wherever its source is
     with open(m, encoding='utf-8') as f:
         for ln in f:
             c = ln.rstrip('\n').split('\t')
+            named = named or (len(c) > 4 and c[0].endswith('.bin'))
             if len(c) > 4 and c[0].endswith('.bin') and c[4].startswith('/') and not c[4].startswith(NOT_ROMFS):
                 required_sources[c[4]] = required_sources.get(c[4], False) or c[3] not in optional
     rels, want = {r for _, r in files}, set()
@@ -5102,7 +5105,7 @@ def profile_files(files, main_v, version=None):
     fl = GAME.table('shader_files.tsv')
     if os.path.isfile(fl):
         with open(fl, encoding='utf-8') as f: want |= {r for ln in f if not ln.startswith('#') and (r := source_for_version('/' + ln.rstrip('\n'), version)[1:]) in rels}   # PEANUTS: the full split's file list uses the map's version prefixes
-    if not want:   # PEANUTS: a provisional profile's empty map takes the full scan
+    if not want and not named:   # PEANUTS: a provisional profile's empty map takes the full scan; a map whose every source is no RomFS file (/ue_shaders/, a GLSLC capture, main) reads 0 files
         return None, 'the profile\'s shader_map.tsv names no shaders (a provisional profile: the full scan finds them)'
     return want, None
 
