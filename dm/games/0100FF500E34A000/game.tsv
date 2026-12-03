@@ -317,13 +317,23 @@ aspect_plan_untested	1
 # (0x8b7334, 0x8c0334): skip=0xcb:eq2 states the branch itself. Every root is centred (default=centre).
 # The HUD's blocks are TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file (LAGP), named on their two rows by the file's group-section
 # offset (layout=x19/*0xc0/id:0x3c) and the group index (name=id:0x358, 0 for a root); the hud_pane rows below glue each to its edge (ydown=1:
-# the layer's y grows downwards; up / left cancel the centre move, down / right double it).
+# the layer's y grows downwards; up / left cancel the centre move, down / right double it). mat=: that matrix is 2x3 floats, tx, ty, then
+# x' = tx + m[2] x + m[5] y, y' = ty + m[4] x + m[3] y (TopGrp::applyEnd composes parent x own so, 0x8be938): stretch_x scales + 8 and + 0x14, stretch_y
+# + 0xc and + 0x10, and the translation less the growth half (corner: this layer's origin is its top-left corner), about the screen's centre.
+# Child groups (a group inside a file's root, its index at + 0x358 1 or more): TopGrp::applyEnd builds each child's world matrix = parent x own on its
+# stack at x29 - 0x78 (sp + 0x108) twice, as apply does for a root: for its meshes (final at 0x8be9e0, before updateParams 0x8bdc00) and again from
+# its layout matrix for its linked objects and child groups (final at 0x8bec40, before updateEndLink 0x8bdf40); x20 the object, + 0xc0 its file
+# (the root's: workGrpCreate 0x8bc808). Two rows there; no default=centre: the parent already moved, so only a child a row names moves, and only by
+# its row (a child under a centred root: down / right glue it to the edge, stretch fills the screen). skip=0x358:eq0: an index 0 (a file's root
+# nested in a TopLayout or TopListObj, which call applyEnd too) is left alone, so a root's row never acts twice.
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8be9e0	2001c03d	x20	pos=sp:0x108	name=id:0x358	layout=x20/*0xc0/id:0x3c	skip=0xad:3	skip=0x358:eq0	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bec40	a0c318bc	x20	pos=sp:0x108	name=id:0x358	layout=x20/*0xc0/id:0x3c	skip=0xad:3	skip=0x358:eq0	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8a7f24	680240f9	x19	pos=sp:0x8	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b4e4c	68324339	x19	pos=sp:0x38	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b6d94	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
-hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
-hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
 # Blocks glued to their edge (TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file; key: the file's group-section offset u32[file + 0x3c],
 # each of these 16 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
 # stays centred: action prompts, QTE, place / time telops, menus, and the blocks the game places from 3D (target cursor, balloons, pop-ups).
@@ -358,6 +368,22 @@ hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000e2c	/#00000000	up,left
 # subtitles: cutscene (mnu009_cont01) and field scene with the speaker's name (mnu009_cont02), MenuSeqSubtitle (tied by its names)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000102e	/#00000000	down
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00002139	/#00000000	down
+# Full-screen covers (1280x720 shapes in the layout files, read 2026-12-03): stretched over the whole screen instead of a 16:9 band. Each row's group
+# holds nothing but full-screen shapes (its own and its child groups'), and its key is one file's only. Whole roots: the main / save menu background
+# (mnu030_bg: a full-screen shape and a full-screen blur rect), the black fade (mnu002_cont02, bg_mc), the menu background mnu041_cont01_bg
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000003c9	/#00000000	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000001c4	/#00000000	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000021a	/#00000000	stretch_x,stretch_y
+# Child groups (index at + 0x358): the loading screen (mnu002_cont01): bg_mc (1) stretched, loading_mc (2) bottom-right, saving_mc (3) bottom-left
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000002	down,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000003	down,left
+# the dialog dim (mnu004_cont02 Fade_mc, 1), the credits background (mnu052_cont01 bg_mc, 1: its root holds the credits list too), mnu060_cont01
+# bg_mc (1), the Nopon bonus blur (mnu067_cont01 Blur_mc, 3, under Extra_mc)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000933	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000234	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00003c9b	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000024ad	/#00000003	stretch_x,stretch_y
 # Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
 # then x / aspect). Every reader takes it from there: the projection, the clustered lights (ml::DrShdLgtClustered::updateCluster), the shadow
 # cascades, SSAO, screen positions. With the screen's shape and the same vertical angle the sides would be cut (Hor-): one Fill keeps the 16:9 width
