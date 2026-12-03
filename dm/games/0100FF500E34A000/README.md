@@ -192,7 +192,7 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   settled (not read further, not seen).
 - Which blocks (read in the layout files from the phone, `menu/image/*.wilay`, 2026-12-02): every HUD block is its own TopGrp root, made from
   its own LAGP file by `MenuLayerBuilderManager::createBuilder` (0x2145c0) → `LayerObjManager::createStaticObj` (0x8acca0), + 0xc0 the file's
-  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) is the rows' key: each of the 13 used belongs to one file only among the 181
+  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) is the rows' key: each of the 16 used belongs to one file only among the 181
   LAGP files read (9 other offsets are shared by 23 files: a new row must check its key is not one of them). Party plates
   mnu023_cont01 and party gauge mnu022_cont01 top-left; enemy plate mnu021_cont01, vision mnu028_cont01, quest update mnu019_cont01 top;
   arts palette mnu026_cont01 bottom; minimap mnu013_cont01 and button prompts mnu012_cont01 top-right; quest navigator mnu053_cont01 and Nopon

@@ -325,7 +325,7 @@ hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	d
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
 # Blocks glued to their edge (TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file; key: the file's group-section offset u32[file + 0x3c],
-# each of these 13 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
+# each of these 16 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
 # stays centred: action prompts, QTE, place / time telops, menus, and the blocks the game places from 3D (target cursor, balloons, pop-ups).
 # party plates (mnu023_cont01)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000fb65	/#00000000	up,left
