@@ -51,10 +51,10 @@ public final class HudMakeUi {
 
     /**
      * Makes the overlay of size ("WxH") for titleId's pack from its game files (gameDir, version), then runs then on the main thread, however it ended: true when
-     * it was started (or one runs: this start is dropped), false when the packer cannot be asked (the caller goes on at once). Main thread
+     * it was started, false when the packer cannot be asked or another HUD is being made (the caller goes on at once). Main thread
      */
     public static boolean make(Activity a, String titleId, File packDir, File gameDir, long version, String size, Runnable then) {
-        if (running) { Log.i(TAG, "hud: " + titleId + ": another start while the HUD is being made: dropped"); return true; }
+        if (running) { Log.i(TAG, "hud: " + titleId + ": another start while the HUD is being made: this size skipped"); return false; }   // false: the caller goes on (a chain of sizes still reaches its end)
         Context app = a.getApplicationContext();
         Handler ui = new Handler(Looper.getMainLooper());
         AtomicBoolean ended = new AtomicBoolean();
