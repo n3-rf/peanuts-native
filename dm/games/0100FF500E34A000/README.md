@@ -198,7 +198,8 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   arts palette mnu026_cont01 bottom; minimap mnu013_cont01 and button prompts mnu012_cont01 top-right; quest navigator mnu053_cont01 and Nopon
   bonus mnu067_cont02 bottom-right; info pop-ups mnu003_cont01 top-right under the prompts; Nopon HUD mnu065_cont01 top-left; subtitles
   mnu009_cont01 / cont02 bottom; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
-  bottom-left. Centred: chain attack mnu027_cont01 (its result read-out is a full-width centred stripe), action prompts, QTE, telops, menus, and what the game places from 3D (target cursor, balloons, pop-ups).
+  bottom-left. Chain attack mnu027_cont01: its counter banner Chain_mc (group 11) glued right, its root and full-width result stripe centred.
+  Centred: action prompts, QTE, telops, menus, and what the game places from 3D (target cursor, balloons, pop-ups).
   Full-screen covers (below) are stretched over the whole screen. Checked from the layouts' own positions: no two blocks meet at
   1008x912 or 1464x624 that do not already meet at 1280x720 (the navigator's button bar and the arts explanation share a strip in the game's
   own layout). btlhud.wilay is only a test applet's.
@@ -218,11 +219,12 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   own row) and with `skip=0x358:eq0` (a file's root nested in a TopLayout / TopListObj also reaches `applyEnd`; a root's row never acts twice).
 - Rows (each group's whole subtree full-screen shapes only, each key one file's only among the LAGP files read): roots mnu030_bg (a shape and a blur
   rect), mnu002_cont02, mnu041_cont01_bg; children mnu002_cont01 bg_mc (1; loading_mc 2 glued bottom-right, saving_mc 3 bottom-left),
-  mnu004_cont02 Fade_mc (1), mnu052_cont01 bg_mc (1), mnu060_cont01 bg_mc (1), mnu067_cont01 Blur_mc (3).
+  mnu004_cont02 Fade_mc (1), mnu052_cont01 bg_mc (1), mnu060_cont01 bg_mc (1), mnu067_cont01 Blur_mc (3),
+  mnu036_cont02 / cont03 bg_mc (1, one key shared by both files, same lone bg_mc), mnu051_cont01 Dialog_mc (1).
 - Left out (a cover sharing its group with content, which a stretch would distort): mnu066_cont02 (its photo rect in the root), mnu017_cont03
   Anime_mc (its band and texts), mnu038_cont01 bg_mc (the whole book), mnu038_cont02 Dialog_mc (the dialog under it); mnu052_cont01's root (the
-  credits list). Not added, kind not known from the layout alone (a picture would be distorted): the full-screen rects mnu036_cont02 / cont03
-  bg_mc, mnu039_cont01 bg_mc, mnu051_cont01 Dialog_mc, mnu041_cont12 bgall_mc.
+  credits list). Not added, kind not known from the layout alone (a picture would be distorted): the full-screen rects
+  mnu039_cont01 bg_mc, mnu041_cont12 bgall_mc.
 - Checked in Unicorn on main 92c78bb3 (the profile's own stubs at the four sites, the game's own composition code for the children, synthetic
   objects): each cover's 16:9 frame becomes (0, 0, 1008, 912) at 1008x912 and (0, 0, 1464, 624) at 1464x624, at both sites of each; loading_mc /
   saving_mc at their edges; a child with no row and an index 0 only as their centred root left them; every other row as before; 1280x720 and
