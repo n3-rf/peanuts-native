@@ -81,12 +81,7 @@ public final class GameRestart extends Activity {
                 if (resumed) startNow();
                 else {   // left (Home, another app) during the wait: it is out of Recents, so it would linger out of reach; give up after 10 s
                     note("waiting for the restart screen to be in front");
-                    getWindow().getDecorView().postDelayed(() -> {
-                        if (started || isFinishing() || isDestroyed()) return;
-                        note("not started: the restart screen was not in front within 10 s");
-                        android.widget.Toast.makeText(this, "The game did not start again: start it from the list", android.widget.Toast.LENGTH_LONG).show();
-                        finish();
-                    }, 10_000);
+                    giveUpLater();
                 }
             });
         }, "nx-restart").start();
@@ -94,6 +89,19 @@ public final class GameRestart extends Activity {
 
     @Override protected void onResume() { super.onResume(); resumed = true; if (ready && !started && !isFinishing()) startNow(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
+
+    /** 10 s after the old process ended without this screen in front: give up, unless Android is asleep (the Thor's lid closed while both panels play on, GameHold):
+     * a sleeping display resumes nothing, so it waits for the wake-up's onResume instead */
+    private void giveUpLater() {
+        getWindow().getDecorView().postDelayed(() -> {
+            if (started || isFinishing() || isDestroyed()) return;
+            android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+            if (pm != null && !pm.isInteractive()) { note("Android is asleep: waiting for the screen to be in front"); giveUpLater(); return; }
+            note("not started: the restart screen was not in front within 10 s");
+            android.widget.Toast.makeText(this, "The game did not start again: start it from the list", android.widget.Toast.LENGTH_LONG).show();
+            finish();
+        }, 10_000);
+    }
 
     private void startNow() {
         started = true;
