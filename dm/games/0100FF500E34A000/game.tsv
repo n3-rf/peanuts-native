@@ -69,7 +69,7 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 #   MenuObjPosUtil::GetTargetCursorPos; the talk balloons: MenuSeqTalkBalloon / MenuSeqAutoTalkBalloon::setObjectScreenPos) kept them within
 #   [0, 1280] x [0, 720] (getScreenWidth / Height), the centred 16:9 frame: they now take the whole render in layout units, [-g, 1280 + g] with
 #   g = (root - 1280 s) / 2 / s per axis. The menus' own clamps (Kizunagram, area maps, screen cursor) keep 1280 x 720.
-# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 192 aspect rows (ASP_ROWS 256).
+# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 194 aspect rows (ASP_ROWS 256).
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
@@ -221,6 +221,15 @@ aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	f12dde17
 # point (s x layout + the centre move) at 1008x912, 1464x624, 1008x567 and 1920x1080. getRectDataInfo (0x8bed00) divides the same way but has
 # no caller.
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8be1e4	2119231e	2141201e
+# The same unit slip in the 9-slice windows (frames, gauges' cases): layer::LayerObjMesh::call_uniform_win (0x8af640) and setUniformWinHeight
+# (0x8b0530) take the window's size from its matrix (column length / the layer's unit +0x5c8 = layout units, no s in it) and then multiply it
+# by 2 / +0x5e4 (= 1 / s), where setUniformWinGaX / GaY (0x8b01c0, 0x8b0380) start from the NDC box (+0x184..+0x190, which holds s) and need
+# it. At s = 1 the factor is 1; elsewhere the border and centre fractions come out for a window 1 / s times its size (borders s^2 instead of s
+# on screen). The LDR of +0x5e4 at 0x8af698 / 0x8b05a4 becomes FMOV #2.0 (2s at 1280 wide, so 1280x720 is bit-identical). Run in Unicorn on
+# main 1.1.2 (each function, a synthetic window): every uniform word at 1008x912, 1464x624, 1008x567 and 1920x1080 = the 1280x720 one (the
+# original: 32 and 10 words off); GaX / GaY = 1280x720 with or without the rows.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8af698	61e545bd	0110201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b05a4	20e545bd	0010201e
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ddc	35861b94	06b5f997
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e10	0820201e	0020221e
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e14	e903271e	4940201e
