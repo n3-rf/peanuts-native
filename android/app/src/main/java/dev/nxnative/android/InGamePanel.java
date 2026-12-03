@@ -108,6 +108,7 @@ public final class InGamePanel {
         rows.add(new GameMenu.Item("buttons", "Button mapping", true, () -> PadMapUi.forGame(a, game(a), () -> {})));   // applies at the next start, as its page says
         rows.add(new GameMenu.Item("log", "Share log", false, () -> menu.close(() -> shareLog(a, id, name))));
         GameMenu.Item stop = new GameMenu.Item("stop", "Stop the game", false, () -> {
+            if (a instanceof GameActivity) { ((GameActivity) a).stop(); return; }   // as the side panel's Stop: its screen and task go, Home's card comes back to Recents, then the process (GameActivity.endProcess)
             Native.note("stopped by the user");
             ExitWatch.stopped();
             dev.peanuts.launch.PlayTime.stopped(a);   // PEANUTS: the kill skips onDestroy, so the play time and Last run are written here
