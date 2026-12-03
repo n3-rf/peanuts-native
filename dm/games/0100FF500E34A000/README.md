@@ -140,12 +140,20 @@ the user's request.
 `ml::WorkRoot::getWidth` / `getHeight` and the NVN window's `grlib::CGLibDisplay::setup`), and 30 `fov_plan` rows widen the camera's vertical
 angle where `fw::CameraLayer::update` writes it each frame (one Fill: the 16:9 width kept, more above and below), with the Field of view slider
 on the same angle. The HUD (Monolith's own layer library, which draws from the top-left corner at s = min(W / 1280, H / 720)) keeps drawing
-over the whole render, and six `hud_anchor` rows move every root object live by the layer's growth half (centred), and 17 `hud_pane` rows glue each HUD block,
+over the whole render, and six `hud_anchor` rows move every root object live by the layer's growth half (centred) (two more reach child groups), and 16 `hud_pane` rows glue each HUD block,
 moved whole, to its own edge or corner (party top-left, enemy plate top, arts palette bottom, minimap top-right...); the menus' 3D markers
 (target cursor, talk balloons, overhead HUD) are mapped from the whole picture into the layout as it is shown, and the target cursor's and
 balloons' clamps take the whole screen instead of the 16:9 frame. A first try (fold23)
-gave the layer a 16:9 band instead: its gauges, sized from the real target, did not follow the texts (party bars at 0.79 of the text spacing,
-the enemy bar over its name, seen on the Fold on 2026-12-02), so the band is gone. The details and how each address was found are in
+gave the layer a 16:9 band instead; it is gone. The party bars at 0.79 of the text spacing and the enemy bar over its name seen then (Fold,
+2026-12-02) came back without the band, with menu texts right of and below their frames and the arts palette's icons out of their circles:
+`LayerObjTopGrp::updateEndLink` (0x8bdf40) divides the place of every object linked to a group's rect (texts, portraits, icons) by the target's
+width / 1280, which only a 1280-wide target makes 1.0; one `aspect_plan` word (0x8be1e4, FDIV to FMOV) keeps that factor at 1.0, so the linked
+objects follow their group's meshes at any size. The 9-slice windows (`LayerObjMesh::call_uniform_win` 0x8af640, `setUniformWinHeight`
+0x8b0530) divide their size by s where it holds none (2D windows) or where it wants 1280 / W (world-space windows, bit 11 of + 0xac),
+so each load of 2s (0x8af698, 0x8b05a4) calls a small cave over the dead `fw::CtrlCamUtil::getFrustum` (0x263c0) that returns 2.0 or
+2 W / 1280 by that bit, and their borders scale with the rest (Unicorn, 2026-12-03; 1280x720 bit-identical; not yet seen on the Fold). Natively the layer's target is always
+1280x720, docked too (`ml::WorkRoot::getWidth` / `getHeight` are MOVZ 1280 / 720), so s = 1 and these rows only differ from the
+game's own on a target this profile makes. The details and how each address was found are in
 the comments above the rows. To see on the Fold: the picture fills the unfolded screen without stretching, each HUD block against its edge,
 no text or bar over another, the target cursor reaching the screen's edges, the markers on their objects, lights and shadows at the new top and bottom, cinematics, menus (the blurred backgrounds behind them may be offset:
 the layer filters' UVs were not changed), saving (the save
@@ -163,7 +171,7 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   `LayerResUpdateInfo` + 0x40 point at it, and each child builds world = parent x own on its stack (`LayerObjTopGrp::applyEnd` 0x8be938,
   `LayerObjTopLayout::applyEnd` 0x8b7f08). So moving a root's two matrices moves its texts, gauges, masks and mem objects with it, and nothing
   builds up (both are rebuilt each frame). The other root kinds (`LayerObjTopLayout::apply` 0x8b6c30, `LayerObj::apply` 0x8a7cd0,
-  `LayerObjTopDef::apply`, `LayerObjTopListObj::apply`) each have their own site: six rows in all (HUD_ANCHORS is now 8).
+  `LayerObjTopDef::apply`, `LayerObjTopListObj::apply`) each have their own site: six rows for the roots (HUD_ANCHORS is 8; the other two are the child-group sites below).
 - No name on the object: a group's name is only in its resource, through 32-bit relative offsets and an index (res = [obj + 0xc0],
   R = res + u32[res + 0x3c], entry = R + u32[R] + 0x1c x s32[obj + 0x358], name = R + u32[entry + 0x18]: `LayerDataAccGrp::getGroupName`
   0x89df10). The row's name forms (a string in the object, a pointer chain, a 32-bit id) cannot reach it. **Since then:** the generic name path
@@ -184,15 +192,40 @@ How the generic live placement (`dm/host/hud_anchor.h`, the fields declared by t
   settled (not read further, not seen).
 - Which blocks (read in the layout files from the phone, `menu/image/*.wilay`, 2026-12-02): every HUD block is its own TopGrp root, made from
   its own LAGP file by `MenuLayerBuilderManager::createBuilder` (0x2145c0) → `LayerObjManager::createStaticObj` (0x8acca0), + 0xc0 the file's
-  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) is the rows' key: each of the 13 used belongs to one file only among the 181
+  start, + 0x358 0. The file's group-section offset (u32 at + 0x3c) is the rows' key: each of the 16 used belongs to one file only among the 181
   LAGP files read (9 other offsets are shared by 23 files: a new row must check its key is not one of them). Party plates
   mnu023_cont01 and party gauge mnu022_cont01 top-left; enemy plate mnu021_cont01, vision mnu028_cont01, quest update mnu019_cont01 top;
   arts palette mnu026_cont01 bottom; minimap mnu013_cont01 and button prompts mnu012_cont01 top-right; quest navigator mnu053_cont01 and Nopon
   bonus mnu067_cont02 bottom-right; info pop-ups mnu003_cont01 top-right under the prompts; Nopon HUD mnu065_cont01 top-left; subtitles
-  mnu009_cont01 / cont02 bottom; chain attack mnu027_cont01 right; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
-  bottom-left. Centred: action prompts, QTE, telops, menus, and what the game places from 3D (target cursor, balloons, pop-ups).
-  To check on the phone: the screen fades (mnu002_cont01 / cont02, `bg_mc`) may leave the extra bands unfaded. Checked from the layouts' own positions: no two blocks meet at
+  mnu009_cont01 / cont02 bottom; caution bar mnu024_cont01 bottom; time-attack timer mnu068_cont01
+  bottom-left. Chain attack mnu027_cont01: its counter banner Chain_mc (group 11) glued right, its root and full-width result stripe centred.
+  Centred: action prompts, QTE, telops, menus, and what the game places from 3D (target cursor, balloons, pop-ups).
+  Full-screen covers (below) are stretched over the whole screen. Checked from the layouts' own positions: no two blocks meet at
   1008x912 or 1464x624 that do not already meet at 1280x720 (the navigator's button bar and the arts explanation share a strip in the game's
   own layout). btlhud.wilay is only a test applet's.
 - Units: those matrices are in target pixels (the layout's units times `LayerManager` + 0x5c0 / + 0x5c4); the rows' `scale=` reads that unit
   through the GOT entry, and `default=centre` moves the blocks no row names.
+
+### Full-screen covers stretched (`mat=`, child-group sites; read in main 1.1.2 and the layout files, 2026-12-03)
+
+- Symptom (from the layouts, not yet seen on a phone): black fades, menu backgrounds, dims and blurs are 1280x720 shapes; centred, they left the
+  extra bands uncovered (172 px above and below at 1008x912, 177 px each side at 1464x624).
+- `LayerResMatrix` is 2x3 floats, tx, ty, then x' = tx + m[2] x + m[5] y, y' = ty + m[4] x + m[3] y (`LayerObjTopGrp::applyEnd` 0x8be938 composes
+  parent x own so): the TopGrp rows' `mat=0x8.0x14/0xc.0x10/corner` (`dm/games/FILL-HUD-FOV.md`) make `stretch_x` / `stretch_y` scale those terms and
+  the translation less the growth half, about the screen's centre.
+- Child groups: `applyEnd` writes each child's world matrix at x29 - 0x78 (sp + 0x108) for its meshes (final at 0x8be9e0) and again from its layout
+  matrix for its linked objects and child groups (final at 0x8bec40); the child's + 0xc0 is its root's file (`workGrpCreate` 0x8bc808), + 0x358 its
+  group index (from the file's link entry). Two anchors there, without `default=centre` (the root already moved: only a named child moves, by its
+  own row) and with `skip=0x358:eq0` (a file's root nested in a TopLayout / TopListObj also reaches `applyEnd`; a root's row never acts twice).
+- Rows (each group's whole subtree full-screen shapes only, each key one file's only among the LAGP files read): roots mnu030_bg (a shape and a blur
+  rect), mnu002_cont02, mnu041_cont01_bg; children mnu002_cont01 bg_mc (1; loading_mc 2 glued bottom-right, saving_mc 3 bottom-left),
+  mnu004_cont02 Fade_mc (1), mnu052_cont01 bg_mc (1), mnu060_cont01 bg_mc (1), mnu067_cont01 Blur_mc (3),
+  mnu036_cont02 / cont03 bg_mc (1, one key shared by both files, same lone bg_mc), mnu051_cont01 Dialog_mc (1).
+- Left out (a cover sharing its group with content, which a stretch would distort): mnu066_cont02 (its photo rect in the root), mnu017_cont03
+  Anime_mc (its band and texts), mnu038_cont01 bg_mc (the whole book), mnu038_cont02 Dialog_mc (the dialog under it); mnu052_cont01's root (the
+  credits list). Not added, kind not known from the layout alone (a picture would be distorted): the full-screen rects
+  mnu039_cont01 bg_mc, mnu041_cont12 bgall_mc.
+- Checked in Unicorn on main 92c78bb3 (the profile's own stubs at the four sites, the game's own composition code for the children, synthetic
+  objects): each cover's 16:9 frame becomes (0, 0, 1008, 912) at 1008x912 and (0, 0, 1464, 624) at 1464x624, at both sites of each; loading_mc /
+  saving_mc at their edges; a child with no row and an index 0 only as their centred root left them; every other row as before; 1280x720 and
+  1920x1080 bit-identical. Not seen on a phone: whether a linked rect (mnu030_bg's blur) takes the matrix's scale, and the blur's own UVs.

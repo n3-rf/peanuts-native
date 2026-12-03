@@ -32,6 +32,11 @@
 //                                   while that byte is (eq) or is not (ne) <v> (0..255). Up to 4 skip fields, any of them leaves the object alone
 //     rows=<off>:<stride>           stretch_x / stretch_y scale the row of 4 floats at <off> / <off> + <stride> (from the translation's register),
 //                                   the translation's own lanes kept. None: the stretch actions do nothing at this site
+//     mat=<x>[.<x>...]/<y>[.<y>...][/corner]   stretch_x / stretch_y on a matrix whose terms are not two 16-byte rows (a 2x3 float matrix, say): the floats
+//                                   at pos's x + <x> (1..4 of them, 4-aligned, 4..4092) are scaled by the layer's growth along x, those at + <y> along y, and
+//                                   the translation with them, after the moves: the object scaled about the screen's centre (t' = q t), so a 16:9 cover
+//                                   becomes the whole layer. /corner: a layer whose origin is its corner and whose 16:9 frame the growth half moves to the
+//                                   middle (default=centre here, or the parent's at a child site): t' = q (t - growth half). Not with rows=
 //     size=<off>                    the object's width and height (floats, + 0 and + 4) the stretch floor compares (none: no floor)
 //     gate=w<n>                     the stub does nothing when w<n> is 0 (Mario Kart 8 Deluxe's two sites are reached by panes whose matrix is not new)
 //     axes=y|x|xy                   which of the layer's growths the game's 2D rows draw (y by default)
@@ -178,6 +183,8 @@ struct hud_anchor {
   struct hud_name name, lname;   // lname.form HUD_NAME_NONE: no layout key
   uint8_t centre, ydown;   // default=centre: every object starts moved by the growth half (+x, +y), and one no row names is moved so; ydown: up is -y
   struct hud_path scale;
+  uint8_t nmat[2], corner;   // mat=: how many terms along x ([0]) and y ([1]); corner: the translation less the growth half before it is scaled
+  uint16_t mat[2][4];   // the terms, from pos's x offset
 };
 struct hud_word { uint64_t off; uint32_t expected, word; };
 struct hud_plan {
@@ -376,6 +383,23 @@ static inline int hud_name_form(const char *s, unsigned maxlim, struct hud_name 
   n->form = ptr ? HUD_NAME_PTR : HUD_NAME_INLINE; n->off = (uint16_t)o; n->max = (uint8_t)m;
   return 1;
 }
+// One axis of mat=: 1..4 offsets between '.', each 4..4092 and 4-aligned (len characters at s; build.gradle: the same)
+static inline int hud_mat_terms(const char *s, size_t len, uint16_t *out, uint8_t *n) {
+  size_t i = 0;
+  *n = 0;
+  for (;;) {
+    size_t j = i;
+    uint32_t x;
+    char t[16];
+    while (j < len && s[j] != '.') j++;
+    if (j == i || j - i >= sizeof t || *n == 4) return 0;
+    memcpy(t, s + i, j - i); t[j - i] = 0;
+    if (!hud_num(t, 4092, 4, &x) || !x) return 0;
+    out[(*n)++] = (uint16_t)x;
+    if (j == len) return 1;
+    i = j + 1;
+  }
+}
 static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *a, uint64_t site, uint64_t page);
 // One anchor field (key=value) into a
 static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned *seen) {
@@ -427,6 +451,12 @@ static inline int hud_anchor_field(const char *f, struct hud_anchor *a, unsigned
     if (!hud_pair(v, 65520, 16, 65520, -1, &x, &y) || !y || y % 16 || x + y > 65520) return 0;
     a->rowx = (int32_t)x; a->rowy = (int32_t)(x + y);
     return 1;
+  }
+  if (HUD_KEY("mat", 4096)) {   // <x>[.<x>...]/<y>[.<y>...][/corner]
+    const char *s1 = strchr(v, '/'), *s2 = s1 ? strchr(s1 + 1, '/') : NULL;
+    if (strlen(v) >= 64 || !s1 || (s2 && strcmp(s2 + 1, "corner"))) return 0;
+    a->corner = s2 != NULL;
+    return hud_mat_terms(v, (size_t)(s1 - v), a->mat[0], &a->nmat[0]) && hud_mat_terms(s1 + 1, s2 ? (size_t)(s2 - s1 - 1) : strlen(s1 + 1), a->mat[1], &a->nmat[1]);
   }
   if (HUD_KEY("default", 512)) { if (strcmp(v, "centre")) return 0; a->centre = 1; return 1; }
   if (HUD_KEY("ydown", 1024)) { if (strcmp(v, "1")) return 0; a->ydown = 1; return 1; }
@@ -502,6 +532,17 @@ static inline int hud_plan_parse(const char *spec, const char *build, struct hud
         if (a.ty + 176u > 16380u || (a.rowy >= 0 && a.rowy + 176 > 65520)) { bad = 1; break; }
         a.tx = (uint16_t)(a.tx + 176); a.ty = (uint16_t)(a.ty + 176);
         if (a.rowx >= 0) { a.rowx += 176; a.rowy += 176; if (a.rowx % 16) { bad = 1; break; } }
+      }
+      if (a.nmat[0]) {   // mat=: not with rows=; every term its own float, neither of the translation's, within an LDR's reach
+        unsigned nt = 0;
+        uint16_t all[8];
+        if (a.rowx >= 0) { bad = 1; break; }
+        for (unsigned r = 0; r < 2; r++) for (unsigned k = 0; k < a.nmat[r]; k++) all[nt++] = a.mat[r][k];
+        for (unsigned k = 0; k < nt && !bad; k++) {
+          if (all[k] == a.ty - a.tx || a.tx + all[k] > 16380u) bad = 1;
+          for (unsigned j = 0; j < k; j++) if (all[j] == all[k]) bad = 1;
+        }
+        if (bad) break;
       }
       {   // the stub fits its words, whatever the fields (and the trace's ORR of a later anchor)
         uint32_t tmp[HUD_STUB_WORDS];
@@ -923,7 +964,7 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
   }
   for (unsigned r = 2; r-- > 0;) {   // stretch_y (row y), then stretch_x (row x): the row scaled by the layer's growth, the translation's lanes kept
     int row = r ? a->rowy : a->rowx;
-    if (row < 0) continue;
+    if (row < 0 || a->nmat[0]) continue;
     s1 = i, w[i++] = hud_tbz(r ? 4 : 5, 13, 0);   // tbz w13, #stretch, 1f
     if (a->size >= 0) { unsigned g = hud_stretch_guard(w, i, P, (unsigned)a->size, r, &i); if (r) g1 = g; else g2 = g; }   // b.lt 1f (sized under the floor: not a full-screen picture now)
     w[i++] = hud_ldr_q(29, B, (unsigned)row);
@@ -940,6 +981,24 @@ static inline int hud_stub(uint32_t *out, uint64_t at, const struct hud_anchor *
   }
   i = hud_axis(w, i, B, a->ty, a->ydown ? 1 : 0, a->ydown ? 0 : 1, 6, 31, HUD_SLOT_TY, a->centre);   // 2: y (s31: dy; ydown: up is -y)
   i = hud_axis(w, i, B, a->tx, 2, 3, 7, 30, HUD_SLOT_TX, a->centre);   // x (s30: dx)
+  for (unsigned r = 2; a->nmat[0] && r-- > 0;) {   // mat=: stretch_y, then stretch_x, after the moves: the terms and the translation times q (corner: t - the growth half first)
+    unsigned t = r ? a->ty : a->tx, sd = r ? 31 : 30, g = 0;
+    s1 = i, w[i++] = hud_tbz(r ? 4 : 5, 13, 0);   // tbz w13, #stretch, 1f
+    if (a->size >= 0) g = hud_stretch_guard(w, i, P, (unsigned)a->size, r, &i);   // b.lt 1f
+    w[i++] = hud_ldr_s(28, 16, r ? HUD_SLOT_QY : HUD_SLOT_QX);   // ldr s28, [x16, #q]
+    for (unsigned k = 0; k < a->nmat[r]; k++) {
+      unsigned o = a->tx + a->mat[r][k];
+      w[i++] = hud_ldr_s(29, B, o);   // ldr s29, [B, #term]
+      w[i++] = 0x1e3c0bbdu;   // fmul s29, s29, s28
+      w[i++] = hud_str_s(29, B, o);   // str s29, [B, #term]
+    }
+    w[i++] = hud_ldr_s(29, B, t);   // ldr s29, [B, #t]
+    if (a->corner) w[i++] = 0x1e203800u | (sd << 16) | (29u << 5) | 29;   // fsub s29, s29, sd (the frame back at the corner)
+    w[i++] = 0x1e3c0bbdu;   // fmul s29, s29, s28
+    w[i++] = hud_str_s(29, B, t);   // str s29, [B, #t]
+    hud_fix14(w, s1, i);
+    if (a->size >= 0) hud_fix19(w, g, i);
+  }
   for (unsigned k = 0; k < nout; k++) {   // out:
     if ((w[outs[k]] & 0x7e000000u) == 0x36000000u) hud_fix14(w, outs[k], i); else hud_fix19(w, outs[k], i);
   }

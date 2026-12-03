@@ -53,10 +53,10 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 # a menu message (read in a disassembler).
 # The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850, from LayerManager::finalRender) reads the
 # target's size (+0x580 / +0x584 of the draw info, kept at +0x5b0 / +0x5b4) and draws every layout at one scale s = min(width / 1280, height / 720)
-# (FMINNM, +0x5d8), from the top-left corner. It is left drawing over the whole render (layer size = target size: its gauges, which take the
-# target's own size, and its texts then agree), and the hud_anchor rows further down move it live. An earlier build (fold23) gave the layer a
-# 16:9 band instead (screen_reg on beginShader's two UCVTF); the gauges did not follow it (party bars 0.79 of the text spacing, the enemy bar over
-# its name: seen on the Fold, 2026-12-02), so the band is gone. What stays here, over the same dead function (0x26100 on, root = ml::WorkRoot::
+# (FMINNM, +0x5d8), from the top-left corner. It is left drawing over the whole render (layer size = target size), and the hud_anchor rows
+# further down move it live. An earlier build (fold23) gave the layer a 16:9 band instead (screen_reg on beginShader's two UCVTF); the party
+# bars at 0.79 of the text spacing and the enemy bar over its name seen then (Fold, 2026-12-02) were not the band's doing: they came back without
+# it, with the menu texts out of their frames, and come from the rect-linked objects' factor (the 0x8be1e4 row below). What stays here, over the same dead function (0x26100 on, root = ml::WorkRoot::
 # getWidth / getHeight, the render size; the 16:9 size the HUD covers is s x the layout's size, +0x5d8 x +0x5d0 / +0x5d4):
 # - the menus' 3D markers (target cursor, overhead HUD, talk balloons, field popups, character info: MenuActorDataAccessor x2,
 #   MenuObjPosUtil::GetTargetCursorPos, MenuPartsFieldPopup::refreshPos, MenuSeqCharacterInfo) call game::CameraUtil::calcScreenPos, which gives
@@ -69,7 +69,7 @@ shader_note	Xenoblade Chronicles: Definitive Edition shaders
 #   MenuObjPosUtil::GetTargetCursorPos; the talk balloons: MenuSeqTalkBalloon / MenuSeqAutoTalkBalloon::setObjectScreenPos) kept them within
 #   [0, 1280] x [0, 720] (getScreenWidth / Height), the centred 16:9 frame: they now take the whole render in layout units, [-g, 1280 + g] with
 #   g = (root - 1280 s) / 2 / s per axis. The menus' own clamps (Kizunagram, area maps, screen cursor) keep 1280 x 720.
-# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 191 aspect rows (ASP_ROWS 256).
+# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 206 aspect rows (ASP_ROWS 256).
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
@@ -210,6 +210,45 @@ aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43da6c	9deaf597	c0a1ef97
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6b4	00b145bd	00d145bd
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6e4	00b545bd	00d545bd
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	f12dde17
+# Rect-linked objects (the texts, portraits and icons a TopGrp group hangs on its rects: LayerAccRectObj::createFontObj / createTexObj,
+# game::UILayerBuilderDefGrp::createChildUILayerFont) are placed by layer::LayerObjTopGrp::updateEndLink (0x8bdf40): their rect's anchor, in
+# layout units, is divided by +0x5dc (target width / 1280; FDIV S1, S9, S3 at 0x8be1e4, S9 = 1.0) before the layer's unit 1 / W (+0x5c0).
+# The group's meshes take the unit only. At 1280 wide the factor is 1.0; on any other target the linked objects' offsets in their group come
+# out 1280 / W times the meshes' (1008x912: 1.27, the layout's own numbers in pixels; 1464x624: 0.87). Seen on the Fold (1008x912, and
+# already in the band, 1008x567): menu texts right of and below their frames, party bars at 0.79 of the names' spacing, the arts palette's
+# icons out of their circles. The FDIV becomes FMOV S1, S9: the factor the game has at 1280 wide (1280x720 bit-identical). Run in Unicorn
+# on main 1.1.2 (this function, a synthetic group and linked object, three anchor types): the linked anchor = a mesh at the same layout
+# point (s x layout + the centre move) at 1008x912, 1464x624, 1008x567 and 1920x1080. getRectDataInfo (0x8bed00) divides the same way but has
+# no caller.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8be1e4	2119231e	2141201e
+# The same unit slip in the 9-slice windows (frames, gauges' cases): layer::LayerObjMesh::call_uniform_win (0x8af640) and setUniformWinHeight
+# (0x8b0530) take the window's size from its matrix (column length / the layer's unit +0x5c8 = 1 / W) and then multiply it by 2 / +0x5e4
+# (= 1 / s), where setUniformWinGaX / GaY (0x8b01c0, 0x8b0380) start from the NDC box (+0x184..+0x190, which holds s) and need it. A 2D
+# window's matrix is in 1 / W units, so its size wants the factor 1 (the original's 1 / s draws the borders s^2 on screen). A world-space
+# window (bit 11 of +0xac, the bit both pass to 0x8b0060) has its matrix in the W-independent +0x94 unit (1 / 320), so its size wants
+# 1280 / W: the original's 1 / s is right only where s = W / 1280 (1008x912, any 16:9), wrong on height-limited targets (1464x624). One
+# word can't give both, so each LDR of +0x5e4 (0x8af698, 0x8b05a4) becomes a BL to a six-word cave that returns 2.0 for a 2D window and
+# 2 x +0x5dc (2 W / 1280) for a world-space one; it keeps the site's own registers (base x11 / x9, object x20 / x21, result s1 / s0) and
+# uses only w16 besides (free in both functions; both save x30 in their prologue). At 1280 wide both values are exactly 2s = 2.0, so
+# 1280x720 is bit-identical. The caves sit over fw::CtrlCamUtil::getFrustum (0x263c0, 0x80 bytes, just after the getViewMatrix cave): no
+# BL / B / ADR / ADRP+ADD reaches it or any word inside it, no relocation names it, its only pointer is its own dynsym entry, and no other
+# module imports it (read on main 1.1.2). Run in Unicorn on main 1.1.2 (each function, a synthetic window, 2D and world space): at
+# 1008x912, 1464x624, 1008x567 and 1920x1080 every uniform word equals the 1280x720 one within float rounding (largest relative
+# difference 1.7e-7; the original: up to 0.55 for 2D, and 32 / 10 words off in world space at 1464x624); 1280x720 bit-identical both ways.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c0	2004472d	90ae40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c4	3038201e	61dd45bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c8	220c462d	2128211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263cc	6738221e	50005837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d0	4228231e	0110201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d4	2028201e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d8	4240211e	b0ae40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263dc	0040211e	20dd45bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e0	4218271e	0028201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e4	a88b00d0	50005837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e8	2494532d	0010201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263ec	a138241e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8af698	61e545bd	4adbdd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b05a4	20e545bd	8dd7dd97
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ddc	35861b94	06b5f997
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e10	0820201e	0020221e
 aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e14	e903271e	4940201e
@@ -278,15 +317,25 @@ aspect_plan_untested	1
 # (0x8b7334, 0x8c0334): skip=0xcb:eq2 states the branch itself. Every root is centred (default=centre).
 # The HUD's blocks are TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file (LAGP), named on their two rows by the file's group-section
 # offset (layout=x19/*0xc0/id:0x3c) and the group index (name=id:0x358, 0 for a root); the hud_pane rows below glue each to its edge (ydown=1:
-# the layer's y grows downwards; up / left cancel the centre move, down / right double it).
+# the layer's y grows downwards; up / left cancel the centre move, down / right double it). mat=: that matrix is 2x3 floats, tx, ty, then
+# x' = tx + m[2] x + m[5] y, y' = ty + m[4] x + m[3] y (TopGrp::applyEnd composes parent x own so, 0x8be938): stretch_x scales + 8 and + 0x14, stretch_y
+# + 0xc and + 0x10, and the translation less the growth half (corner: this layer's origin is its top-left corner), about the screen's centre.
+# Child groups (a group inside a file's root, its index at + 0x358 1 or more): TopGrp::applyEnd builds each child's world matrix = parent x own on its
+# stack at x29 - 0x78 (sp + 0x108) twice, as apply does for a root: for its meshes (final at 0x8be9e0, before updateParams 0x8bdc00) and again from
+# its layout matrix for its linked objects and child groups (final at 0x8bec40, before updateEndLink 0x8bdf40); x20 the object, + 0xc0 its file
+# (the root's: workGrpCreate 0x8bc808). Two rows there; no default=centre: the parent already moved, so only a child a row names moves, and only by
+# its row (a child under a centred root: down / right glue it to the edge, stretch fills the screen). skip=0x358:eq0: an index 0 (a file's root
+# nested in a TopLayout or TopListObj, which call applyEnd too) is left alone, so a root's row never acts twice.
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8be9e0	2001c03d	x20	pos=sp:0x108	name=id:0x358	layout=x20/*0xc0/id:0x3c	skip=0xad:3	skip=0x358:eq0	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bec40	a0c318bc	x20	pos=sp:0x108	name=id:0x358	layout=x20/*0xc0/id:0x3c	skip=0xad:3	skip=0x358:eq0	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8a7f24	680240f9	x19	pos=sp:0x8	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b4e4c	68324339	x19	pos=sp:0x38	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b6d94	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
 hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
-hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
-hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
 # Blocks glued to their edge (TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file; key: the file's group-section offset u32[file + 0x3c],
-# each of these 13 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
+# each of these 16 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
 # stays centred: action prompts, QTE, place / time telops, menus, and the blocks the game places from 3D (target cursor, balloons, pop-ups).
 # party plates (mnu023_cont01)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000fb65	/#00000000	up,left
@@ -319,8 +368,29 @@ hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000e2c	/#00000000	up,left
 # subtitles: cutscene (mnu009_cont01) and field scene with the speaker's name (mnu009_cont02), MenuSeqSubtitle (tied by its names)
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000102e	/#00000000	down
 hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00002139	/#00000000	down
-# chain attack (mnu027_cont01): its counter is at the right edge in 16:9 (folded, centred, it met the info pop-ups)
-hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00008eb4	/#00000000	right
+# Full-screen covers (1280x720 shapes in the layout files, read 2026-12-03): stretched over the whole screen instead of a 16:9 band. Each row's group
+# holds nothing but full-screen shapes (its own and its child groups'), and its key is one file's only (#55c below excepted). Whole roots: the main / save menu background
+# (mnu030_bg: a full-screen shape and a full-screen blur rect), the black fade (mnu002_cont02, bg_mc), the menu background mnu041_cont01_bg
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000003c9	/#00000000	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000001c4	/#00000000	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000021a	/#00000000	stretch_x,stretch_y
+# Child groups (index at + 0x358): the loading screen (mnu002_cont01): bg_mc (1) stretched, loading_mc (2) bottom-right, saving_mc (3) bottom-left
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000002	down,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000003	down,left
+# the dialog dim (mnu004_cont02 Fade_mc, 1), the credits background (mnu052_cont01 bg_mc, 1: its root holds the credits list too), mnu060_cont01
+# bg_mc (1), the Nopon bonus blur (mnu067_cont01 Blur_mc, 3, under Extra_mc)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000933	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000234	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00003c9b	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000024ad	/#00000003	stretch_x,stretch_y
+# the shop background (mnu036_cont02 bg_mc, 1; the key is also mnu036_cont03's, whose group 1 is the same bg_mc) and a shop dialog's dim
+# (mnu051_cont01 Dialog_mc, 1): groups holding their cover alone (screen check, 2026-12-03)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000055c	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000433	/#00000001	stretch_x,stretch_y
+# chain attack (mnu027_cont01): only its counter banner Chain_mc (11, x 937-1281, the info pop-ups' box) glued right; the root and
+# its result read-out Result_mc (1, a full-width stripe) stay centred
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00008eb4	/#0000000b	right
 # Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
 # then x / aspect). Every reader takes it from there: the projection, the clustered lights (ml::DrShdLgtClustered::updateCluster), the shadow
 # cascades, SSAO, screen positions. With the screen's shape and the same vertical angle the sides would be cut (Hor-): one Fill keeps the 16:9 width

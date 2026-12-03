@@ -249,6 +249,17 @@ def parity_corpus():
                   'scale=x20/0x5c0', 'scale=x20/0x5c2:4', 'scale=m0x800/0x5c0:4', 'scale=m0x800', 'scale=m0X800/0x5c0:4', 'scale=m0x123456789/0x0:4',
                   'scale=x20/*0x8/*0x8/*0x8/*0x8/0x10:4', 'scale=x20/*0x8/*0x8/*0x8/*0x8/*0x8/0x10:4', 'bogus=1', 'gate', 'name=0xb8:24'):
         out.append(T(anchor(*ok_fields, extra), pane()))
+    for extra in ('mat=0x8.0x14/0xc.0x10', 'mat=0x8.0x14/0xc.0x10/corner', 'mat=8/12', 'mat=0x8/', 'mat=/0xc', 'mat=0x8.0x14/0xc.0x10/centre',
+                  'mat=0x8.0x14/0xc.0x10/corner/', 'mat=0x8.0x14/0xc.0x10/corner/x', 'mat=0x8..0x14/0xc', 'mat=.0x8/0xc', 'mat=0x8./0xc', 'mat=0/0xc',
+                  'mat=0x6/0xc', 'mat=4096/0xc', 'mat=4092/0xc', 'mat=8.12.20.24/28', 'mat=8.20.24.28.32/36', 'mat=8.20.24.28/32.36.40.44', 'mat=8/8',
+                  'mat=16/8', 'mat=0x8.0x14/0xc.0x18', 'mat=0x08/0xc', 'mat=0X8/0xc', 'mat=8', 'mat=8/12' + '.4' * 20):
+        out.append(T(anchor(*ok_fields, extra), pane()))
+    out.append(T(anchor(*ok_fields, 'rows=0x70:16', 'mat=8/12'), pane()))   # mat= and rows= together
+    out.append(T(anchor(*ok_fields, 'mat=8/12', 'mat=8/12'), pane()))
+    for pos, m in (('pos=sp:16192:4', 'mat=8/12'), ('pos=sp:16192:4', 'mat=8/16'), ('pos=16000:4', 'mat=380/8'), ('pos=16000:4', 'mat=384/8'),
+                   ('pos=sp:0x0', 'mat=0x8.0x14/0xc.0x10/corner'), ('pos=x8:0x0:4', 'mat=0x8.0x14/0xc.0x10')):
+        out.append(T(anchor(pos, 'name=id:0x358', 'layout=x20/*0xc0/id:0x3c', m), pane('#000001c4', '/#00000001', 'stretch_x,stretch_y')))
+    out.append(T(anchor('pos=sp:0x0', 'default=centre', 'mat=0x8.0x14/0xc.0x10/corner'), pane('-', '/', 'stretch_x,stretch_y')))
     out.append(T(anchor(*ok_fields, 'skip=1:2', 'skip=2:3', 'skip=3:eq4', 'skip=4:ne5'), pane()))
     out.append(T(anchor(*ok_fields, 'skip=1:2', 'skip=2:3', 'skip=3:eq4', 'skip=4:ne5', 'skip=5:1'), pane()))
     longest = ['pos=sp:0x0:4', 'name=@r0x0.r0x0.r0x0.r0x0.br0x0.br0x0.br0x0.i0x0*65535<b0x4:63', 'parent=0x18',
@@ -461,6 +472,8 @@ class HudAnchor(unittest.TestCase):
         self.assertEqual(self.parse(f'{b},anchor,m0x10,f6030032,x19,{ui2d},default=centre,scale=m0x800/*0x0/0x5c0:4;{b},pane,L,/P,up'), 'parse 1 1',
                          'nn::ui2d\'s fields with a 3-step layout, default=centre and scale=')
         self.assertTrue(self.parse(f'{longest},axes=y;{b},pane,L,/P,up').startswith('parse -1 '), 'one field more than HUD_ROW_FIELDS')
+        mat = longest.replace('rows=0x70:16', 'mat=0x8.0xc.0x10.0x14/0x18.0x1c.0x20.0x24/corner')
+        self.assertEqual(self.parse(f'{mat};{b},pane,L,/P,up'), 'parse 1 1', 'mat= with 8 terms in place of rows=')
 
     def test_numbers(self):
         b = 'a' * 32
@@ -706,7 +719,7 @@ class HudAnchorEmu(unittest.TestCase):
         self.assertEqual(self.run_site(st, page, 0, layout=struct.pack('<I', 0xfb65)), (100.0, 60.0 + 560.0), 'its row: centred, then up')
         self.assertEqual(self.run_site(st, page, 0, layout=struct.pack('<I', 0x9630)), (100.0, 60.0 + 280.0), 'another root: centred')
 
-    def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091, cb=0):
+    def run_centre(self, st, page, skip=0, unit=(0.5, 0.25), sp_word=0xe8630091, cb=0, m=(100.0, 60.0, 1.0, 0.0, 0.0, 1.0), idx=0):
         """default=centre, no name: the site is add x8, sp, #0x18 (or mov x8, sp) and the translation a matrix on the game's stack (pos=sp:);
         the unit (scale=) two floats at + 0x5c0 of the object, found from a pointer in the module (m0x800 -> + 0 -> + 0x10 -> it) or from x19"""
         mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
@@ -724,7 +737,8 @@ class HudAnchorEmu(unittest.TestCase):
         mu.mem_write(self.OBJ + 0xad, bytes([skip]))
         mu.mem_write(self.OBJ + 0xcb, bytes([cb]))
         sp = self.STACK - 0x100
-        mu.mem_write(sp + 0x18, struct.pack('<6f', 100.0, 60.0, 1.0, 0.0, 0.0, 1.0))
+        mu.mem_write(sp + 0x18, struct.pack('<6f', *m))
+        mu.mem_write(self.OBJ + 0x358, struct.pack('<I', idx))
         mu.reg_write(A.UC_ARM64_REG_X19, self.OBJ)
         mu.reg_write(A.UC_ARM64_REG_SP, sp)
         mu.reg_write(A.UC_ARM64_REG_X8, 0x5555)
@@ -761,6 +775,46 @@ class HudAnchorEmu(unittest.TestCase):
             (self.d / 'bad.txt').write_text(bad + '\n', encoding='utf-8')
             out = run(self.exe, 'emu', self.d / 'bad.txt', b, 0, self.BASE, self.CODE, self.PAGE, self.d / 'pg.bin').splitlines()[0]
             self.assertTrue(out.startswith('parse -1 '), (bad, out))
+
+    def test_mat_stretch(self):
+        """mat=: a 2x3 matrix (tx, ty, then x' = tx + a x + d y, y' = ty + c x + b y: the x terms at + 8 and + 0x14, the y terms at + 0xc and + 0x10)
+        stretched after the moves, the translation with it (corner: less the growth half first): a 16:9 cover becomes the whole layer"""
+        b = 'c' * 32
+        f32 = lambda v: struct.unpack('<f', struct.pack('<f', v))[0]
+        row = (f'{b},anchor,m0x{self.SITE:x},e8630091,x19,pos=sp:0x18,default=centre,skip=0xad:3,scale=m0x800/*0x0/*0x10/0x5c0:4,axes=xy,'
+               f'mat=0x8.0x14/0xc.0x10/corner')
+        cover = (0.0, 0.0, 0.5, 0.25, 0.0, 0.0)   # a cover at 16:9: the frame, 1280 x 720 layout units at the unit (0.5, 0.25)
+        st, page = self.stubs(row + f';{b},pane,-,/,stretch_x+stretch_y', b, 1.0)   # taller: 280 along y, qy = 1280 / 720
+        qx, qy = struct.unpack_from('<2f', page, 8)
+        self.assertEqual((qx, qy), (1.0, f32(1280 / 720)))
+        r = self.run_centre(st, page, m=cover)
+        self.assertEqual(r, (0.0, 0.0, 0.5, f32(0.25 * qy), 0.0, 0.0), 'centred, then stretched about the screen\'s centre: from the top to the bottom')
+        y0, y1 = r[1], r[1] + 720 * r[3]
+        self.assertEqual((y0, round(y1, 3)), (0.0, round(1280 * 0.25, 3)), 'the layer (1280 x 1280 units) covered')
+        r = self.run_centre(st, page, m=(100.0, 60.0, 1.0, 2.0, 3.0, 4.0))
+        self.assertEqual(r, (100.0, f32(qy * 60.0), 1.0, f32(2.0 * qy), f32(3.0 * qy), 4.0), 'each term along its axis; the translation (60 + 70 - 70) x qy')
+        self.assertEqual(self.run_centre(st, page, m=cover, skip=8), cover, 'skipped: left alone')
+        st, page = self.stubs(row + f';{b},pane,-,/,stretch_x', b, 2.4)   # wider: 224 along x, qx = 1.35
+        qx = struct.unpack_from('<f', page, 8)[0]
+        r = self.run_centre(st, page, m=(100.0, 60.0, 1.0, 2.0, 3.0, 4.0))
+        self.assertEqual(r, (f32(qx * 100.0), 60.0, f32(qx), 2.0, 3.0, f32(4.0 * qx)), 'stretch_x only: y left as it was (no growth along y)')
+        st, page = self.stubs(row + f';{b},pane,-,/,stretch_x+stretch_y', b, 0)
+        self.assertEqual(self.run_centre(st, page, m=(100.0, 60.0, 1.0, 2.0, 3.0, 4.0)), (100.0, 60.0, 1.0, 2.0, 3.0, 4.0), '16:9: nothing')
+        st, page = self.stubs(row.replace('/corner', '') + f';{b},pane,-,/,stretch_y', b, 1.0)
+        qy = struct.unpack_from('<f', page, 12)[0]
+        self.assertEqual(self.run_centre(st, page, m=cover)[1], f32(70.0 * qy), 'no corner: about the layer\'s origin, the centre move kept')
+        st, page = self.stubs(row.replace('axes=xy', 'axes=xy,ydown=1') + f';{b},pane,-,/,up', b, 1.0)
+        self.assertEqual(self.run_centre(st, page, m=cover), cover, 'no stretch row: the moves only (centred, then up: back at the top)')
+        # a child site: no default=centre, the parent's centre move already in its world matrix; only a named group moves, and only by its stretch
+        child = (f'{b},anchor,m0x{self.SITE:x},e8630091,x19,pos=sp:0x18,name=id:0x358,skip=0x358:eq0,scale=m0x800/*0x0/*0x10/0x5c0:4,axes=xy,ydown=1,'
+                 f'mat=0x8.0x14/0xc.0x10/corner;{b},pane,-,/#00000001,stretch_x+stretch_y;{b},pane,-,/#00000003,down+left')
+        st, page = self.stubs(child, b, 1.0)
+        qy = struct.unpack_from('<f', page, 12)[0]
+        moved = (0.0, 70.0, 0.5, 0.25, 0.0, 0.0)   # under a centred root
+        self.assertEqual(self.run_centre(st, page, m=moved, idx=1), (0.0, 0.0, 0.5, f32(0.25 * qy), 0.0, 0.0), 'the cover under a centred root: the whole layer')
+        self.assertEqual(self.run_centre(st, page, m=moved, idx=3), (0.0, 140.0, 0.5, 0.25, 0.0, 0.0), 'down: its own move only, on top of its parent\'s centring (glued to the bottom)')
+        self.assertEqual(self.run_centre(st, page, m=moved, idx=2), moved, 'no row: as its parent left it (not centred again)')
+        self.assertEqual(self.run_centre(st, page, m=moved, idx=0), moved, 'index 0 (a file\'s root reached here): skipped')
 
 
 if __name__ == '__main__':

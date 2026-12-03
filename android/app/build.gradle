@@ -393,7 +393,7 @@ def fovPlanOf = { String game ->
 }
 // PEANUTS(personal build fold14): game.tsv hud_anchor / hud_word / hud_pane / hud_edge_at rows (dm/host/hud_anchor.h): the HUD placed live, no overlay.
 // "<build>,anchor,m0x<off>,<expected>,x<obj>,pos=..,name=..[,parent=..][,layout=..][,skip=..(up to 4)][,rows=..][,size=..][,gate=w<n>][,axes=..][,default=centre]
-// [,ydown=1][,scale=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<parent>/<pane>,<a>+<b>" (commas between the actions in the tsv), "<build>,edge_at,<y>,<x>"
+// [,ydown=1][,scale=..][,mat=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<parent>/<pane>,<a>+<b>" (commas between the actions in the tsv), "<build>,edge_at,<y>,<x>"
 def hudPlanOf = { String game ->
     def anchors = tsvRows(game, 'hud_anchor'), out = []
     if (anchors.isEmpty()) return ''
@@ -459,10 +459,15 @@ def hudPlanOf = { String game ->
             if (v.startsWith('sp:')) { a.preg = 31; t = v.substring(3) }
             else if (v.startsWith('x')) { int c = v.indexOf(':'); if (c < 0 || c >= 32) return false; a.preg = xreg(v.substring(0, c)); if (a.preg == null) return false; t = v.substring(c + 1) }
             def pr = pair(t, 16380, 4, 16380, 4); if (pr == null || pr[0] + pr[1] > 16380 || pr[1] % 4 || !pr[1]) return false
-            a.ty = pr[0] + pr[1]; return true
+            a.tx = pr[0]; a.ty = pr[0] + pr[1]; return true
         case 'name': a.name = nameForm(v, 63); return a.name != null
         case 'parent': a.parent = num(v, 32760, 8); return a.parent != null
         case 'rows': def pr = pair(v, 65520, 16, 65520, -1); if (pr == null || !pr[1] || pr[1] % 16 || pr[0] + pr[1] > 65520) return false; a.rowy = pr[0] + pr[1]; return true
+        case 'mat': // <x>[.<x>...]/<y>[.<y>...][/corner]: 1..4 offsets an axis, 4..4092 and 4-aligned (hud_mat_terms)
+            def parts = v.split('/', -1) as List
+            if (v.length() >= 64 || parts.size() < 2 || parts.size() > 3 || (parts.size() == 3 && parts[2] != 'corner')) return false
+            a.mat = parts[0..1].collect { p -> def ts = p.split('\\.', -1) as List; ts.size() <= 4 && ts.every { it.length() < 16 && num(it, 4092, 4) } ? ts.collect { num(it, 4092, 4) } : null }
+            return !a.mat.contains(null)
         case 'default': return v == 'centre'
         case 'ydown': return v == '1'
         case 'scale':
@@ -503,12 +508,16 @@ def hudPlanOf = { String game ->
     def ok = { String t -> t ==~ /[\x21-\x7e&&[^,;"\\]]*/ }   // a field the spec can carry (',' and ';' are its separators)
     anchors.each { c ->
         if (c.size() < 7 || c.size() > 20 || !(c[1] ==~ /[0-9a-f]{32}/) || !c.every { ok(it) }) bad('hud_anchor')
-        def a = [seen: [], skips: 0, pane: xreg(c[4]), preg: null, ty: 0, rowy: -1, name: null, lname: null, lreg: null, sreg: null, smod: null, parent: null, off: mhex(c[2])]
+        def a = [seen: [], skips: 0, pane: xreg(c[4]), preg: null, tx: 0, ty: 0, mat: null, rowy: -1, name: null, lname: null, lreg: null, sreg: null, smod: null, parent: null, off: mhex(c[2])]
         if (a.pane == null || a.off == null || a.off % 4 || word8(c[3]) == null) bad('hud_anchor')
         a.preg = a.pane
         if (!c[5..-1].every { field(it, a) }) bad('hud_anchor')
         if (!a.seen.contains('pos') || (a.name == null && (a.parent != null || !a.seen.contains('default'))) || !siteOk(word8(c[3]), a)) bad('hud_anchor')
         if (a.preg == 31 && (a.ty + 176 > 16380 || (a.rowy >= 0 && a.rowy + 176 > 65520))) bad('hud_anchor')
+        if (a.mat != null) {   // mat=: not with rows=; each term its own float, neither of the translation's, within an LDR's reach (on the stack: past the stub's 176 bytes)
+            def all = a.mat.flatten()
+            if (a.rowy >= 0 || all.unique(false).size() != all.size() || all.contains(a.ty - a.tx) || all.any { a.tx + (a.preg == 31 ? 176 : 0) + it > 16380 }) bad('hud_anchor')
+        }
         if (a.smod != null) { long t = 0x10100000L - a.off + a.smod, d = (t >> 12) - 0x10000; if (t < 0 || d < -(1L << 20) || d >= (1L << 20)) bad('hud_anchor') }   // scale='s ADRP in reach (the parser's trial stub)
         plan[c[1]].anchors << a
         if (plan[c[1]].anchors.size() > 8) bad('hud_anchor (more than 8 for a build)')
