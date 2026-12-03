@@ -113,7 +113,7 @@ and no overlay, and Prepare makes none (an older pack's overlay is left out).
 ```
 hud_anchor	<build>	m0x<off>	<expected>	x<obj>	pos=[x<r>:|sp:]<off>[:<stride>]	name=<form>	[parent=<off>]	[layout=x<r>[/*<off>...]/<form>]
 		[skip=<off>:<bit>|eq<v>|ne<v> ...]	[rows=<off>:<stride>]	[size=<off>]	[gate=w<n>]	[axes=y|x|xy]	[default=centre]	[ydown=1]
-		[scale=m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]]
+		[scale=m0x<off>|x<r>[/*<off>...]/<off>[:<stride>]]	[mat=<x>[.<x>...]/<y>[.<y>...][/corner]]
 hud_word	<build>	m0x<off>	<expected>	<new word>
 hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down left right auto_y auto_x stretch_y stretch_x
 ```
@@ -153,6 +153,15 @@ hud_pane	<build>	<layout>	<parent>/<pane>	<action>[,<action>...]     up down lef
   height. Without `parent` / `layout` that part of the key is empty; without `rows` the stretch actions do nothing at that site. nn::ui2d, as the three
   games' rows declare it: `pos=0x7c:16 rows=0x70:16 size=0x50 skip=0x58:6 parent=0x18 name=0xb8:24 layout=x21/*0xc0/*0x30:64` (bit 6 of the flags: the
   game's own world matrix).
+- `mat=<x>[.<x>...]/<y>[.<y>...][/corner]`: the stretch on a matrix that is not two 16-byte rows (a 2x3 float matrix, translation first, as Xenoblade
+  Chronicles' `layer::LayerResMatrix`): the floats at pos's x offset + each `<x>` (1..4 terms, 4..4092, 4-aligned) are what `stretch_x` scales, those at
+  + each `<y>` what `stretch_y` scales, by the layer's growth along that axis (width / 1280, height / 720). The translation is scaled with them, after the
+  moves (`default=centre`, up / down / left / right): the object is stretched about the screen's centre, so a 16:9 cover (a black fade, a dim, a blur)
+  becomes the whole layer, whatever its place. `/corner`: a layer whose origin is its corner, its 16:9 frame moved to the middle by the growth half
+  (`default=centre`, at this site or at the parent's): the translation less the growth half, then scaled (t' = q (t - growth half)); without it,
+  t' = q t (a layer whose origin is the screen's centre). Not with `rows`. A stretch row should name the cover alone: the moves of that axis
+  come before the scale, so `up` with `stretch_y` would shift it off. Xenoblade's TopGrp: `mat=0x8.0x14/0xc.0x10/corner` (x' = tx + m[2] x +
+  m[5] y, y' = ty + m[4] x + m[3] y: `layer::LayerObjTopGrp::applyEnd` 0x8be938 composes them so).
 - `hud_word`: Layout::Calculate's `AND W3,W20,#1` made `MOV W3,#1` (every matrix worked out each frame), so a pane that does not move follows a fold too.
   A game with its own Layout::Calculate (Breath of the Wild's 0xf62598) needs the same row there too.
   Safer still, and needed for Breath of the Wild (its layouts reach the root by other paths with the flag clear: the HUD did not follow a turn on the
