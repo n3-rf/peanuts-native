@@ -140,10 +140,11 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$GAMES" ] || GAMES=$(grep -v '^[[:space:]]*$' ../../peanuts/release-titles.txt | tr -d '\r' | paste -sd, -)
-          # the plugins and libraries first, tried 3 times: Maven Central answers 429 (Too Many Requests) to busy runner addresses when the cache missed
-          for i in 1 2 3; do
+          # the plugins and libraries first, tried 5 times: Maven Central answers 429 (Too Many Requests) to busy runner addresses when the cache missed
+          # (a new fold branch never has a cache: Actions caches are per branch, and 3 tries over 3 minutes were not enough on 3/12)
+          for i in 1 2 3 4 5; do
             ./gradlew help --console=plain -PnxApp=peanuts -PnxAppId=peanutsdev -PnxRelease=true "-PnxVersion=$PN_VERSION" "-PnxGames=$GAMES" > $RUNNER_TEMP/deps.log 2>&1 && break
-            tail -20 $RUNNER_TEMP/deps.log; [ $i = 3 ] && exit 1; sleep $((60 * i))
+            tail -20 $RUNNER_TEMP/deps.log; [ $i = 5 ] && exit 1; sleep $((90 * i))
           done
           t0=$(date +%s)
           ./gradlew apk --console=plain -PnxApp=peanuts -PnxAppId=peanutsdev "-PnxLabel=Peanuts dev" -PnxRelease=true \
