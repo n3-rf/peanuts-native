@@ -1460,6 +1460,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void endProcess() {
         ExitWatch.stopped();   // once per process: the player's end, not one to tell as unexpected
+        dev.peanuts.launch.PlayTime.stopped(this);   // the play time and Last run before the kill (0.1.11's Stop does it too): onDestroy may come after it, or never
         dev.peanuts.GameReturn.homeInRecents(this, true);
         // On its own handler: onDestroy clears ui's callbacks. The delay lets Android take the finish first, as end() always did
         new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);

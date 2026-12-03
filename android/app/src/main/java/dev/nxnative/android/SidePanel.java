@@ -595,7 +595,7 @@ final class SidePanel extends FrameLayout {
         stop.setText("Stop the game");
         stop.setOnClickListener(v -> padDialog(new AlertDialog.Builder(act).setTitle("Stop the game?").setMessage("The game ends; unsaved progress is lost. The log stays for Share log.")
                 .setPositiveButton("Stop", (d, w) -> {
-                    if (act instanceof GameActivity) { ((GameActivity) act).stop(); return; }   // PEANUTS(backport): its screen and task go, and the process with them (GameActivity.endProcess; its onDestroy writes the play time)
+                    if (act instanceof GameActivity) { ((GameActivity) act).stop(); return; }   // PEANUTS(backport): its screen and task go, and the process with them (GameActivity.endProcess, which writes the play time first)
                     Native.note("stopped by the user"); ExitWatch.stopped(); dev.peanuts.launch.PlayTime.stopped(act); /* PEANUTS: the kill skips onDestroy, so the play time and Last run are written here */ android.os.Process.killProcess(android.os.Process.myPid());
                 })
                 .setNegativeButton("Keep running", null).show()));
