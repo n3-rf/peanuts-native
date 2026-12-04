@@ -49,7 +49,7 @@ final class HudFill {
     /** Whether an aspect plan ("<build>,<kind>,m0x..,<word>[,<new word>]" rows, ';' between) has a row that makes the 2D layers taller for this main build:
      *  layout_height_bl, or (PEANUTS(personal build fold12)) page_ldp_half, page_ldp_h360, page_ldr_h360, page_ldr_tall or tall_f32_movz (aspect_plan.h) */
     static final java.util.Set<String> LAYER_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("layout_height_bl", "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_tall", "tall_f32_movz",
-            "call_layer_h", "call_layer_w", "page_ldr_w640", "wide_f32_movz"));
+            "call_layer_h", "call_layer_w", "page_ldr_w640", "wide_f32_movz", "page_ldp_half_hw"));
     static boolean movesLayers(String plan, String mainBuild) {
         if (plan == null || mainBuild == null) return false;
         for (String row : plan.split(";")) {

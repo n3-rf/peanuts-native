@@ -61,6 +61,15 @@ int main(void) {
    assert(get(0)==(0x2d400000u|(4u<<15)|(2u<<10)|(9u<<5)) && get(4)==(0xbd40012au|(5u<<10)));
    float w[ASP_PAGE_FLOATS];asp_page_values(fold,w);assert(w[4]==0.5f && w[5]>578.0f && w[5]<580.0f);
    asp_page_values(asp_shape("21:9"),w);assert(w[5]==360.0f); }
+ // fold29: page_ldp_half_hw reads 0.5 * tall, then 0.5 * wide at 48 (Mario Kart 8 Deluxe 4.0.1's 0x727cd4, ldp s6,s7,[x9]); a malformed one writes no LDP
+ { const char *t="158c0c7399aabd7bf83795c2ef3484c7,page_ldp_half_hw,m0x0,6208201e,261d402d";
+   struct asp_plan q;assert(asp_plan_parse(t,"158c0c7399aabd7bf83795c2ef3484c7",&q)==1 && asp_plan_needs_page(&q) && asp_live_kind('Q'));
+   memset(image,0,sizeof image);put(0,0x1e200862);
+   assert(asp_plan_apply_page(&q,image,sizeof image,fold,base,page)==1 && get(0)==(0x2d400000u|(12u<<15)|(7u<<10)|(9u<<5)|6u));
+   uint32_t pw[ASP_PAGE_WORDS];float f[2];asp_page_words(fold,pw);memcpy(f,&pw[12],8);assert(f[0]>0.8036f && f[0]<0.8040f && f[1]==0.5f);
+   asp_page_words(asp_shape("21:9"),pw);memcpy(f,&pw[12],8);assert(f[0]==0.5f && f[1]>0.656f && f[1]<0.657f);
+   asp_page_words(0,pw);memcpy(f,&pw[12],8);assert(f[0]==0.5f && f[1]==0.5f);
+   assert(asp_plan_parse("158c0c7399aabd7bf83795c2ef3484c7,page_ldp_half_hw,m0x0,6208201e,610140bd","158c0c7399aabd7bf83795c2ef3484c7",&q)==-1); }
  // a page beyond an ADRP's 4 GiB: nothing written
  seed();assert(asp_plan_apply_page(&p,image,sizeof image,fold,base,base+0x200000000ull)==-4 && get(0x100)==0xf900b3fc);
  // a page at an offset in its 4 KiB: the slots follow it
@@ -89,10 +98,10 @@ int main(void) {
         constants were rounded (the page holds the exact factor; the half heights round to 580 and 488 where the env line had 576 and 488)."""
         botw=[l.split('\t') for l in (ROOT/'dm/games/01007EF00011E000/game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\tcd57b23f')]
         mk8=[l.split('\t') for l in (ROOT/'dm/games/0100152000022000/game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('aspect_plan\t158c0c73')]
-        self.assertEqual((len(botw),len(mk8)),(44,59))   # fold13t: 29 rows for the ScissorOn panes (sub_f66f0c)
+        self.assertEqual((len(botw),len(mk8)),(44,65))   # fold13t: 29 rows for the ScissorOn panes (sub_f66f0c)
         kinds=lambda rows:{k:sum(r[2]==k for r in rows) for k in {r[2] for r in rows}}
         self.assertEqual(kinds(botw),{'call_ratio':2,'tail_ratio':1,'page_adrp':3,'page_ldp_h360':1,'page_ldr_h360':3,'page_ldr_w640':3,'word':31})
-        self.assertEqual(kinds(mk8),{'word':31,'page_adrp':9,'page_ldr_scale':2,'page_ldr_tall':7,'tall_f32_movz':4,'tall_word':2,'wide_f32_movz':4})
+        self.assertEqual(kinds(mk8),{'word':35,'page_adrp':10,'page_ldp_half_hw':1,'page_ldr_scale':2,'page_ldr_tall':7,'tall_f32_movz':4,'tall_word':2,'wide_f32_movz':4})
         # the hud-init blocks: adrp x8 / ldr s3,[x8] / fmul s0,s0,s3 at the seven places the Fold's env line used
         for off in ('3caae4','3cad40','3caf98','3cb1f0','3cb444','3cb698','3cb8dc'):
             self.assertIn(('page_adrp','m0x'+off,'830741bd','08000090'),[tuple(r[2:6]) for r in mk8])

@@ -47,6 +47,7 @@ struct asp_row {
                // PEANUTS(fold12): 'W' word, 'T' tall_word, 'P' page_adrp, 'S' page_ldr_scale, 'L' page_ldr_tall, 'D' page_ldp_half, 'E' page_ldp_h360, 'R' page_ldr_h360, 'M' tall_f32_movz
                // PEANUTS(fold13): 'C' call_ratio, 'Z' tail_ratio, 'J' call_layer_h, 'K' call_layer_w, 'X' page_ldr_w640, 'V' wide_f32_movz
                // PEANUTS(fold13y): 'G' screen_reg
+               // fold29: 'Q' page_ldp_half_hw (an LDP St1,St2,[Xn]: 0.5 * tall, then 0.5 * wide: half a layout's height and width, grown both ways)
   uint64_t off;
   uint32_t expected, word;   // word: the fifth field (W T P S L D E R X); 'G': own << 9 | dim << 8 | class << 5 | n (dim 0 w, 1 h; class 0 w, 1 x, 2 s, 3 d; own: W / H, the largest 16:9 within the render)
 };
@@ -60,14 +61,15 @@ struct asp_row {
 #define ASP_PAGE_W640 32
 #define ASP_PAGE_LAYER_H 36   // fold13: 32-bit integers
 #define ASP_PAGE_LAYER_W 40
-#define ASP_PAGE_WORDS 12
+#define ASP_PAGE_HALF_HW 48   // fold29: 0.5 * tall, 0.5 * wide (page_ldp_half_hw)
+#define ASP_PAGE_WORDS 14
 static inline double asp_tall(double shape) { return shape > 0 && shape < ASP_K169 - 0.02 ? ASP_K169 / shape : 1.0; }
 static inline double asp_wide(double shape) { return shape > ASP_K169 + 0.02 ? shape / ASP_K169 : 1.0; }
 // fold13: the page's words for a shape, 0 for Fit (every number neutral): see the ASP_PAGE_ offsets
 static inline void asp_page_words(double shape, uint32_t w[ASP_PAGE_WORDS]) {
   float f[ASP_PAGE_WORDS] = {shape > 0 ? (float)(shape / ASP_K169) : 1.0f, (float)asp_tall(shape), 0.5f, (float)(0.5 * asp_tall(shape)), 0.5f,
                              (float)(360.0 * asp_tall(shape)), shape > 0 ? 0.0f : 1.0f, shape > 0 ? (float)shape : 0.0f, (float)(640.0 * asp_wide(shape)), 0, 0,
-                             (float)asp_wide(shape)};
+                             (float)asp_wide(shape), (float)(0.5 * asp_tall(shape)), (float)(0.5 * asp_wide(shape))};
   memcpy(w, f, sizeof f);
   w[9] = (uint32_t)(lround(720.0 * asp_tall(shape) / 2.0) * 2);
   w[10] = (uint32_t)(lround(1280.0 * asp_wide(shape) / 2.0) * 2);
@@ -285,7 +287,7 @@ static inline int asp_word(const struct asp_row *r, double shape, uint32_t *out)
     *out = (r->expected & ~(0xffffu << 5)) | (((bits + 0x8000u) >> 16) << 5);
     return 1;
   }
-  if (strchr("PSLDERX", r->kind)) {   // PEANUTS(fold12): the template; asp_page_word sets its page or slot
+  if (strchr("PSLDERXQ", r->kind)) {   // PEANUTS(fold12): the template; asp_page_word sets its page or slot
     *out = r->word;
     return 1;
   }
@@ -351,10 +353,10 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
              : !strcmp(f[1], "page_ldr_tall") ? 'L' : !strcmp(f[1], "page_ldp_half") ? 'D' : !strcmp(f[1], "page_ldp_h360") ? 'E' : !strcmp(f[1], "page_ldr_h360") ? 'R'
              : !strcmp(f[1], "tall_f32_movz") ? 'M' : !strcmp(f[1], "call_ratio") ? 'C' : !strcmp(f[1], "tail_ratio") ? 'Z' : !strcmp(f[1], "call_layer_h") ? 'J'
              : !strcmp(f[1], "call_layer_w") ? 'K' : !strcmp(f[1], "page_ldr_w640") ? 'X' : !strcmp(f[1], "wide_f32_movz") ? 'V'
-             : !strcmp(f[1], "screen_reg") ? 'G' : 0;   // PEANUTS(fold12, fold13, fold13y)
+             : !strcmp(f[1], "screen_reg") ? 'G' : !strcmp(f[1], "page_ldp_half_hw") ? 'Q' : 0;   // PEANUTS(fold12, fold13, fold13y)
     if (!r.kind || f[2][0] != 'm' || !fpw_plan_hex(f[2] + 1, &r.off) || !fpw_plan_word(f[3], &r.expected))
       return -1;
-    int five = strchr("WTPSLDERXG", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word (fold13y: screen_reg its register)
+    int five = strchr("WTPSLDERXGQ", r.kind) != NULL;   // PEANUTS(fold12): these kinds, and only they, have the new word (fold13y: screen_reg its register)
     if ((nf == 5) != five || (five && r.kind != 'G' && !fpw_plan_word(f[4], &r.word)))
       return -1;
     if (r.kind == 'G') {   // PEANUTS(fold13y): <w|h>:<w|x|s|d><n>, n 0..31 without a leading zero (fold16: W|H, the largest 16:9 within the render)
@@ -368,9 +370,9 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
       r.word = (g[0] == 'W' || g[0] == 'H' ? 1u << 9 : 0) | (g[0] == 'h' || g[0] == 'H' ? 1u << 8 : 0) | ((uint32_t)(cls - "wxsd") << 5) | (uint32_t)n;
     }
     if ((r.kind == 'P' && (r.word & 0x9f000000u) != 0x90000000u) || ((r.kind == 'S' || r.kind == 'L' || r.kind == 'R' || r.kind == 'X') && (r.word & 0xffc00000u) != 0xbd400000u)
-        || ((r.kind == 'D' || r.kind == 'E') && (r.word & 0xffc00000u) != 0x2d400000u))   // ADRP, LDR St,[Xn,#imm], LDP St1,St2,[Xn,#imm] (signed offset)
+        || ((r.kind == 'D' || r.kind == 'E' || r.kind == 'Q') && (r.word & 0xffc00000u) != 0x2d400000u))   // ADRP, LDR St,[Xn,#imm], LDP St1,St2,[Xn,#imm] (signed offset)
       return -1;
-    if (strchr("wnflkHWTPSLDERMCZJKXVG", r.kind) && (r.off & 3))
+    if (strchr("wnflkHWTPSLDERMCZJKXVGQ", r.kind) && (r.off & 3))
       return -1;
     uint32_t probe;
     if (!asp_word(&r, 21.0 / 9.0, &probe))   // the expected word must be one the kind takes, whatever the build
@@ -387,7 +389,7 @@ static inline int asp_plan_parse(const char *spec, const char *build, struct asp
 // PEANUTS(fold12): whether the plan has page rows (the loader then gives it a page)
 static inline int asp_plan_needs_page(const struct asp_plan *plan) {
   for (unsigned i = 0; i < plan->n; i++)
-    if (strchr("PSLDERXCZJK", plan->row[i].kind))
+    if (strchr("PSLDERXCZJKQ", plan->row[i].kind))
       return 1;
   return 0;
 }
@@ -411,7 +413,7 @@ static inline int asp_spec_has_screen(const char *spec, const char *build) {
   struct asp_plan p;
   return build && *build && asp_plan_parse(spec, build, &p) > 0 && asp_plan_screen_rows(&p) > 0;
 }
-static inline int asp_live_kind(char k) { return strchr("WPSLDERXCZJK", k) != NULL; }
+static inline int asp_live_kind(char k) { return strchr("WPSLDERXCZJKQ", k) != NULL; }
 #define ASP_STUB_WORDS 16
 static inline uint32_t asp_adrp(unsigned rd, uint64_t at, uint64_t page) {   // 0 when out of reach
   int64_t d = (int64_t)(page >> 12) - (int64_t)(at >> 12);
@@ -489,8 +491,8 @@ static inline int asp_page_word(const struct asp_row *r, uint64_t base, uint64_t
     return 1;
   }
   unsigned slot = (unsigned)(page & 0xfff) + (r->kind == 'S' ? ASP_PAGE_SCALE : r->kind == 'L' ? ASP_PAGE_TALL : r->kind == 'D' ? ASP_PAGE_HALF
-                                              : r->kind == 'E' ? ASP_PAGE_H360 : r->kind == 'X' ? ASP_PAGE_W640 : ASP_PAGE_H360 + 4);
-  if (r->kind == 'D' || r->kind == 'E') {
+                                              : r->kind == 'E' ? ASP_PAGE_H360 : r->kind == 'X' ? ASP_PAGE_W640 : r->kind == 'Q' ? ASP_PAGE_HALF_HW : ASP_PAGE_H360 + 4);
+  if (r->kind == 'D' || r->kind == 'E' || r->kind == 'Q') {
     if (slot / 4 > 63)
       return 0;
     *out = (r->word & ~(0x7fu << 15)) | ((slot / 4) << 15);   // LDP: a signed imm7 of words
@@ -535,7 +537,7 @@ static inline int asp_plan_apply_full(const struct asp_plan *plan, uint8_t *imag
       else if (!code || !asp_screen_stub(r, base, code + 4 * ASP_STUB_WORDS * i, v, stubs ? stubs + ASP_STUB_WORDS * i : tmp, &words[i]))
         return -4;
     }
-    if (strchr("PSLDERX", r->kind) && (!page || !asp_page_word(r, base, page, &words[i])))
+    if (strchr("PSLDERXQ", r->kind) && (!page || !asp_page_word(r, base, page, &words[i])))
       return -4;
     if (strchr("CZJK", r->kind)) {
       uint32_t tmp[ASP_STUB_WORDS];

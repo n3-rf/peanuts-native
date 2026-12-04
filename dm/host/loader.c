@@ -1138,7 +1138,7 @@ static void aspect_apply_plan(module_t *m) {
         plat_icache_invalidate((uint8_t *)code,0x4000);
     }
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
-    for (unsigned i=0;i<p.n;i++) if (strchr("HLDERMVXJK",p.row[i].kind)) g_asp_layers=1;   // PEANUTS(personal build fold14): layout_height_bl, page_ldr_tall, page_ldp_half, page_ldp_h360, page_ldr_h360, tall_f32_movz, wide_f32_movz, page_ldr_w640, call_layer_h, call_layer_w
+    for (unsigned i=0;i<p.n;i++) if (strchr("HLDERMVXJKQ",p.row[i].kind)) g_asp_layers=1;   // PEANUTS(personal build fold14): layout_height_bl, page_ldr_tall, page_ldp_half, page_ldp_h360, page_ldr_h360, tall_f32_movz, wide_f32_movz, page_ldr_w640, call_layer_h, call_layer_w; fold29: page_ldp_half_hw
     int all_live=1; for (unsigned i=0;i<p.n;i++) if (!asp_live_kind(p.row[i].kind)) all_live=0;   // a row that keeps the start's shape (ratio_fmov, *_movz, tall_word) would leave the view half moved
     if (live && page && all_live) { g_asp_page=page; g_asp_live=1; }
     else if (live && page) LOG("%s: aspect plan: rows of kinds that keep the shape of the start: Fill follows at the next start only",m->name);
