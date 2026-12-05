@@ -414,7 +414,7 @@ public final class BuildLogUi {
         File dir = BuildLogShare.outDir(c);
         dir.mkdirs();
         long now = System.currentTimeMillis();
-        BuildLogBundle.clean(dir, now, BuildLogBundle.MAX_AGE, BuildLogBundle.KEEP);
+        BuildLogBundle.clean(dir, now, BuildLogBundle.MAX_AGE, BuildLogBundle.KEEP - 1);   // room for this one, as BuildLogShare.make
         File zip = new File(dir, BuildLogBundle.runsZipName(id, now)), part = new File(dir, zip.getName() + ".part");
         List<File> in = new ArrayList<>();
         for (File r : runs) {
