@@ -30,11 +30,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.function.Supplier;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Share build log's screens: the sheet that makes one game's bundle ({@link BuildLogShare#make}) and offers Share or Save to a folder, Share log's choice
@@ -109,13 +114,16 @@ public final class BuildLogUi {
     }
 
     /** ACTION_SEND of the zip, read-only, on the display the app is on (the Thor's two screens: the chooser comes up where the player tapped) */
-    static void send(Activity a, File zip, String name) {
+    static void send(Activity a, File zip, String name) { send(a, zip, "Peanuts Native build log: " + name, "Share the build log"); }
+
+    /** ACTION_SEND of a zip from BuildLogShare.outDir (a build log or a game's last runs) */
+    static void send(Activity a, File zip, String subject, String chooserTitle) {
         Uri uri = BuildLogProvider.uri(a, zip);
         Intent send = new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "Peanuts Native build log: " + name).putExtra(Intent.EXTRA_TITLE, zip.getName());
+                .putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TITLE, zip.getName());
         send.setClipData(ClipData.newRawUri(zip.getName(), uri));
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        Intent chooser = Intent.createChooser(send, "Share the build log");
+        Intent chooser = Intent.createChooser(send, chooserTitle);
         try {
             a.startActivity(chooser, onThisDisplay(a));
         } catch (ActivityNotFoundException | SecurityException e) {
@@ -149,7 +157,7 @@ public final class BuildLogUi {
         Context app = a.getApplicationContext();
         new Thread(() -> {
             String msg;
-            if (!zip.isFile()) msg = "The build log is no longer there. A build log is kept for a day. Open Share log again.";
+            if (!zip.isFile()) msg = "The file is no longer there. A zip of logs is kept for a day. Open Share log again.";
             else try (InputStream in = new FileInputStream(zip); OutputStream out = app.getContentResolver().openOutputStream(to, "w")) {
                 if (out == null) throw new IOException("the folder took no file");
                 byte[] b = new byte[64 << 10];
@@ -157,7 +165,7 @@ public final class BuildLogUi {
                 msg = "Saved " + zip.getName() + ".";
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "save build log: " + e);
-                msg = "The build log was not saved: " + sentence(e.getMessage());
+                msg = "The file was not saved: " + sentence(e.getMessage());
             }
             String fm = msg;
             MAIN.post(() -> Toast.makeText(app, fm, Toast.LENGTH_LONG).show());
@@ -180,7 +188,12 @@ public final class BuildLogUi {
         CharSequence title, run, build;   // the choice's title and its two lines (ASK only)
         File runLog, digest;              // the run to share, and the digest the "Game stopped" notice wrote beside it (or null)
         String buildTitle, buildName;     // the build's game: its title ID, and its name for the sheet
+        List<File> runs = new ArrayList<>();   // the game's last run logs, newest first (up to RUNS_ZIP): the "Last runs" row's zip when there are two or more
+        String runsId, runsName;          // the runs' game: its title ID (the log name's first part) and its name
     }
+
+    /** How many of a game's newest runs the "Last runs (.zip)" row puts together: all GameActivity keeps (its KEEP_LOGS) */
+    static final int RUNS_ZIP = 10;
 
     /**
      * Settings › Share log: the newest run of any game and the newest build of any game. With both, the player picks one (each says when it happened and how it
@@ -189,9 +202,11 @@ public final class BuildLogUi {
     public static void shareLog(Activity a, Runnable runLog) {
         Context app = a.getApplicationContext();
         LOOK.run(() -> anyPick(app), () -> alive(a), p -> {
+            boolean many = p.runs.size() >= 2;
             if (p.what == LogChoice.BUILD) { share(a, p.buildTitle, null, p.buildName); return; }
-            if (p.what != LogChoice.ASK) { runLog.run(); return; }
-            ask(a, p.title, p.run, runLog, p.build, () -> share(a, p.buildTitle, null, p.buildName));
+            if (p.what != LogChoice.ASK && !many) { runLog.run(); return; }
+            ask(a, p.title, p.run, runLog, many ? runsLine(p) : null, () -> zipRuns(a, p.runsId, p.runsName, p.runs),
+                    p.what == LogChoice.ASK ? p.build : null, () -> share(a, p.buildTitle, null, p.buildName));
         }, e -> notRead(a, e));
     }
 
@@ -199,8 +214,18 @@ public final class BuildLogUi {
     private static Pick anyPick(Context c) {
         Pick p = new Pick();
         File run = newestRunLog(c, null);
+        if (run != null) {
+            p.runsId = runGame(run);
+            p.runs = runLogs(c, p.runsId);
+            p.runsName = run.getName().startsWith("selftest") ? "Graphics self-test" : BuildLogShare.gameName(c, p.runsId);
+        }
         BuildLogShare.Found b = BuildLogShare.found(c, null);
         p.what = LogChoice.choose(run != null, b != null);
+        if (p.what == LogChoice.RUN && p.runs.size() >= 2) {   // no build: the sheet still offers the last runs' zip
+            p.title = "Share log";
+            p.run = PUi.joined(p.runsName, runLine(c, run));
+            return p;
+        }
         if (b == null) return p;
         p.buildTitle = b.titleId;
         p.buildName = BuildLogShare.gameName(c, b.titleId);
@@ -228,8 +253,14 @@ public final class BuildLogUi {
         Context app = a.getApplicationContext();
         LOOK.run(() -> gamePick(app, titleId, name, run), () -> alive(a), p -> {
             Runnable runShare = shareRun != null ? shareRun : () -> shareRun(a, p.runLog, p.digest);
+            boolean many = p.runs.size() >= 2;
+            if (many && (p.what == LogChoice.ASK || p.what == LogChoice.RUN)) {   // two runs or more: the last ones as one zip too
+                ask(a, p.title, p.run, runShare, runsLine(p), () -> zipRuns(a, p.runsId, p.buildName, p.runs),
+                        p.what == LogChoice.ASK ? p.build : null, () -> share(a, titleId, name, p.buildName));
+                return;
+            }
             switch (p.what) {
-                case LogChoice.ASK: ask(a, p.title, p.run, runShare, p.build, () -> share(a, titleId, name, p.buildName)); return;
+                case LogChoice.ASK: ask(a, p.title, p.run, runShare, null, null, p.build, () -> share(a, titleId, name, p.buildName)); return;
                 case LogChoice.RUN: runShare.run(); return;
                 case LogChoice.BUILD: share(a, titleId, name, p.buildName); return;
                 default:
@@ -248,6 +279,12 @@ public final class BuildLogUi {
         p.what = LogChoice.choose(p.runLog != null, b != null);
         p.buildTitle = titleId;
         p.buildName = name != null && !name.isEmpty() ? name : BuildLogShare.gameName(c, titleId);
+        if (p.runLog != null) {
+            p.runsId = titleId != null ? titleId.trim().toUpperCase(Locale.ROOT) : runGame(p.runLog);
+            p.runs = runLogs(c, p.runsId);
+            p.runsName = p.buildName;
+            if (p.what == LogChoice.RUN && p.runs.size() >= 2) { p.title = "Share a log of " + p.buildName; p.run = runLine(c, p.runLog); }
+        }
         if (p.what == LogChoice.ASK) {
             p.title = "Share a log of " + p.buildName;
             p.run = runLine(c, p.runLog);
@@ -266,16 +303,23 @@ public final class BuildLogUi {
     }
 
     /** The choice: two rows, the game run and the build, each with its line */
-    private static void ask(Activity a, CharSequence title, CharSequence run, Runnable shareRun, CharSequence build, Runnable shareBuild) {
+    private static void ask(Activity a, CharSequence title, CharSequence run, Runnable shareRun, CharSequence runs, Runnable shareRuns, CharSequence build, Runnable shareBuild) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         AlertDialog[] d = new AlertDialog[1];
         PUi.Setting r = new PUi.Setting(a, "", "Newest game run", v -> { d[0].dismiss(); shareRun.run(); }).value(run).chevron(a);
         Icons.tile((TextView) r.view.getChildAt(0), "log-run");
         box.addView(r.view);
-        PUi.Setting b = new PUi.Setting(a, "", "Newest build", v -> { d[0].dismiss(); shareBuild.run(); }).value(build).chevron(a);
-        Icons.tile((TextView) b.view.getChildAt(0), "log-build");
-        box.addView(b.view);
+        if (runs != null) {   // the game's last runs, as one zip (each run's log and the digest beside it)
+            PUi.Setting z = new PUi.Setting(a, "", "Last runs (.zip)", v -> { d[0].dismiss(); shareRuns.run(); }).value(runs).chevron(a);
+            Icons.tile((TextView) z.view.getChildAt(0), "log-run");
+            box.addView(z.view);
+        }
+        if (build != null) {
+            PUi.Setting b = new PUi.Setting(a, "", "Newest build", v -> { d[0].dismiss(); shareBuild.run(); }).value(build).chevron(a);
+            Icons.tile((TextView) b.view.getChildAt(0), "log-build");
+            box.addView(b.view);
+        }
         d[0] = PUi.sheet(a, title, box).setNegativeButton("Cancel", null).show();
     }
 
@@ -288,6 +332,115 @@ public final class BuildLogUi {
         File best = l[0];
         for (File f : l) if (f.lastModified() > best.lastModified()) best = f;
         return best;
+    }
+
+    /** The game part of a run log's name (<title ID>-<time>.log, selftest-...): what its other runs' names start with */
+    static String runGame(File run) {
+        String n = run.getName();
+        int dash = n.indexOf('-');
+        return (dash > 0 ? n.substring(0, dash) : n.replaceFirst("\\.log$", "")).toUpperCase(Locale.ROOT);
+    }
+
+    /** One game's newest RUNS_ZIP run logs (its id: runGame), newest first; reads the folder: on the worker */
+    static List<File> runLogs(Context c, String id) {
+        File ext = c.getExternalFilesDir(null);
+        String t = id == null ? null : id.toUpperCase(Locale.ROOT) + "-";
+        File[] l = ext == null || t == null ? null : new File(ext, "logs").listFiles((d, n) -> n.endsWith(".log") && n.toUpperCase(Locale.ROOT).startsWith(t));
+        List<File> out = new ArrayList<>();
+        if (l == null) return out;
+        Arrays.sort(l, Comparator.comparingLong(File::lastModified).reversed());
+        for (int i = 0; i < l.length && i < RUNS_ZIP; i++) out.add(l[i]);
+        return out;
+    }
+
+    /** The "Last runs" row's line: how many, from when, how big */
+    private static String runsLine(Pick p) {
+        long bytes = 0;
+        for (File f : p.runs) bytes += f.length();
+        String from = new java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(new java.util.Date(p.runs.get(p.runs.size() - 1).lastModified()));
+        return p.runs.size() + " runs since " + from + ", " + BuildLogBundle.size(bytes) + " of logs before zipping, with their digests";
+    }
+
+    /**
+     * The game's last runs as one zip in BuildLogShare.outDir (each run's log, its digest when the "Game stopped" notice wrote one, and the app's last-exit.txt
+     * record), made on a worker, then a sheet with Share or Save to a folder (as the build log's)
+     */
+    private static void zipRuns(Activity a, String id, String name, List<File> runs) {
+        Context app = a.getApplicationContext();
+        String shown = name != null && !name.isEmpty() ? name : String.valueOf(id);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        ProgressBar bar = Strip.card(a);
+        bar.setIndeterminate(true);
+        PUi.add(box, bar, 12);
+        TextView text = PUi.body(a, "");
+        text.setVisibility(View.GONE);
+        PUi.add(box, text, 4);
+        AlertDialog d = PUi.sheet(a, "Last runs of " + shown, box).setPositiveButton("Share", null).setNeutralButton("Save to a folder", null).setNegativeButton("Cancel", null).show();
+        Button share = d.getButton(AlertDialog.BUTTON_POSITIVE), save = d.getButton(AlertDialog.BUTTON_NEUTRAL);
+        share.setEnabled(false);
+        save.setEnabled(false);
+        new Thread(() -> {
+            File zip = null;
+            String error = null;
+            int[] files = new int[1];
+            try { zip = writeRuns(app, id, runs, files); }
+            catch (IOException | RuntimeException e) { error = e.getMessage() == null ? e.toString() : e.getMessage(); Log.w(TAG, "last runs of " + id, e); }
+            File fz = zip;
+            String fe = error;
+            MAIN.post(() -> {
+                if (a.isFinishing() || a.isDestroyed() || !d.isShowing()) return;
+                bar.setVisibility(View.GONE);
+                text.setVisibility(View.VISIBLE);
+                if (fz == null) {
+                    text.setText("The zip could not be made: " + sentence(fe));
+                    share.setVisibility(View.GONE);
+                    save.setVisibility(View.GONE);
+                    d.getButton(AlertDialog.BUTTON_NEGATIVE).setText("OK");
+                    return;
+                }
+                text.setText(runs.size() + " runs, " + files[0] + " files, " + BuildLogBundle.size(fz.length()) + " zipped. Holds each run's log, its digest when the game stopped, "
+                        + "and the record of the last exits. No keys, game files or saves.");
+                share.setEnabled(true);
+                save.setEnabled(true);
+                share.setOnClickListener(v -> { d.dismiss(); send(a, fz, "Peanuts Native logs: " + shown + ", last " + runs.size() + " runs", "Share the last runs"); });
+                save.setOnClickListener(v -> { d.dismiss(); saveTo(a, fz); });
+            });
+        }, "peanuts-run-logs").start();
+    }
+
+    /** Writes the zip (a .part file, renamed once whole); files[0]: how many files went in */
+    private static File writeRuns(Context c, String id, List<File> runs, int[] files) throws IOException {
+        File dir = BuildLogShare.outDir(c);
+        dir.mkdirs();
+        long now = System.currentTimeMillis();
+        BuildLogBundle.clean(dir, now, BuildLogBundle.MAX_AGE, BuildLogBundle.KEEP);
+        File zip = new File(dir, BuildLogBundle.runsZipName(id, now)), part = new File(dir, zip.getName() + ".part");
+        List<File> in = new ArrayList<>();
+        for (File r : runs) {
+            in.add(r);
+            File dg = digestOf(r);
+            if (dg != null) in.add(dg);
+        }
+        File exits = new File(c.getFilesDir(), "last-exit.txt");
+        if (exits.isFile()) in.add(exits);
+        byte[] buf = new byte[64 << 10];
+        try (ZipOutputStream z = new ZipOutputStream(new java.io.FileOutputStream(part))) {
+            for (File f : in) {
+                if (!f.isFile()) continue;   // pruned meanwhile by a new run
+                ZipEntry e = new ZipEntry(f.getName());
+                e.setTime(f.lastModified());
+                z.putNextEntry(e);
+                try (InputStream s = new FileInputStream(f)) { for (int n; (n = s.read(buf)) > 0; ) z.write(buf, 0, n); }
+                z.closeEntry();
+                files[0]++;
+            }
+        } catch (IOException | RuntimeException e) {
+            part.delete();
+            throw e;
+        }
+        if (!part.renameTo(zip)) { part.delete(); throw new IOException("the zip could not be finished"); }
+        return zip;
     }
 
     /** The run's line (LogChoice.runLine): its exit record (ExitWatch's last-exit.txt in the app's files) when it is that run's, else the end of its log */
