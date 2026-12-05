@@ -45,7 +45,7 @@ public final class BuildLogBundle {
     /** Bundles older than this are deleted when a new one is made, and never more than {@link #KEEP} are kept */
     public static final long MAX_AGE = 24L * 3600 * 1000;
     public static final int KEEP = 5;
-    private static final Pattern NAME = Pattern.compile("build-log-[0-9A-F]{16}-[0-9]{8}-[0-9]{6}(?:-[0-9a-f]{32})?\\.zip");
+    private static final Pattern NAME = Pattern.compile("(?:build-log-[0-9A-F]{16}|run-logs-[0-9A-Za-z]{1,32})-[0-9]{8}-[0-9]{6}(?:-[0-9a-f]{32})?\\.zip");   // run-logs: Share log's last runs of a game (BuildLogUi.zipRuns)
     private static final Pattern SECRET = Pattern.compile(".*(KEY|TOKEN|SECRET|PASS|AUTH|COOKIE|CREDENTIAL).*");
 
     private BuildLogBundle() {}
@@ -56,6 +56,15 @@ public final class BuildLogBundle {
     public static String zipName(String titleId, long time) {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date(time));
         return "build-log-" + BuildLog.title(titleId) + "-" + stamp + "-" + java.util.UUID.randomUUID().toString().replace("-", "") + ".zip";
+    }
+
+    /** The name of a zip of a game's last run logs (BuildLogUi.zipRuns): run-logs-<title ID, or the log name's first part>-<time>-<random>.zip */
+    public static String runsZipName(String id, long time) {
+        String t = id == null ? "" : id.replaceAll("[^0-9A-Za-z]", "");
+        if (t.isEmpty()) t = "all";
+        if (t.length() > 32) t = t.substring(0, 32);
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date(time));
+        return "run-logs-" + t + "-" + stamp + "-" + java.util.UUID.randomUUID().toString().replace("-", "") + ".zip";
     }
 
     /** Whether a name is one {@link #zipName} makes: no folder, no other file of the app's storage */
