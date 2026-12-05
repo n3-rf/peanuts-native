@@ -151,18 +151,6 @@ aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cebf4	0884b852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cebfc	0c74b852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cec28	0984a852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	wide_f32_movz	m0x3cec38	0d74a852
-# fold29: the layouts a game helper draws on their own (0x725700 -> 0x727cb8, a DrawInfo's ortho from the layout's size at Layout + 0x28): the
-# character and course selects' cursor. Its ortho kept 1280x720 while the views grew, so on a Fill picture the cursor was stretched and placed
-# at its x times wide (y times tall): one icon to the left on the outer screen (Théo's capture, 2520x1080: the frame 1.31 wider than high, at
-# 1.31 x Wario's x). Now half the layout's size times tall and wide, as the views: s6, s7 = 0.5 tall, 0.5 wide from the page (x9 free: x8 is
-# reloaded by the ADRP kept at 0x727ce0), top s2 = h s6, bottom s3 = -h s6 (FNMUL), right s5 = w s7, left s4 = -w s7. Neutral in Fit (0.5, 0.5).
-# [déduit] a full-screen picture drawn by this helper covers the 16:9 band only, as the menus' others do.
-aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x727cd0	00102c1e	09000090
-aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldp_half_hw	m0x727cd4	6208201e	261d402d
-aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x727cd8	2508201e	6208261e
-aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x727cdc	00103c1e	6388261e
-aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x727ce4	6308201e	2508271e
-aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x727ce8	2408201e	2488271e
 # PEANUTS end
 # PEANUTS begin: Peanuts Local (dev.peanuts.local.LdnGames): Play together marked Tested. 4.0.1: a full race between two Android devices, each as host once
 # (2026-11-29). The play hints: the game's short name, its local mode, where the player's name shows
