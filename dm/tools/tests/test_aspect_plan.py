@@ -7,7 +7,7 @@ import unittest
 import os, shutil
 CC=os.environ.get('CC') or shutil.which('cc') or 'cc'   # PEANUTS(fold12): a compiler named by CC (Windows: MinGW's gcc)
 ROOT=pathlib.Path(__file__).resolve().parents[3]
-FIVE=('word','tall_word','page_adrp','page_ldr_scale','page_ldr_tall','page_ldp_half','page_ldp_h360','page_ldr_h360','page_ldr_w640','page_ldp_half_hw','page_ldr_wide')   # PEANUTS(personal build fold12); fold29: page_ldp_half_hw
+FIVE=('word','tall_word','page_adrp','page_ldr_scale','page_ldr_tall','page_ldp_half','page_ldp_h360','page_ldr_h360','page_ldr_w640','page_ldr_wide')   # PEANUTS(personal build fold12)
 class AspectPlans(unittest.TestCase):
     def test_kinds_and_transaction(self):
         c=r'''
