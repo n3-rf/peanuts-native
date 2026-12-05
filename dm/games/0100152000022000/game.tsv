@@ -106,6 +106,40 @@ aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb6a0	4228231e	0008231e
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_adrp	m0x3cb8dc	830741bd	08000090
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_tall	m0x3cb8e0	63082c1e	030140bd
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb8e4	4228231e	0008231e
+# fold30: the views' projection made at their creation (0x3ca44c, 7 blocks) takes the layer's width too. Its aspect is the creation viewport's
+# 1280 / (720 x tall) (the tall rows above): right on a taller screen, but 16:9 on a wider one. A view the game never sets again (0x3ce73c
+# runs only for the views of the race's modes) kept it, and drew the character and course selects' cursor (cm_Page_Cursor, its pane's matrix
+# copied from the grid's) 1.31 wider and 1.31 further from the centre on a 2520x1080 Fill (Théo's capture). The half width times wide, where the
+# block worked out 0 twice (x - x, then x 0.5) for the camera's x and y offsets: ldr s1,[x8] (x8 still the page: the tall rows' ADRP), fmul the half
+# width, fmov s0 / s1, wzr (the zeros).
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cab04	2139291e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cab08	21082b1e	0809211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cab0c	0039281e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cab10	00082b1e	e103271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cad5c	c1392e1e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cad60	21082b1e	ad09211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cad64	a0392d1e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cad68	00082b1e	e103271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cafb4	c1392e1e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cafb8	21082b1e	ad09211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cafbc	a0392d1e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cafc0	00082b1e	e103271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cb20c	c1392e1e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb210	21082b1e	ad09211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb214	a0392d1e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb218	00082b1e	e103271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cb460	c1392e1e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb464	21082b1e	ad09211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb468	a0392d1e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb46c	00082b1e	e103271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cb6b4	c1392e1e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb6b8	21082b1e	ad09211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb6bc	a0392d1e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb6c0	00082b1e	e103271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	page_ldr_wide	m0x3cb8f8	c1392e1e	010140bd
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb8fc	21082b1e	ad09211e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb900	a0392d1e	e003271e
+aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	word	m0x3cb904	00082b1e	e103271e
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cebf8	8a76b852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_f32_movz	m0x3cec0c	0a73b852
 aspect_plan	158c0c7399aabd7bf83795c2ef3484c7	tall_word	m0x3cec10	0a009072	1f2003d5

@@ -42,6 +42,7 @@ Game settings › Display › Fill passes the screen's shape (`DM_VK_PICTURE_ASP
 | `wide_f32_movz` | 4 | the same with wide = shape / (16/9) on a wider screen, 1 otherwise: a 640 half width |
 | `page_ldr_w640` | 5 | an `LDR St,[xN]` reading 640 × wide |
 | `page_ldp_half_hw` | 5 | an `LDP St1,St2,[xN]` reading 0.5 × tall, then 0.5 × wide: half a layout's height and width, grown both ways |
+| `page_ldr_wide` | 5 | an `LDR St,[xN]` reading wide = shape / (16/9) on a wider screen, 1 otherwise: multiply a 1280 width by it |
 | `call_ratio` | 4 | an FDIV or LDR leaving the 16:9 ratio becomes a BL to a stub reading the shape from the page (live: follows Fit / Fill, a fold, a turn) |
 | `tail_ratio` | 4 | the same where the site's next word is a RET (a B to the stub, which returns) |
 | `call_layer_h`, `call_layer_w` | 4 | a BL returning the 2D layer's 720 height (or 1280 width) becomes a BL to a stub reading it from the page (live) |

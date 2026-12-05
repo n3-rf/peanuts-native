@@ -112,7 +112,7 @@ final class Profile {
     }
     // PEANUTS(personal build fold13): the aspect_plan kinds the host follows while the game runs (dm/host/aspect_plan.h asp_live_kind)
     private static final java.util.Set<String> LIVE_ASPECT_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("word", "page_adrp", "page_ldr_scale", "page_ldr_tall",
-        "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_w640", "call_ratio", "tail_ratio", "call_layer_h", "call_layer_w", "page_ldp_half_hw"));
+        "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_w640", "call_ratio", "tail_ratio", "call_layer_h", "call_layer_w", "page_ldp_half_hw", "page_ldr_wide"));
     /** Whether every aspect_plan row of this main build follows the shape live (false: the shape of the start stays, as Mario Kart 8 Deluxe's 2D tables made once) */
     boolean aspectPlanLive(String mainBuild) {
         if (aspectPlan.isEmpty() || mainBuild == null) return false;
