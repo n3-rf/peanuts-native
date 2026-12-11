@@ -16,10 +16,10 @@ With a user picture and the 376 shaders (from the bundle rewritten into the layo
 
 ## Fill and field of view (personal build)
 
-- Not seen on a device yet. Rows in `game.tsv` (aspect_plan and fov_plan, main 1.0.0 only), worked out from the decompressed main and run in Unicorn on its two projection builders.
+- Seen once on a device (Fold, release .92, captures in race and in two menus): the camera and the blocks' places were right, but the HUD was stretched about 1.6 times in height and the menus with it (the rows on the GUI's frame transform never reached the path that draws). Rows in `game.tsv` (aspect_plan and fov_plan, main 1.0.0 only), worked out from the decompressed main and run in Unicorn on its two projection builders.
 - The game's aspect is one number: `GetAspect` 0x1b300 (render W / H, or the PC build's preset table 0xaf9d28: auto, 4:3, 16:9, 5:4, 16:10, 5:3, when its mode word is set) feeds the global at 0xd6bd18 that every camera uses. It is left at 16:9.
 - Every camera ends in one of two builders (0x14480, 0x14290: the depth signs differ) that read P00 (camera + 0x144) and P11 (+ 0x150) and write the projection (+ 0x40) and view × projection (+ 0x80). The rows scale the two values they read for a 16:9 camera only (1 % band): P11 / tall and P00 / wide (Vert+ on a taller screen, Hor+ on a wider one), then / the Field of view factor. At Fit both builders give the game's matrices bit for bit.
-- HUD: Apt (EA's Flash-like player, 1280x720 stage; files in `GUIAPT/`, resource type 0x1E, "Apt Data:1:7:8" with 64-bit pointers). Rows in `game.tsv`, worked out from the decompressed main and run in Unicorn: the GUI's frame transform (four modes of 0x2df690 and the 2D layer 0x344420) divides the screen matrix's y row by tall and x row by wide, so the stage grows about its centre and nothing is stretched; Apt's two transform pushes (0x87a0c0 relative, 0x87a210 absolute) send each block (a child of a root: the first node, a movie, a container at its parent's origin) a third from the top up by 360 (tall - 1), from the bottom down, left and right likewise by 640 (wide - 1), whole, with its children. At Fit and on a 16:9 screen the stubs change nothing (bit for bit, checked).
+- HUD: Apt (EA's Flash-like player, 1280x720 stage; files in `GUIAPT/`, resource type 0x1E, "Apt Data:1:7:8" with 64-bit pointers). Rows in `game.tsv`, worked out from the decompressed main and run in Unicorn: every 2D draw reads one screen matrix (GOT 0x948) that only 0x17dc0 writes; its three calls go through a stub that divides its x terms by wide and its y terms by tall, so the HUD keeps its size and the stage grows about its centre (nothing stretched). Apt's two transform pushes (0x87a0c0 relative, 0x87a210 absolute) send each block (a child of a root: the first node, a movie, a container at its parent's origin) a third from the top up by 360 (tall - 1), from the bottom down, left and right likewise by 640 (wide - 1), whole, with its children. At Fit and on a 16:9 screen the stubs change nothing (bit for bit, checked). Full-screen menus use the same rule: their middle stays a 16:9 band, a title in the top third goes to the top edge and a button prompt in the bottom third to the bottom edge.
 - Not placed: anything the game draws itself outside Apt (the boost bar has its own immediate-mode shader, `BoostBarShader`, and the map its tiles); the blocks the game builds at run time from ActionScript (`main.apt` places nothing itself) are only placed by the rule above, not one by one. Both need a look on a device.
 
 ## Builds
@@ -45,7 +45,7 @@ With a user picture and the 376 shaders (from the bundle rewritten into the layo
 ## Open
 
 - #2046; then the runs on a build of this branch.
-- Fill: a look on a device at the HUD blocks the game builds at run time, the boost bar and the map (drawn outside Apt).
+- Fill: a look on a device at the HUD's size since the screen matrix rows (race, menus), the boost bar and the map (drawn outside Apt: they follow the blocks; their size follows the screen matrix only if they read it).
 - The runs the profile rules ask for: 10 minutes or more on each driver, Qualcomm's driver, Turnip 27.0.0-R2.
 
 On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
