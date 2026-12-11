@@ -43,12 +43,13 @@ present_interval	display
 # 1 %: square shadow or reflection cameras are left alone), divides P11 by the page's tall and P00 by its wide: on a taller screen the 16:9 width stays
 # and more shows above and below (Vert+), on a wider one the 16:9 height stays (Hor+). The two lane loads (ld1) become INS from s19 / s21; the P00
 # `add x8` is a NOP. At Fit (tall = wide = 1) both matrices come out bit for bit (checked in Unicorn on this main, both builders).
-# HUD (Apt, EA's Flash-like player, 1280x720 stage). Every 2D draw (the GUI's frame transform 0x2df690, Apt's transform callbacks 0x336e30 /
-# 0x337100, the 2D layers 0x3425e0, 0x344420, 0x34bfc0, 0x34d310, 0x34e510) reads the 2D screen matrix at GOT 0x948 (3x3 floats; clip x =
-# a u + c v + tx, clip y = b u + d v + ty, u = x / 640 - 1, v = 1 - y / 360), which only 0x17dc0 writes. Its three calls (0x2b14d0, 0x2d7b54,
-# 0x2e7d74) become calls to a stub that calls it, then divides a, c, tx by wide and b, d, ty by tall: the HUD keeps its 1280x720 size in screen
-# pixels (no stretch) and the stage grows about its centre (360 (tall - 1) more above and below, 640 (wide - 1) more each side). The 3D matrix
-# 0x17dc0 also builds (GOT 0x938) is left alone. Checked in Unicorn: the matrix divided as said at 1.1 and 2.4, bit for bit the game's at Fit.
+# HUD (Apt, EA's Flash-like player, 1280x720 stage). The game renders 16:9 (1920x1080) and Fill shows that picture on the whole screen, so every 2D
+# draw has to be drawn squashed by 1 / tall (or narrowed by 1 / wide). 0x17dc0 writes the two 3x3 screen matrices the 2D draws read: GOT 0x938, the
+# pixel frame Apt's transforms use (0x336e30 makes the render state's +0x2ee0 block from it), and GOT 0x948, the 0..1 frame (0x336e30's constants at
+# 0x12e6400, the GUI frame 0x2df690, the 2D layers 0x3425e0 .. 0x34e510). Rows of 3 floats: clip x = a u + c v + tx, clip y = b u + d v + ty. Its three
+# calls (0x2b14d0, 0x2d7b54, 0x2e7d74) become calls to a stub that calls it, then, in both matrices, divides a, c, tx by wide and b, d, ty by tall:
+# the 2D keeps its 16:9 size on the screen, about its centre, and Apt's stage shows 360 (tall - 1) more above and below (640 (wide - 1) each side).
+# Checked in Unicorn: both matrices divided as said at 1.1 and 2.4, 0x336e30's outputs follow, bit for bit the game's at Fit.
 # Each block goes to its edge whole: Apt pushes a render node's transform in 0x87a0c0 (current = parent x node, the parent's matrix pushed at
 # [rs + 0x18] - 0x18) and 0x87a210 (current = the node's absolute matrix); both end in ADRP x8 (0x87a1e8, 0x87a3e4), each a B to one stub. A node
 # whose parent is a root (the first node, a movie, or a container within 64 px of its parent's origin) is a block: by its place on the stage, a
@@ -124,9 +125,9 @@ aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967300	00000000	fd7bbfa9
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967304	00000000	fd030091
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967308	00000000	aec2da97
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96730c	00000000	fd7bc1a8
-aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967310	00000000	c94300f0
-aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967314	00000000	29a544f9
-aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_adrp	m0x967318	00000000	0a000090
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_adrp	m0x967310	00000000	0a000090
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967314	00000000	c94300f0
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967318	00000000	29a544f9
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_wide	m0x96731c	00000000	5f0140bd
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967320	00000000	200140bd
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967324	00000000	00183f1e
@@ -147,7 +148,29 @@ aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96735c	00000000	201100bd
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967360	00000000	201d40bd
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967364	00000000	00183f1e
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967368	00000000	201d00bd
-aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96736c	00000000	c0035fd6
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96736c	00000000	c94300f0
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967370	00000000	299d44f9
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_wide	m0x967374	00000000	5f0140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967378	00000000	200140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96737c	00000000	00183f1e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967380	00000000	200100bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967384	00000000	200d40bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967388	00000000	00183f1e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96738c	00000000	200d00bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967390	00000000	201940bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967394	00000000	00183f1e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967398	00000000	201900bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_tall	m0x96739c	00000000	5f0140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673a0	00000000	200540bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673a4	00000000	00183f1e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673a8	00000000	200500bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673ac	00000000	201140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673b0	00000000	00183f1e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673b4	00000000	201100bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673b8	00000000	201d40bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673bc	00000000	00183f1e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673c0	00000000	201d00bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9673c4	00000000	c0035fd6
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x87a1e8	484b0090	86b40314
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x87a3e4	484b0090	09b40314
 aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967400	00000000	0e0080d2
