@@ -1154,7 +1154,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
                     nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // PEANUTS(personal build fold13): the overlay makes the game draw at its shape
             if (hudLine != null) env.add(hudLine);
-            if (hudNote[0] != null) quietNotes.add(hudNote[0]);
+            // the "Prepare again" note only for a profile whose HUD is an overlay (hud_fill_layout rows): a game whose HUD rows are aspect_plan words only has no overlay to make
+            Profile hudProf = Profile.of(id);
+            if (hudNote[0] != null && (hudProf == null || hudProf.hudFill || (pack.huds != null && !pack.huds.isEmpty()))) quietNotes.add(hudNote[0]);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(modHome, id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
             env.addAll(dev.peanuts.mods.ModRuntime.sdcardEnv(modHome, id, packDir));   // PEANUTS: the SD card, with the mods' SD card files first (Cobalt)
             File fpsRomfs = fpsVariantAtStart == null ? null : pack.variantRomfs(fpsVariantAtStart);   // PEANUTS: the frame rate variant's game data (made by the pack step from the player's own files), first: its code needs it
