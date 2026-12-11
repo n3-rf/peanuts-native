@@ -194,7 +194,8 @@ HLE_FORCE("_ZN2nn7account16GetUserExistenceEPbRKNS0_3UidE", "whether a user exis
 }
 HLE_FORCE_BIG("_ZN2nn7account15ShowUserCreatorEv", "user creation applet; users are added in the launcher's settings", Result, h_acc_ShowCreator, void) { DM_APPLET("user creator"); return RES_OK; }   // PEANUTS: big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
 // PEANUTS begin: the users' profile pictures (Settings › Users, dev.peanuts.users.UserImages): DM_USER_IMAGES=<folder> with <uid>.jpg, the 256 x 256 JPEG the console
-// keeps for each user. LoadProfileImage gives a game its bytes (the console's size limit is 128 KiB); a user without one fails as before
+// keeps for each user. LoadProfileImage gives a game its bytes (the console's size limit is 128 KiB); a user without one gets a default picture (hle_account_default_image.h)
+#include "hle_account_default_image.h"
 #define USER_IMAGE_MAX (128u << 10)
 static int user_image(const Uid *uid, void *buf, uint64_t cap, uint64_t *n) {
     const char *d = getenv("DM_USER_IMAGES");
@@ -213,9 +214,13 @@ static int user_image(const Uid *uid, void *buf, uint64_t cap, uint64_t *n) {
     return 0;
 }
 // PEANUTS end
-HLE_FORCE_BIG("_ZN2nn7account16LoadProfileImageEPmPvmRKNS0_3UidE", "user profile image: the user's picture from the launcher (DM_USER_IMAGES), else none (fails)", Result, h_acc_LoadImage, uint64_t *n, void *buf, uint64_t sz, const Uid *uid) {   // PEANUTS: big stack (fopen), the picture
+HLE_FORCE_BIG("_ZN2nn7account16LoadProfileImageEPmPvmRKNS0_3UidE", "user profile image: the user's picture from the launcher (DM_USER_IMAGES), else a default picture", Result, h_acc_LoadImage, uint64_t *n, void *buf, uint64_t sz, const Uid *uid) {   // PEANUTS: big stack (fopen), the picture
     if (!user_image(uid, buf, sz, n)) return RES_OK;   // PEANUTS: the user's picture
-    (void)buf; (void)sz; (void)uid; if (n) *n = 0; return RES_FAIL;
+    // PEANUTS: a user without a picture gets the default one, as on the console where every user has one; a game that decodes it (Burnout Paradise Remastered) no longer stops (#2046)
+    if (!uid || user_index(uid) < 0) { if (n) *n = 0; return RES_FAIL; }
+    if (buf && sz) memcpy(buf, k_default_user_image, sz < sizeof k_default_user_image ? sz : sizeof k_default_user_image);
+    if (n) *n = sizeof k_default_user_image;
+    return RES_OK;
 }
 // The save-data thumbnail is what the system's data management screen shows next to a save (The Great Ace Attorney Chronicles, SDK 10); the host has no such screen and keeps none
 HLE_FORCE("_ZN2nn7account27StoreSaveDataThumbnailImageERKNS0_3UidEPKvm", "save-data thumbnail for the system's data management screen; the host keeps none", Result, h_acc_StoreThumb, const Uid *uid, const void *img, uint64_t n) {
