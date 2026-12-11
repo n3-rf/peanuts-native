@@ -14,6 +14,13 @@ With a user picture and the 376 shaders (from the bundle rewritten into the layo
   - Without a user picture: the intro movie, then `Break` in `nn::image::JpegDecoder::Decode` (#2046).
   - With one: about 9 minutes, the menus, Paradise City and races, no crash and no shader missing; 60 fps throughout (the game's own pacing: it presents every frame, interval 1), GPU 4 to 11 ms and the replay's recording 5 to 8 ms a frame at 2,000 to 4,500 draws, footprint peak 2,695 MiB. The player confirmed picture, speed and sound.
 
+## Fill and field of view (personal build)
+
+- Not seen on a device yet. Rows in `game.tsv` (aspect_plan and fov_plan, main 1.0.0 only), worked out from the decompressed main and run in Unicorn on its two projection builders.
+- The game's aspect is one number: `GetAspect` 0x1b300 (render W / H, or the PC build's preset table 0xaf9d28: auto, 4:3, 16:9, 5:4, 16:10, 5:3, when its mode word is set) feeds the global at 0xd6bd18 that every camera uses. It is left at 16:9.
+- Every camera ends in one of two builders (0x14480, 0x14290: the depth signs differ) that read P00 (camera + 0x144) and P11 (+ 0x150) and write the projection (+ 0x40) and view × projection (+ 0x80). The rows scale the two values they read for a 16:9 camera only (1 % band): P11 / tall and P00 / wide (Vert+ on a taller screen, Hor+ on a wider one), then / the Field of view factor. At Fit both builders give the game's matrices bit for bit.
+- HUD: Apt (EA's Flash-like player), files in `GUIAPT/` (resource type 0x1E, "Apt Data:1:7:8"); with Fill it is still drawn over the 16:9 frame and stretched with it. Not placed yet.
+
 ## Builds
 
 | Version | Display | `main` build ID | `subsdk0` build ID | `sdk` build ID |

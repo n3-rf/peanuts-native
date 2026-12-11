@@ -33,3 +33,75 @@ shader_note	Burnout Paradise Remastered shaders (main and SHADERS.BNDL)
 
 # ---- Frame rate ----
 present_interval	display
+
+# ---- Fill and field of view (personal build) ----
+# Every camera of the game goes through one of two projection builders, 0x14480 and 0x14290 (the second with the other depth sign): each reads
+# P00 = 1 / tan(horizontal half angle) at camera + 0x144 and P11 = 1 / tan(vertical half angle) at + 0x150, builds the projection at + 0x40 and,
+# from the same registers, view × projection at + 0x80. The game's own aspect (GetAspect 0x1b300, the render size W / H, 16:9) is left alone:
+# the cameras keep building 16:9 projections and the builders take a scaled P11 and P00 instead. Each builder's `add x8, x0, #0x150` becomes a B to a
+# stub in the zero tail of the text (0x967040..0x968000, inside the RX pages) that loads both, and, for a 16:9 camera only (|P11 / P00 - 16/9| at most
+# 1 %: square shadow or reflection cameras are left alone), divides P11 by the page's tall and P00 by its wide: on a taller screen the 16:9 width stays
+# and more shows above and below (Vert+), on a wider one the 16:9 height stays (Hor+). The two lane loads (ld1) become INS from s19 / s21; the P00
+# `add x8` is a NOP. At Fit (tall = wide = 1) both matrices come out bit for bit (checked in Unicorn on this main, both builders).
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x144bc	08400591	114b2514
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x144f0	0091400d	60060c6e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x1450c	08100591	1f2003d5
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x14524	0481400d	a406046e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967100	00000000	135041bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967104	00000000	154441bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967108	00000000	761a351e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96710c	00000000	29c79152
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967110	00000000	69fca772
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967114	00000000	3701271e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967118	00000000	d63a371e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96711c	00000000	d6c2201e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967120	00000000	89569452
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967124	00000000	2992a772
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967128	00000000	3701271e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96712c	00000000	c022371e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967130	00000000	ec000054
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_adrp	m0x967134	00000000	09000090
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_tall	m0x967138	00000000	340140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96713c	00000000	731a341e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_wide	m0x967140	00000000	340140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967144	00000000	b51a341e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967148	00000000	deb4da17
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96714c	00000000	ddb4da17
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x142d4	08400591	ab4b2514
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x142ec	0191400d	61060c6e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x14318	08100591	1f2003d5
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x14338	0481400d	a406046e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967180	00000000	135041bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967184	00000000	154441bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967188	00000000	761a351e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96718c	00000000	29c79152
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967190	00000000	69fca772
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967194	00000000	3701271e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967198	00000000	d63a371e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96719c	00000000	d6c2201e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671a0	00000000	89569452
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671a4	00000000	2992a772
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671a8	00000000	3701271e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671ac	00000000	c022371e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671b0	00000000	ec000054
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_adrp	m0x9671b4	00000000	09000090
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_tall	m0x9671b8	00000000	340140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671bc	00000000	731a341e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	page_ldr_wide	m0x9671c0	00000000	340140bd
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671c4	00000000	b51a341e
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671c8	00000000	44b4da17
+aspect_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671cc	00000000	43b4da17
+# Field of view: the stub's way back goes through a second stub that divides both by the slider's factor k (on tan of the half angles: 1 at 100 %).
+# These rows expect the B the aspect rows wrote: without them (no Fill rows applied) the field of view plan is refused whole and the game keeps its own.
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967148	deb4da17	2e000014
+fov_plan	74570fa2709ed714006cd65c42a97dc6	adrp	m0x967200	00000000	09000090
+fov_plan	74570fa2709ed714006cd65c42a97dc6	ldr_k	m0x967204	00000000	340140bd
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967208	00000000	731a341e
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96720c	00000000	b51a341e
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967210	00000000	acb4da17
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x9671c8	44b4da17	1e000014
+fov_plan	74570fa2709ed714006cd65c42a97dc6	adrp	m0x967240	00000000	09000090
+fov_plan	74570fa2709ed714006cd65c42a97dc6	ldr_k	m0x967244	00000000	340140bd
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967248	00000000	731a341e
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x96724c	00000000	b51a341e
+fov_plan	74570fa2709ed714006cd65c42a97dc6	word	m0x967250	00000000	22b4da17
