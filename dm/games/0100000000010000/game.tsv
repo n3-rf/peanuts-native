@@ -9,9 +9,11 @@ program_id	0100000000010000
 name	Super Mario Odyssey
 ipa	SuperMarioOdyssey.ipa
 app_category	public.app-category.action-games
+screen_mode	default	Handheld turns off this game's motion moves.
 pad_layout	full
 
 # ---- Versions ----
+build	v262144	1.3.0	main=b424be150a8e7d78701cbe7a439d9ebf	subsdk0=93ff8252d975adf07230cb86c83301c5	sdk=fcf93a41b08c5193a1410d262602dc62
 build	v393216	1.4.1	main=b424be150a8e7d78701cbe7a439d9ebf	subsdk0=93ff8252d975adf07230cb86c83301c5	sdk=fcf93a41b08c5193a1410d262602dc62
 package	v393216
 shader_versions	v393216
@@ -31,7 +33,7 @@ app_pool	0xCD500000
 shader_groups	/ObjectData/=objectdata /StageData/=stagedata /SoundData/=sounddata /LayoutData/=layoutdata /LocalizedData/=localizeddata /EventData/=eventdata /MovieData/=moviedata /SystemData/=systemdata /ShaderData/=shaderdata /EffectData/=effectdata
 shader_note	Super Mario Odyssey shaders
 # PEANUTS begin: picture shapes (aspect_plan, dm/host/aspect_plan.h): Game settings > Display > Fill
-# Seen right on a Galaxy Z Fold (2026-11-29/30, Fill and the HUD at the screen's edges), so no aspect_plan_untested row.
+# Seen right on a Galaxy Z Fold (2026-11-29/30, Fill and the HUD at the screen's edges), listed in peanuts/aspect-tested.tsv.
 # PEANUTS(personal build fold11): the rows Théo's Z Fold showed right on 2026-11-29 in place of the ratio_f32 candidate: the 3D view's ratio (an FDIV made FMOV)
 # and the 2D layers' 720 height (0x6330b0, the layers' default projection: two calls of 0x74f1b0) made the screen's, so the HUD keeps its proportions; hud_fill below
 # moves its edge elements to the taller layer's edges

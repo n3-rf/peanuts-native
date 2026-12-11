@@ -113,6 +113,6 @@ int main(void) {
         self.assertIn('if (runScreenRender != null) return false;',ga)   # fillLiveUpdate leaves the touch mapping's shape
         self.assertIn('controls.setFillNear(runScreenRender != null);',ga)
         gs=(ROOT/'android/app/src/main/java/dev/nxnative/android/GameSettings.java').read_text(encoding='utf-8')
-        self.assertIn('Prefs.screenRender(a, id, w == 4);',gs)
+        self.assertIn('Prefs.screenRender(a, id, false);',gs)   # fold18: one Fill (screenRendering reads the profile's rows, not the pref)
 if __name__=='__main__':
     unittest.main()

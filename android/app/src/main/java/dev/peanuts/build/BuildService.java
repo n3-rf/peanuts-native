@@ -584,6 +584,7 @@ public final class BuildService extends Service {
         File b = destination(r);
         log("build folder: " + (b == null ? "not set" : b + ", " + freeLine(b)));
         log("companion: " + (r.companionPackage == null || r.companionPackage.isEmpty() ? "none chosen" : r.companionPackage));
+        if (Kits.isUnsigned(this, r.titleId)) log(Kits.UNSIGNED_LOG + "this build uses an unsigned build kit the player accepted (Settings › App › Build kits)");
         String m = BuildMemory.readMeminfo();
         log("memory: " + BuildMemory.meminfoMb(m, "MemAvailable") + " of " + BuildMemory.meminfoMb(m, "MemTotal") + " MB free, swap " + BuildMemory.meminfoMb(m, "SwapFree")
                 + " of " + BuildMemory.meminfoMb(m, "SwapTotal") + " MB free");
@@ -635,7 +636,7 @@ public final class BuildService extends Service {
     }
 
     /**
-     * What the ready message adds when the build took part of its work from earlier builds (issue #120, peanuts/docs/INCREMENTAL-BUILD.md): how long it took and what
+     * What the ready message adds when the build took part of its work from earlier builds (issue #120, peanuts-docs/development/INCREMENTAL-BUILD.md): how long it took and what
      * came from them, read from this build's step logs (BuildReuse). Empty for a build that kept nothing, or when the logs cannot be found
      */
     private String reused(BuildRequest r, File dump) {
