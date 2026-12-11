@@ -405,7 +405,7 @@ def recommendOf = { String game ->
 // PEANUTS: game.tsv local_play (Peanuts Local, dev.peanuts.local.LdnGames): its fields after the key, ' ' between them ("0": no Play together; "tested <hints>"; "<hints>":
 // the game's short name, its local mode and where the player's name shows, '|' between them); empty without the row. Profile.localPlay, column 45, after option groups
 // Online play on Nextendo Network (dev.peanuts.online.Nextendo): game.tsv online_play, its fields after the key, ' ' between them ("tested": checked online;
-// anything else: offered, not tested yet; "0" or no row: the game does not go online). Profile.onlinePlay, column 56, the last
+// anything else: offered, not tested yet; "0" or no row: the game does not go online). Profile.onlinePlay, column 56 (the personal build's 57-59 follow)
 def onlinePlayOf = { String game -> tsvRows(game, 'online_play').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0].drop(1).collect { it.trim() }.findAll { it }.join(' ').replaceAll(/[\t\n\\"]/, ' ') } }
 def localPlayOf = { String game -> tsvRows(game, 'local_play').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0].drop(1).collect { it.trim() }.findAll { it }.join(' ').replaceAll(/[\t\n\\"]/, ' ') } }
 def linkPlayOf = { String game -> tsvRows(game, 'link_play').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }   // opt-in join settings only for profiles with checked Link Play

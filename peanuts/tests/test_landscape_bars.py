@@ -15,7 +15,8 @@ MANIFEST = REPO / 'android/app/src/main/AndroidManifest.xml'
 # The game's windows hide the bars in every orientation themselves: the game, its companion on the built-in display, the companion's page over the game
 # and Arrange screens. The black cover of Screens off hides them with its own flags
 OWN = {'dev/nxnative/android/GameActivity.java', 'dev/peanuts/CompanionScreen.java', 'dev/peanuts/CompanionDialog.java',
-       'dev/peanuts/ArrangeScreens.java', 'dev/peanuts/ui/SystemBars.java'}
+       'dev/peanuts/ArrangeScreens.java', 'dev/peanuts/ui/SystemBars.java',
+       'dev/peanuts/ingame/AskCard.java'}   # PEANUTS(personal build fold21): the restart question over the game, in its process
 
 
 def read(p):

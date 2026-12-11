@@ -126,7 +126,7 @@ public final class LibrarySettings {
         screenRow = new PUi.Setting(a, "", "Companion screen", v -> {   // no emoji: its tile is Peanuts' icon for the value (SettingsSections)
             String[] keys = {dev.peanuts.settings.CompanionSection.PHYSICAL, dev.peanuts.settings.CompanionSection.FREE, dev.peanuts.settings.CompanionSection.OFF};
             int at = java.util.Arrays.asList(keys).indexOf(PeanutsPrefs.companionScreen(a));
-            new AlertDialog.Builder(a).setTitle("Companion screen").setSingleChoiceItems(new String[] {"On (a second screen, a TV or the in-game menu)", "This screen, around the game", "Off"}, at, (d, w) -> {
+            new Sheet(a).setTitle("Companion screen").setSingleChoiceItems(new String[] {"On (a second screen, a TV or the in-game menu)", "This screen, around the game", "Off"}, at, (d, w) -> {
                 Feel.picked(d);
                 PeanutsPrefs.companionScreen(a, keys[w]);
                 d.dismiss();
@@ -136,7 +136,7 @@ public final class LibrarySettings {
         card.addView(screenRow.view);
         freePlaceRow = new PUi.Setting(a, "", "Companion's place", v -> {   // where it goes on This screen: a list too
             if (!PeanutsPrefs.freeSpace(a)) { Haptics.play(v, Haptics.Word.REJECT); return; }
-            new AlertDialog.Builder(a).setTitle("Companion's place").setSingleChoiceItems(dev.peanuts.FreeSpace.PLACE_LABELS, placeIndex(a), (d, w) -> {
+            new Sheet(a).setTitle("Companion's place").setSingleChoiceItems(dev.peanuts.FreeSpace.PLACE_LABELS, placeIndex(a), (d, w) -> {
                 Feel.picked(d);
                 PeanutsPrefs.freeSpacePlace(a, dev.peanuts.FreeSpace.PLACES[w]);
                 d.dismiss();

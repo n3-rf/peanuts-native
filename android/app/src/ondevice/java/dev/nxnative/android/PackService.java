@@ -1056,6 +1056,7 @@ public final class PackService extends Service {
             } catch (Throwable e) {
                 Log.e(TAG, "hud", e);
                 line = String.valueOf(e);
+            }
             Log.i(TAG, "hud: " + title + " " + size + ": code " + code + ": " + line);
             final int c = code;
             final String l = line;

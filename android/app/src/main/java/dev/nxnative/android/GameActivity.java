@@ -1361,7 +1361,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int nowKey = HudFill.layerKey(shape), startKey = HudFill.layerKey(runShape);
         if (hp != null && hp.hudFill && !hudLive && nowKey != startKey && nowKey != hudToastKey) {   // fold15: hudFill is also set beside hud_anchor rows (another build's overlay)
             hudToastKey = nowKey;
-            Toast.makeText(this, "The HUD at the edges is made for another screen: start the game on this screen (⋯ › Prepare again makes its HUD if it has none).", Toast.LENGTH_LONG).show();
+            dev.peanuts.ui.Toasts.makeText(this, "The HUD at the edges is made for another screen: start the game on this screen (⋯ › Prepare again makes its HUD if it has none).", Toast.LENGTH_LONG).show();
         }
         return true;
     }
