@@ -240,7 +240,7 @@ Peanuts Native 0.2.1 includes 197 games. The Companion column shows whether a ga
 
 <!-- PEANUTS end: the Supported games table -->
 
-0.2.0 was checked on an AYN Thor (Adreno 740): the update from 0.1.11 kept every built game and setting and opened straight on Home. Super Mario Odyssey and Mario Kart 8 Deluxe were built and played at 60 fps, the Controllers page and the on-screen controller worked, and the build kits came from the new kits-0.2 line.
+0.2.1 was checked on an AYN Thor (Adreno 740): the update from 0.2.0 kept every build kit and the games' history. Super Mario Odyssey and Mario Kart 8 Deluxe were played at 60 fps, and CTGP Deluxe showed its 16 extra cups. The on-screen controller's floating stick started under the thumb, its cross D-pad held up and a diagonal, and a button kept its own color and opacity. Home's compact bar and the Saves folder worked.
 
 ## Features <!-- PEANUTS -->
 
