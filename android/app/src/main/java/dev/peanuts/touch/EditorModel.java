@@ -96,6 +96,12 @@ public final class EditorModel {
         c.mode = ControlsDoc.MODES[k];
     }
 
+    /** The D-pad's other style: round becomes a cross, a cross round; nothing for another control */
+    public void nextStyle(int i) {
+        ControlsDoc.Control c = controls.get(i);
+        if (ControlsDoc.DPAD.equals(c.kind)) c.style = ControlsDoc.CROSS.equals(c.style) ? ControlsDoc.ROUND : ControlsDoc.CROSS;
+    }
+
     /** Every control the editor lists shown again; Home and Capture keep their own switches (off by default, so a stray touch never opens the menu) */
     public void showAll() { for (ControlsDoc.Control c : controls) if (c.host()) c.shown = true; }
 

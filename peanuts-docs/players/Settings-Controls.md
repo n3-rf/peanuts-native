@@ -45,7 +45,7 @@ In a game, the quick menu (Controls tab) keeps **Show** (Auto, On, Off), **Opaci
 **Edit layout** opens it, in a game from the quick menu, or without a game from the page above. Every button, stick and the D-pad is placed on its own:
 
 - Drag a control to move it. Put a second finger down to resize it.
-- Tap a control for its bar: **Size** (0.5× to 4.0×), for a button **Presses** (one or more Switch buttons it presses at once, for example A and B; its label then says "A+B"), for a stick its **Mode** (a tap gives the next: Fixed, Floating, Hidden, Swipe for the right stick), **Hide**, **Reset** (its default place and size), **Cancel** (puts back what you changed in the bar) and **OK**.
+- Tap a control for its bar: **Size** (0.5× to 4.0×), for a button **Presses** (one or more Switch buttons it presses at once, for example A and B; its label then says "A+B"), for a stick its **Mode** (a tap gives the next: Fixed, Floating, Hidden, Swipe for the right stick), for the D-pad **Round** or **Cross** (a tap gives the other: a disc, or a "+" of four arms that takes less room; it presses the same), **Hide**, **Reset** (its default place and size), **Cancel** (puts back what you changed in the bar) and **OK**.
 - The control you hold or tapped has a yellow ring. The dashed circle around it is the area a touch reaches it in.
 - A yellow line under the buttons along the top says which layout a change goes to: **Editing the layout for all games**, or **Editing this game's own layout**.
 - Along the top: in a game **This game** / **All games** (below), **Undo**, **Grid** (a dragged control snaps to the grid of **Grid size**), **Buttons** (a switch for each control, and **Show all**), **Colors** (a preset or one of your designs, used at once for all games), **Top**, **Centre** and **Bottom** for the picture, **Reset** (asks first: every control back to its default) and **Done**. Back is the same as **Done**.
@@ -58,7 +58,7 @@ In a game, the quick menu (Controls tab) keeps **Show** (Auto, On, Off), **Opaci
 
 ### Colors
 
-The controls are flat and bold: dark buttons with a soft shadow that lifts them off a bright picture, large bold labels, and a pressed button turns white and sinks a little. The D-pad's pressed direction gets a white dot, and a stick's knob turns white while you hold it. **Settings > Controls > On-screen controller > Colors** sets their colours for all games, with a preview at the top:
+The controls are flat and bold: dark buttons with a soft shadow that lifts them off a bright picture, large bold labels, and a pressed button turns white and sinks a little. The D-pad's pressed direction gets a white dot (a cross D-pad's arm turns white), and a stick's knob turns white while you hold it. **Settings > Controls > On-screen controller > Colors** sets their colours for all games, with a preview at the top:
 
 - **Presets**: **Default** (the dark look), **Light** (light buttons, dark labels), **App theme** (the colour of your Peanuts theme), **Red and blue** (the left side blue, the right side red) and **Four colors** (A red, B yellow, X blue, Y green, the rest dark).
 - **Your designs**: **Save these colors** keeps the colours in use under a name. Tap a design to use or delete it.

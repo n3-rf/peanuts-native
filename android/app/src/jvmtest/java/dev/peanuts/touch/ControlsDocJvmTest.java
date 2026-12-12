@@ -56,6 +56,16 @@ public final class ControlsDocJvmTest {
         check(refused(doc("{\"id\": \"stick_l\", \"x\": 0.5, \"y\": 0.5, \"mode\": \"swipe\"}")).contains("mode"), "swipe is the right stick's only");
         check(ControlsDoc.read(doc("{\"id\": \"stick_r\", \"x\": 0.5, \"y\": 0.5, \"mode\": \"swipe\"}")).screens.get("20x9").get(0).mode.equals("swipe"), "the right stick swipes");
         check(refused(doc("{\"id\": \"a\", \"x\": 0.5, \"y\": 0.5, \"shown\": \"yes\"}")).contains("shown"), "shown is true or false");
+        // the D-pad's style: round unless the file says cross; only a cross is written, so a round D-pad's text is as before; a style this version does not know is round
+        ControlsDoc.Control dr = ControlsDoc.read(doc("{\"id\": \"dpad\", \"x\": 0.2, \"y\": 0.7}")).screens.get("20x9").get(0);
+        check(ControlsDoc.ROUND.equals(dr.style), "no style: round");
+        ControlsDoc crossDoc = ControlsDoc.read(doc("{\"id\": \"dpad\", \"x\": 0.2, \"y\": 0.7, \"style\": \"cross\"}"));
+        check(ControlsDoc.CROSS.equals(crossDoc.screens.get("20x9").get(0).style), "style cross is read");
+        check(crossDoc.write().contains("\"style\": \"cross\"") && ControlsDoc.read(crossDoc.write()).screens.get("20x9").get(0).equals(crossDoc.screens.get("20x9").get(0)), "a cross is written and read back");
+        check(!ControlsDoc.read(doc("{\"id\": \"dpad\", \"x\": 0.2, \"y\": 0.7}")).write().contains("style"), "round is not written");
+        check(ControlsDoc.ROUND.equals(ControlsDoc.read(doc("{\"id\": \"dpad\", \"x\": 0.2, \"y\": 0.7, \"style\": \"wavy\"}")).screens.get("20x9").get(0).style), "an unknown style is round");
+        check(ControlsDoc.read(doc("{\"id\": \"a\", \"x\": 0.5, \"y\": 0.5, \"style\": \"cross\"}")).screens.get("20x9").get(0).style == null, "a button has no style");
+        check(!dr.equals(crossDoc.screens.get("20x9").get(0)), "the style counts in equals (the same D-pad, round and cross)");
         check(refused("{\"format\": \"peanuts-controls\", \"version\": 1, \"screens\": {\"wide\": {\"controls\": []}}}").contains("no size"), "a screen key is a shape");
         check(refused("{\"format\": \"peanuts-controls\", \"version\": 1, \"look\": {\"base\": \"red\"}}").contains("colour"), "a colour is #RRGGBB");
         check(refused("{\"format\": \"peanuts-controls\", \"version\": 1, \"look\": {\"opacity\": 3}}").contains("opacity"), "the opacity's range");

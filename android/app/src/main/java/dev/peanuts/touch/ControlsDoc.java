@@ -15,7 +15,8 @@ import dev.peanuts.ctl.Json;
  * The on-screen controller's layout as one JSON document, recognised by its "format" field ("peanuts-controls", version 1): a look (the colours and, in an
  * exported file, the overall size and opacity) and one list of controls per screen shape. The shape key is TouchControls' (the view's size in steps of 40
  * units, "20x9"). Each control has its id, its kind, the Switch buttons it presses (buttons only), its centre as a fraction of the view, its size (0.5 to
- * 4.0 times its base radius), whether it is shown, and for a stick which one and its mode. Unknown fields are ignored; a newer version is refused.
+ * 4.0 times its base radius), whether it is shown, for a stick which one and its mode, and for the D-pad its style (round, or cross: a "+"; written only
+ * for a cross, and a style this version does not know is round). Unknown fields are ignored; a newer version is refused.
  * Pure Java (no Android): checked on the JVM (ControlsDocJvmTest). Stored in the touch_controls pref "layout".
  */
 public final class ControlsDoc {
@@ -27,6 +28,8 @@ public final class ControlsDoc {
 
     public static final String BUTTON = "button", DPAD = "dpad", STICK = "stick", HOME = "home", CAPTURE = "capture";
     public static final String[] MODES = {"fixed", "floating", "hidden", "swipe"};
+    /** The D-pad's styles: a disc (the default) or a cross, a "+" of four arms */
+    public static final String ROUND = "round", CROSS = "cross";
     /** Every control a layout has, in the order the host gets them (today's order, so ties in the host's hit test fall the same way) */
     public static final String[] IDS = {"zl", "l", "zr", "r", "minus", "plus", "stick_l", "dpad", "l3", "a", "b", "x", "y", "stick_r", "r3", "home", "capture"};
     /** The Switch buttons a control can press, at their bit (DM_BTN_*, dm/host/dm_input.h) */
@@ -36,13 +39,14 @@ public final class ControlsDoc {
 
     public static final class Control {
         public String id, kind, stick, mode;
+        public String style;   // the D-pad only: ROUND or CROSS
         public List<String> presses;   // buttons only
         public float x, y, size = 1;
         public boolean shown = true;
 
         public Control copy() {
             Control c = new Control();
-            c.id = id; c.kind = kind; c.stick = stick; c.mode = mode; c.presses = presses == null ? null : new ArrayList<>(presses);
+            c.id = id; c.kind = kind; c.stick = stick; c.mode = mode; c.style = style; c.presses = presses == null ? null : new ArrayList<>(presses);
             c.x = x; c.y = y; c.size = size; c.shown = shown;
             return c;
         }
@@ -62,7 +66,8 @@ public final class ControlsDoc {
             if (!(o instanceof Control)) return false;
             Control c = (Control) o;
             return id.equals(c.id) && kind.equals(c.kind) && java.util.Objects.equals(stick, c.stick) && java.util.Objects.equals(mode, c.mode)
-                    && java.util.Objects.equals(presses, c.presses) && x == c.x && y == c.y && size == c.size && shown == c.shown;
+                    && java.util.Objects.equals(style, c.style) && java.util.Objects.equals(presses, c.presses) && x == c.x && y == c.y && size == c.size
+                    && shown == c.shown;
         }
 
         @Override public int hashCode() { return id.hashCode(); }
@@ -127,12 +132,13 @@ public final class ControlsDoc {
         return b.toString();
     }
 
-    /** A control as it is when nothing is set: shown, size 1, a button pressing its own name, a stick fixed */
+    /** A control as it is when nothing is set: shown, size 1, a button pressing its own name, a stick fixed, the D-pad round */
     public static Control control(String id, float x, float y) {
         Control c = new Control();
         c.id = id; c.kind = kindOf(id); c.x = x; c.y = y;
         if (BUTTON.equals(c.kind)) c.presses = Arrays.asList(PRESS).contains(id) ? new ArrayList<>(List.of(id)) : new ArrayList<>();
         if (STICK.equals(c.kind)) { c.stick = id.equals("stick_l") ? "left" : "right"; c.mode = "fixed"; }
+        if (DPAD.equals(c.kind)) c.style = ROUND;
         return c;
     }
 
@@ -222,6 +228,7 @@ public final class ControlsDoc {
                 if (!Arrays.asList(MODES).contains(md) || "swipe".equals(md) && !"stick_r".equals(id)) throw damaged("stick " + id + " has a mode it cannot have (" + md + ")");
                 c.mode = (String) md;
             }
+            if (DPAD.equals(kind) && CROSS.equals(m.get("style"))) c.style = CROSS;
             if (c.host() && ++host > HOST_MAX) throw damaged("screen " + screen + " has more than " + HOST_MAX + " controls");
             out.add(c);
         }
@@ -244,6 +251,7 @@ public final class ControlsDoc {
                 o.put("kind", c.kind);
                 if (BUTTON.equals(c.kind)) o.put("presses", c.presses == null ? List.of() : new ArrayList<>(c.presses));
                 if (STICK.equals(c.kind)) { o.put("stick", c.stick); o.put("mode", c.mode); }
+                if (CROSS.equals(c.style)) o.put("style", CROSS);   // round, the default, is not written: a file without it reads the same in any version
                 o.put("x", num(c.x));
                 o.put("y", num(c.y));
                 o.put("size", num(c.size));

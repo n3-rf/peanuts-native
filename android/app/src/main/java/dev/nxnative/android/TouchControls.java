@@ -141,7 +141,7 @@ final class TouchControls extends View {
     Runnable onTap;
     private final RectF bar = new RectF(), slider = new RectF();   // the control bar of the control tapped (editor.selected)
     private final RectF[] barBtn = new RectF[7];
-    private static final String[] BAR = {"−", "+", "Hide", "Reset", "Cancel", "OK", "Mode"};   // Mode: a stick's, named by the mode it has
+    private static final String[] BAR = {"−", "+", "Hide", "Reset", "Cancel", "OK", "Mode"};   // Mode: a stick's, named by the mode it has; the D-pad's style
     private final DashPathEffect dash = new DashPathEffect(new float[] {6 * getResources().getDisplayMetrics().density, 4 * getResources().getDisplayMetrics().density}, 0);
 
     private final long[] pressed = new long[ALL], prev = new long[ALL];
@@ -855,6 +855,7 @@ final class TouchControls extends View {
             case 4: editor.cancelBar(); break;
             case 6:
                 if (ControlsDoc.STICK.equals(editor.get(s).kind)) editor.nextMode(s);
+                else if (ControlsDoc.DPAD.equals(editor.get(s).kind)) editor.nextStyle(s);
                 else pressesDialog(name(editor.get(s)), editor.get(s).presses, got -> { if (editor.barOpen()) { editor.setPresses(s, got); relayout(); saveEdits(); } });
                 break;
             default: editor.okBar();
@@ -1170,7 +1171,7 @@ final class TouchControls extends View {
             }
             else if (kind[i] == DPAD) {
                 for (int k = 0; k < 4; k++) dir[k] = (pressed[i] & dirs[k]) != 0;
-                painter.dpad(c, cx[i], cy[i], r[i], dir, rgb);
+                painter.dpad(c, cx[i], cy[i], r[i], dir, rgb, ControlsDoc.CROSS.equals(list.get(src[i]).style));
             } else if (kind[i] == HOME || kind[i] == CAPTURE) painter.icon(c, cx[i], cy[i], r[i], kind[i] == HOME, held[i], rgb);
             else painter.button(c, list.get(src[i]).id, cx[i], cy[i], r[i], label[i], shape[i] == SHAPE_SHOULDER, pressed[i] != 0, rgb);
         }
@@ -1243,7 +1244,7 @@ final class TouchControls extends View {
     }
 
     /**
-     * The control bar of the control tapped: its name, Size (−, the slider from 0.5× to 4.0×, +), then (a stick) its Mode, Hide, Reset, Cancel and OK. At the top of the view, or at its
+     * The control bar of the control tapped: its name, Size (−, the slider from 0.5× to 4.0×, +), then (a stick) its Mode or (the D-pad) Round / Cross, Hide, Reset, Cancel and OK. At the top of the view, or at its
      * bottom when the control sits in the top half. Returns where the hint line goes
      */
     private float drawBar(Canvas c, float u) {
@@ -1270,15 +1271,15 @@ final class TouchControls extends View {
         fill.setColor(Color.argb(120, 255, 255, 255)); c.drawRoundRect(slider, 3 * u, 3 * u, fill);
         fill.setColor(Color.rgb(255, 210, 60)); rect.set(slider.left, slider.top, tx0, slider.bottom); c.drawRoundRect(rect, 3 * u, 3 * u, fill);
         c.drawCircle(tx0, slider.centerY(), 10 * u, fill);
-        boolean st = ControlsDoc.STICK.equals(ctl.kind), bt = ControlsDoc.BUTTON.equals(ctl.kind);   // a stick's bar has its Mode first (a tap: the next), a button's Presses
-        int[] row = st || bt ? new int[] {6, 2, 3, 4, 5} : new int[] {2, 3, 4, 5};
+        boolean st = ControlsDoc.STICK.equals(ctl.kind), bt = ControlsDoc.BUTTON.equals(ctl.kind), dp = ControlsDoc.DPAD.equals(ctl.kind);   // a stick's bar has
+        int[] row = st || bt || dp ? new int[] {6, 2, 3, 4, 5} : new int[] {2, 3, 4, 5};   // its Mode first (a tap: the next), a button's Presses, the D-pad's style
         float y2 = y1 + rowH + pad, bwn = (bw - 2 * pad - (row.length - 1) * gap) / row.length;
-        if (!st && !bt) barBtn[6].setEmpty();
+        if (!st && !bt && !dp) barBtn[6].setEmpty();
         for (int k = 0; k < row.length; k++) {
             int b = row[k];
             float x = left + pad + k * (bwn + gap);
             barBtn[b].set(x, y2, x + bwn, y2 + rowH);
-            String lb = b == 6 ? (st ? STICK_NAMES[StickFloat.mode(ctl.mode)] : "Presses") : b == 2 && ctl.id.startsWith("extra") ? "Remove" : BAR[b];   // a button of your own goes
+            String lb = b == 6 ? (st ? STICK_NAMES[StickFloat.mode(ctl.mode)] : dp ? (ControlsDoc.CROSS.equals(ctl.style) ? "Cross" : "Round") : "Presses") : b == 2 && ctl.id.startsWith("extra") ? "Remove" : BAR[b];   // a button of your own goes
             drawButton(c, barBtn[b], lb, b == 5 ? 2 : 0, u);
         }
         return top > m ? m + 22 * u : bar.bottom + 22 * u;
