@@ -382,7 +382,7 @@ typedef struct vka_img {
     uint32_t smap_n;   // PEANUTS: its entries in the serial map (vka_smap.h vksm_del_im), under g_tmu
     // PEANUTS: its views' own epoch (vka_tex.c views_retired): raised when its VkImage is swapped in place (it stays alive, its old views go), which the recording
     // memos check beside the global g_tgen; in the struct's tail padding (the size below is unchanged)
-    _Atomic uint32_t vgen;
+    _Atomic uint32_t vepoch;
 } vka_img;
 // The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) leave these as they were: the sizes and the offset below are
 // the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers

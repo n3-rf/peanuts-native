@@ -272,25 +272,31 @@ void vka_tex_alias_stats(char *b, size_t n) {
 static vksm_epochs g_tmap_gen;
 static _Atomic uint32_t g_tgen, *g_tver, *g_sver;   // the recording thread's view memo: see unref_locked
 static _Atomic uint8_t *g_tisbuf;                   // per texture ID: registered as a buffer texture (vka_tex_id_is_buffer)
+// PEANUTS: what expires the memos, counted for the `texture memo:` line (vka_tex_memo_stats, every 300 frames): raises of the global epoch by cause (0 a swap of a
+// level child or parent or with DM_VK_TEX_MEMO_IMGEN=0, 1 an image freed: unref_locked, 2 its serial map entries dropped: map_del_im, 3 a pool finalized), swaps
+// that raised their image's own epoch, and vka_tex_id_view_rec's hits and misses
+enum { TG_SWAP, TG_FREE, TG_MAPDEL, TG_POOL, TG_N };
+static _Atomic uint64_t g_tg_n[TG_N], g_tg_img, g_vm_hit, g_vm_miss;
+#define TGEN_BUMP(c) do { atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release); atomic_fetch_add_explicit(&g_tg_n[c], 1, memory_order_relaxed); } while (0)
 // PEANUTS: an image swapped in place (a new VkImage behind the same vka_img: resolution scale, memory of its own, soft harden, storage upgrade, rebase, a new view
 // start) retires the views of that image only. Until 2026-12-13 each such swap raised g_tgen, the global epoch, so the recording memos of every texture ID expired
 // and the frame's later draws took id_view's slow path for all their textures: Zelda BOTW at x1.25 makes ~24 new render targets about 4 times a second, each
 // scaled up at its first draw, and those frames cost the replay 40-80 ms of CPU instead of 10-12 (log 2026-12-13 001024). The image itself stays alive through
-// a swap, so its own epoch (im->vgen) is enough; a memo entry reads it only after g_tgen matched (an image freed since raised g_tgen: unref_locked, map_del_im,
+// a swap, so its own epoch (im->vepoch) is enough; a memo entry reads it only after g_tgen matched (an image freed since raised g_tgen: unref_locked, map_del_im,
 // a pool drop). DM_VK_TEX_MEMO_IMGEN=0 (live): the global epoch as before
 static inline void views_retired(vka_img *im) {
-    if (VKA_ENV("DM_VK_TEX_MEMO_IMGEN", 1) && !im->nkids && !im->par) atomic_fetch_add_explicit(&im->vgen, 1, memory_order_release);   // (level children's memo entries name the child: the global epoch for those)
-    else atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+    if (VKA_ENV("DM_VK_TEX_MEMO_IMGEN", 1) && !im->nkids && !im->par) { atomic_fetch_add_explicit(&im->vepoch, 1, memory_order_release); atomic_fetch_add_explicit(&g_tg_img, 1, memory_order_relaxed); }   // (level children's memo entries name the child: the global epoch for those)
+    else TGEN_BUMP(TG_SWAP);
 }
-static inline int vg_ok(const vka_img *im, uint32_t vg) { return !im || atomic_load_explicit(&((vka_img *)im)->vgen, memory_order_acquire) == vg; }
-static inline uint32_t vg_of(const vka_img *im) { return im ? atomic_load_explicit(&((vka_img *)im)->vgen, memory_order_acquire) : 0; }
-static _Thread_local uint32_t t_view_vg;   // id_view: im->vgen read before its view was made (vka_tex_id_view_rec's memo entry)
+static inline int vg_ok(const vka_img *im, uint32_t vg) { return !im || atomic_load_explicit(&((vka_img *)im)->vepoch, memory_order_acquire) == vg; }
+static inline uint32_t vg_of(const vka_img *im) { return im ? atomic_load_explicit(&((vka_img *)im)->vepoch, memory_order_acquire) : 0; }
+static _Thread_local uint32_t t_view_vg;   // id_view: im->vepoch read before its view was made (vka_tex_id_view_rec's memo entry)
 static smap_ent *map_get(uint64_t s) { return vksm_get(&g_smap, s); }
 static void map_put(uint64_t s, vka_img *im) { vksm_put(&g_smap, s, im); }   // (no memory for a new key: the texture has no entry, so its next lookup makes its image again; the old image goes when its refs do)
 static void map_del(uint64_t s) {   // PEANUTS(upstream-candidate)
     vksm_del_scoped(&g_smap, g_tmap_gen, s);
 }
-static void map_del_im(vka_img *im) { if (im && vksm_del_im(&g_smap, im)) atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release); }
+static void map_del_im(vka_img *im) { if (im && vksm_del_im(&g_smap, im)) TGEN_BUMP(TG_MAPDEL); }
 static int cpuw_take(uint64_t s, int add) {   // add: insert; else: remove and say whether it was there
     if (add) { vksm_put(&g_cpuw, s, NULL); return 0; }
     return vksm_del(&g_cpuw, s);
@@ -336,7 +342,7 @@ static void relist_forget_locked(vka_img *im) {   // im is freed: its entries go
 }
 static void unref_locked(vka_img *im) {
     if (--im->refs) return;
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);   // PEANUTS(upstream-candidate): dropping a reference to a live image does not retire its views
+    TGEN_BUMP(TG_FREE);   // PEANUTS(upstream-candidate): dropping a reference to a live image does not retire its views
     if (g_lrz_prev == im) g_lrz_prev = NULL;   // PEANUTS: (vka_lrz_touch)
     if (im->linger) { for (int i = 0; i < g_nlinger; i++) if (g_linger[i] == im) { g_linger[i] = g_linger[--g_nlinger]; break; } im->linger = 0; }   // PEANUTS: (an evicted lingering image)
     map_del_im(im);
@@ -2761,7 +2767,7 @@ void vka_tex_drop_pool(const void *pool) {
     if (g_ifam.n) vkif_drop_pool(&g_ifam, (uint64_t)(uintptr_t)pool);   // image families: the pool's descriptions
     // PEANUTS: once per finalized pool, also when every image in it is held and nothing was evicted: a memo hit skips treg_dead, so a registration in the dead pool
     // would keep its cached view instead of the null view
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+    TGEN_BUMP(TG_POOL);
     pthread_mutex_unlock(&g_tmu);
     if (ndrop) {
         VLOG("finalized pool %p: evicted %d images (%.1f MiB freed)", pool, ndrop, bytes_dropped / 1048576.0);
@@ -4364,8 +4370,10 @@ VkImageView vka_tex_id_view_rec(int id, VkCommandBuffer cb, uint8_t dim, int sto
     if (vm_hit(m, id, dim)) {
         if (m->im) { m->im->last_frame = vka_frame(); m->im->last_fence = vka_fence_last(); }
         if (actual) *actual = m->fmt;   // PEANUTS
+        atomic_fetch_add_explicit(&g_vm_hit, 1, memory_order_relaxed);   // PEANUTS: (vka_tex_memo_stats)
         return m->v;
     }
+    atomic_fetch_add_explicit(&g_vm_miss, 1, memory_order_relaxed);   // PEANUTS: (vka_tex_memo_stats)
     uint32_t gen = atomic_load_explicit(&g_tgen, memory_order_acquire), ver = g_tver ? atomic_load_explicit(&g_tver[id], memory_order_acquire) : 0;
     vksm_stamp stamp = {0}; VkFormat fmt = VK_FORMAT_UNDEFINED; vka_img *im = NULL; VkImageView v = id_view(id, cb, dim, 0, &im, VK_FORMAT_UNDEFINED, &fmt, &stamp);   // PEANUTS(upstream-candidate)
     if (im) { im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
@@ -5516,4 +5524,21 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
              done ? how : "nothing readable", done ? "" : ": zeros");
     if (im) vka_tex_drop(im);
 }
+// PEANUTS: the `texture memo:` line of the replay statistics (vka_exec.c, every 300 frames): what expired the recording memos per frame (TGEN_BUMP above) and the view memo's hit rate
+void vka_tex_memo_stats(char *b, size_t n, double frames) {
+    static uint64_t p[TG_N], pimg, phit, pmiss;
+    if (!n) return; b[0] = 0;
+    if (frames <= 0) return;
+    uint64_t c[TG_N]; for (int i = 0; i < TG_N; i++) c[i] = atomic_load_explicit(&g_tg_n[i], memory_order_relaxed);
+    uint64_t img = atomic_load_explicit(&g_tg_img, memory_order_relaxed), hit = atomic_load_explicit(&g_vm_hit, memory_order_relaxed), miss = atomic_load_explicit(&g_vm_miss, memory_order_relaxed);
+    uint64_t dh = hit - phit, dm = miss - pmiss;
+    snprintf(b, n, "texture memo per frame: global expiries %.2f (swaps %.2f, images freed %.2f, map entries dropped %.2f, pools finalized %.2f), swaps of one image only %.2f (DM_VK_TEX_MEMO_IMGEN); "
+                   "view memo hits %.0f, misses %.0f (%.1f %% hits)",
+             (double)(c[0] - p[0] + c[1] - p[1] + c[2] - p[2] + c[3] - p[3]) / frames, (c[0] - p[0]) / frames, (c[1] - p[1]) / frames, (c[2] - p[2]) / frames, (c[3] - p[3]) / frames,
+             (img - pimg) / frames, dh / frames, dm / frames, dh + dm ? 100.0 * (double)dh / (double)(dh + dm) : 0.0);
+    for (int i = 0; i < TG_N; i++) p[i] = c[i];
+    pimg = img; phit = hit; pmiss = miss;
+}
+
 #endif
+
