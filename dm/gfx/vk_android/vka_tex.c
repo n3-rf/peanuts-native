@@ -272,6 +272,19 @@ void vka_tex_alias_stats(char *b, size_t n) {
 static vksm_epochs g_tmap_gen;
 static _Atomic uint32_t g_tgen, *g_tver, *g_sver;   // the recording thread's view memo: see unref_locked
 static _Atomic uint8_t *g_tisbuf;                   // per texture ID: registered as a buffer texture (vka_tex_id_is_buffer)
+// PEANUTS: an image swapped in place (a new VkImage behind the same vka_img: resolution scale, memory of its own, soft harden, storage upgrade, rebase, a new view
+// start) retires the views of that image only. Until 2026-12-13 each such swap raised g_tgen, the global epoch, so the recording memos of every texture ID expired
+// and the frame's later draws took id_view's slow path for all their textures: Zelda BOTW at x1.25 makes ~24 new render targets about 4 times a second, each
+// scaled up at its first draw, and those frames cost the replay 40-80 ms of CPU instead of 10-12 (log 2026-12-13 001024). The image itself stays alive through
+// a swap, so its own epoch (im->vgen) is enough; a memo entry reads it only after g_tgen matched (an image freed since raised g_tgen: unref_locked, map_del_im,
+// a pool drop). DM_VK_TEX_MEMO_IMGEN=0 (live): the global epoch as before
+static inline void views_retired(vka_img *im) {
+    if (VKA_ENV("DM_VK_TEX_MEMO_IMGEN", 1) && !im->nkids && !im->par) atomic_fetch_add_explicit(&im->vgen, 1, memory_order_release);   // (level children's memo entries name the child: the global epoch for those)
+    else atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+}
+static inline int vg_ok(const vka_img *im, uint32_t vg) { return !im || atomic_load_explicit(&((vka_img *)im)->vgen, memory_order_acquire) == vg; }
+static inline uint32_t vg_of(const vka_img *im) { return im ? atomic_load_explicit(&((vka_img *)im)->vgen, memory_order_acquire) : 0; }
+static _Thread_local uint32_t t_view_vg;   // id_view: im->vgen read before its view was made (vka_tex_id_view_rec's memo entry)
 static smap_ent *map_get(uint64_t s) { return vksm_get(&g_smap, s); }
 static void map_put(uint64_t s, vka_img *im) { vksm_put(&g_smap, s, im); }   // (no memory for a new key: the texture has no entry, so its next lookup makes its image again; the old image goes when its refs do)
 static void map_del(uint64_t s) {   // PEANUTS(upstream-candidate)
@@ -1712,7 +1725,7 @@ static int img_rebase(vka_img *im, uint32_t base, VkCommandBuffer cb) {
                                                                                                                            // at its img_destroy: a finer start is tried again once enough is free)
     free(n);
     vka_after(vka_fence_last() + 1, img_destroy, old);
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);   // PEANUTS: the old views go with old (img_destroy above): the recording memo must not hand them out again
+    views_retired(im);   // PEANUTS: the old views go with old (img_destroy above): the recording memo must not hand them out again
     vka_img_barrier(cb, im->img, im->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     unsigned nid = redirty_ids(im);
     if (g_rebase++ < 32) VLOG("sparse texture serial %llu %ux%u format %#x: levels %u+%u → %u+%u (%.1f → %.1f MiB of image memory, %u texture IDs written again)", (unsigned long long)im->serial, im->d.width, im->d.height,
@@ -1728,7 +1741,7 @@ static void sparse_refresh(vka_img *im, VkCommandBuffer cb) {
     if (vmin != im->vmin) {   // the views start elsewhere: the texture IDs that name it are written again
         if (g_rebase < 32) VLOG("sparse texture serial %llu %ux%u format %#x: sampled from level %u (was %u)", (unsigned long long)im->serial, im->d.width, im->d.height, im->d.format, vmin, im->vmin);
         im->vmin = vmin; redirty_ids(im);
-        atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);   // PEANUTS: views now start at another level (view_of cuts at im->vmin): the memo's views of the old range expire
+        views_retired(im);   // PEANUTS: views now start at another level (view_of cuts at im->vmin): the memo's views of the old range expire
     }
     // A new image (rebase): its barrier and its whole upload in the upload batch when cb is the replay's (nothing recorded before reads the new image)
     if (im->d.target != NVN_TEXTURE_TARGET_3D && (b < im->base || b >= im->base + 2)) {
@@ -1834,7 +1847,7 @@ static int img_own(vka_img *im, VkCommandBuffer cb) {   // caller holds g_tmu; 1
     n->img = oi; n->m = om; n->views = ov; n->bytes = 0;
     if (im->holds) { n->zold = im->zold; im->zold = n; }   // (a holder may read im->img unlocked: the old image stays until it lets go, vka_tex_drop)
     else vka_after(vka_fence_last() + 1, img_destroy, n);   // (after the submission being recorded, which may hold commands that read it)
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+    views_retired(im);
     unsigned nid = redirty_ids(im);
     vka_imem_zowned();
     if (g_zown++ < 16) VLOG("zero-shared image serial %llu %ux%u layers %u format %#x: memory of its own at its first write (%.1f MiB, frame %llu, %u texture IDs written again)", (unsigned long long)im->serial,
@@ -2031,7 +2044,7 @@ static int soft_harden(vka_img *im, VkCommandBuffer cb, const char *why) {
     if (im->holds) { n->zold = im->zold; im->zold = n; }   // (a holder may read im->img unlocked: the old image stays until it lets go, vka_tex_drop)
     else vka_after(vka_fence_last() + 1, img_destroy, n);   // (after the submission being recorded, which may hold commands that read it)
     im->soft = 0; g_soft_n--; g_soft_bytes -= im->soft_saved; g_soft_whole++;
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+    views_retired(im);
     unsigned nid = redirty_ids(im);
     vka_img_barrier(rc, im->img, im->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     if (im->track) upload_tracked(im, &t, rc); else upload_fill(im, &t, rc);
@@ -4072,7 +4085,7 @@ static int img_swap_in(vka_img *im, vka_img *n, VkCommandBuffer cb) {
     if (im->holds) { n->zold = im->zold; im->zold = n; }
     else vka_after(vka_fence_last() + 1, img_destroy, n);
     // Views made of the old image are gone with it: the recording memo (g_tgen) and the registered pool slots that name the image are made again
-    atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+    views_retired(im);
     int named = (int)redirty_ids(im);   // PEANUTS(upstream-candidate)
     return named;
 }
@@ -4329,17 +4342,17 @@ int vka_tex_id_in_pass(int id) {
     pthread_mutex_unlock(&g_tmu);
     return r;
 }
-typedef struct { int id; uint8_t dim; uint32_t ver, gen; vka_img *im; VkImageView v; VkFormat fmt; vksm_stamp stamp; } vmemo;   // PEANUTS: keep the view's resolved format with its handle
+typedef struct { int id; uint8_t dim; uint32_t ver, gen; vka_img *im; VkImageView v; VkFormat fmt; vksm_stamp stamp; uint32_t vg; } vmemo;   // PEANUTS: vg (views_retired)   // PEANUTS: keep the view's resolved format with its handle
 static vmemo g_vm[8192];   // PEANUTS
 static inline vmemo *vm_slot(int id, uint8_t dim) { return &g_vm[(((unsigned)id * 2654435761u) ^ ((unsigned)dim * 40503u)) & 8191]; }   // PEANUTS
 static inline int vm_hit(const vmemo *m, int id, uint8_t dim) {
-    return m->id == id && m->dim == dim && g_tver && m->ver == atomic_load_explicit(&g_tver[id], memory_order_acquire) && m->gen == atomic_load_explicit(&g_tgen, memory_order_acquire) && vksm_stamp_valid(g_tmap_gen, m->stamp) && !in_fb(m->im);   // PEANUTS(upstream-candidate)
+    return m->id == id && m->dim == dim && g_tver && m->ver == atomic_load_explicit(&g_tver[id], memory_order_acquire) && m->gen == atomic_load_explicit(&g_tgen, memory_order_acquire) && vksm_stamp_valid(g_tmap_gen, m->stamp) && vg_ok(m->im, m->vg) && !in_fb(m->im);   // PEANUTS(upstream-candidate)
 }
 int vka_tex_id_in_pass_rec(int id, uint8_t dim) {
     if (!g_nfb || id <= 0) return 0;
     if (id < (1 << 20) && VKA_ENV("DM_VK_TEX_MEMO", 1)) {
         const vmemo *m = vm_slot(id, dim);
-        if (m->id == id && m->dim == dim && g_tver && m->ver == atomic_load_explicit(&g_tver[id], memory_order_acquire) && m->gen == atomic_load_explicit(&g_tgen, memory_order_acquire) && vksm_stamp_valid(g_tmap_gen, m->stamp) && m->im)   // PEANUTS(upstream-candidate)
+        if (m->id == id && m->dim == dim && g_tver && m->ver == atomic_load_explicit(&g_tver[id], memory_order_acquire) && m->gen == atomic_load_explicit(&g_tgen, memory_order_acquire) && vksm_stamp_valid(g_tmap_gen, m->stamp) && m->im && vg_ok(m->im, m->vg))   // PEANUTS(upstream-candidate)
             return in_fb(m->im) ? (m->im->f.kind >= 3 ? 2 : 1) : 0;
     }
     return vka_tex_id_in_pass(id);
@@ -4356,7 +4369,7 @@ VkImageView vka_tex_id_view_rec(int id, VkCommandBuffer cb, uint8_t dim, int sto
     uint32_t gen = atomic_load_explicit(&g_tgen, memory_order_acquire), ver = g_tver ? atomic_load_explicit(&g_tver[id], memory_order_acquire) : 0;
     vksm_stamp stamp = {0}; VkFormat fmt = VK_FORMAT_UNDEFINED; vka_img *im = NULL; VkImageView v = id_view(id, cb, dim, 0, &im, VK_FORMAT_UNDEFINED, &fmt, &stamp);   // PEANUTS(upstream-candidate)
     if (im) { im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
-    if (v && im && g_tver && !in_fb(im) && !relist_im_pending(im)) *m = (vmemo){id, dim, ver, gen, im, v, fmt, stamp};   // PEANUTS (not while its image waits to be remade: relist_im_pending)
+    if (v && im && g_tver && !in_fb(im) && !relist_im_pending(im)) *m = (vmemo){id, dim, ver, gen, im, v, fmt, stamp, t_view_vg};   // PEANUTS (not while its image waits to be remade: relist_im_pending)
     if (actual) *actual = fmt;   // PEANUTS
     return v;
 }
@@ -4372,7 +4385,7 @@ int vka_tex_id_pending_rec(int id, uint8_t dim) {   // 0 at once when the memo h
 }
 // PEANUTS begin: per-submission premake memo for DM_VK_TABLE_PREMAKE (vka_draw.c make_images). Once (id, dim) has been confirmed non-pending, slotted, and stamped
 // last_frame/last_fence in submission sub, subsequent draws in the same submission skip vka_tex_id_pending_rec / vka_tex_id_view_rec while its registration and image epochs hold
-typedef struct { uint64_t sub; int id; uint8_t dim; uint32_t ver, gen; vksm_stamp stamp; } pmemo;
+typedef struct { uint64_t sub; int id; uint8_t dim; uint32_t ver, gen; vksm_stamp stamp; vka_img *im; uint32_t vg; } pmemo;   // PEANUTS: im, vg (views_retired): the vmemo entry it was confirmed from
 static pmemo g_pm[4096];
 int vka_tex_id_premake_rec(int id, VkCommandBuffer cb, uint8_t dim, int dry, uint64_t sub) {
     if (id <= 0 || id >= (1 << 20) || !g_tver || !VKA_ENV("DM_VK_TEX_MEMO", 1)) {
@@ -4382,22 +4395,22 @@ int vka_tex_id_premake_rec(int id, VkCommandBuffer cb, uint8_t dim, int dry, uin
     }
     uint32_t gen = atomic_load_explicit(&g_tgen, memory_order_acquire), ver = atomic_load_explicit(&g_tver[id], memory_order_acquire);
     pmemo *p = &g_pm[((unsigned)id * 7u + dim) & 4095];
-    if (p->sub == sub && p->id == id && p->dim == dim && p->ver == ver && p->gen == gen && vksm_stamp_valid(g_tmap_gen, p->stamp)) return 0;
+    if (p->sub == sub && p->id == id && p->dim == dim && p->ver == ver && p->gen == gen && vksm_stamp_valid(g_tmap_gen, p->stamp) && vg_ok(p->im, p->vg)) return 0;
     vmemo *m = vm_slot(id, dim);
     if (vm_hit(m, id, dim)) {
         if (m->im) { m->im->last_frame = vka_frame(); m->im->last_fence = vka_fence_last(); }
-        *p = (pmemo){sub, id, dim, ver, gen, m->stamp};
+        *p = (pmemo){sub, id, dim, ver, gen, m->stamp, m->im, m->vg};
         return 0;
     }
     if (vka_tex_id_pending(id)) {
         if (dry) return 1;
         vka_tex_id_view_rec(id, cb, dim, 0, NULL);
-        if (vm_hit(m, id, dim)) *p = (pmemo){sub, id, dim, ver, gen, m->stamp};
+        if (vm_hit(m, id, dim)) *p = (pmemo){sub, id, dim, ver, gen, m->stamp, m->im, m->vg};
         return 1;
     }
     if (dry) {
         vka_tex_id_view_rec(id, cb, dim, 0, NULL);
-        if (vm_hit(m, id, dim)) *p = (pmemo){sub, id, dim, ver, gen, m->stamp};
+        if (vm_hit(m, id, dim)) *p = (pmemo){sub, id, dim, ver, gen, m->stamp, m->im, m->vg};
     }
     return 0;
 }
@@ -4825,6 +4838,7 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
         if (rv == im->f.vk || rv == raw_unorm_twin(im->f.vk)) rv = VK_FORMAT_UNDEFINED;
         if ((rv != VK_FORMAT_UNDEFINED || atomic_load_explicit(&g_rl_npend, memory_order_relaxed)) && relist_on()) { pthread_mutex_lock(&g_tmu); relist_step(im, cb, rv); pthread_mutex_unlock(&g_tmu); }
     }
+    t_view_vg = vg_of(im);   // PEANUTS: before the view is made (a swap after this read leaves the memo entry stale, never wrong: views_retired)
     VkImageView vw = view_of(&e, im, vt, storage, ovr, strict, actual);   // PEANUTS
     // The pool table's slot: the texture's own view ("What each slot of the pool tables holds"), written only when it changes
     VkImageView sv = VK_NULL_HANDLE; int bind_view = VKA_ENV("DM_VK_POOL_SLOT_BIND", 0) != 0;
@@ -5007,7 +5021,7 @@ VkSampler vka_samp_id_rec(int id, VkFormat fmt) {
     return s;
 }
 // PEANUTS: combined image+sampler descriptor memo for the recording thread (avoids separate buffer check, view lookup, frame/fence queries, and sampler lookup on cache hit)
-typedef struct { int tid, sid; uint8_t dim; uint32_t tver, sver, gen; vka_img *im; VkImageView v; VkSampler s; vksm_stamp stamp; } ismemo;
+typedef struct { int tid, sid; uint8_t dim; uint32_t tver, sver, gen; vka_img *im; VkImageView v; VkSampler s; vksm_stamp stamp; uint32_t vg; } ismemo;   // PEANUTS: vg (views_retired)
 static ismemo g_ism[4096];
 int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s) {
     if (tid <= 0 || tid >= (1 << 20) || sid < 0 || sid >= 4096 * 8) return 0;   // PEANUTS(upstream-candidate): 32,768 sampler IDs, every pool's span (bindless_init_once)
@@ -5018,7 +5032,7 @@ int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint
     uint32_t tver = use_memo ? atomic_load_explicit(&g_tver[tid], memory_order_acquire) : 0;
     uint32_t sver = (use_memo && sid) ? atomic_load_explicit(&g_sver[sid], memory_order_acquire) : 0;
     if (use_memo && m->tid == tid && m->sid == sid && m->dim == dim && m->tver == tver && m->sver == sver && m->gen == gen &&
-        vksm_stamp_valid(g_tmap_gen, m->stamp) && !in_fb(m->im)) {   // PEANUTS(upstream-candidate)
+        vksm_stamp_valid(g_tmap_gen, m->stamp) && vg_ok(m->im, m->vg) && !in_fb(m->im)) {   // PEANUTS(upstream-candidate)
         if (m->im->last_frame != frame) m->im->last_frame = frame;
         if (m->im->last_fence != fence) m->im->last_fence = fence;
         *out_v = m->v; *out_s = m->s;
@@ -5031,8 +5045,8 @@ int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint
     if (!s) s = vka_samp_default();
     if (use_memo) {
         const vmemo *vm = vm_slot(tid, dim);
-        if (vm->id == tid && vm->dim == dim && vm->ver == tver && vm->gen == gen && vm->im && !in_fb(vm->im))
-            *m = (ismemo){tid, sid, dim, tver, sver, gen, vm->im, v, s, vm->stamp};   // PEANUTS(upstream-candidate)
+        if (vm->id == tid && vm->dim == dim && vm->ver == tver && vm->gen == gen && vm->im && vg_ok(vm->im, vm->vg) && !in_fb(vm->im))   // PEANUTS: vg (views_retired)
+            *m = (ismemo){tid, sid, dim, tver, sver, gen, vm->im, v, s, vm->stamp, vm->vg};   // PEANUTS(upstream-candidate)
     }
     *out_v = v; *out_s = s;
     return 1;
