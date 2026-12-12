@@ -1089,6 +1089,12 @@ final class TouchControls extends View {
         int act = e.getActionMasked();
         long now = e.getEventTime();
         if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
+            if (available && rule.touchAfterPad(mode)) {   // Auto, hidden by a controller: this touch brings them back and counts, pressing what it lands on
+                rule.wake(now);
+                note("on-screen controls shown again by a touch after a controller (Auto)");
+                tell();
+                apply();   // the host takes the controls again before this touch goes on to it below
+            }
             if (rule.down(now) && wouldShow()) {   // hidden after no touch: this touch only brings them back, and goes nowhere until it lifts
                 dropped.add(e.getPointerId(e.getActionIndex()));
                 note("on-screen controls shown again by a touch");

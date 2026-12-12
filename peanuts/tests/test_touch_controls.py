@@ -123,6 +123,14 @@ class Wiring(unittest.TestCase):
         self.assertIn('(s.active == null ? e.remove(gameKey) : e.putString(gameKey, s.active.write())).commit();', t)
         self.assertIn('(others == null ? e.remove(Presets.key(titleId)) : e.putString(Presets.key(titleId), others)).commit();', t)
 
+    def test_auto_touch_after_a_controller(self):
+        t = VIEW.read_text(encoding='utf-8')
+        # Auto, hidden by a controller: a finger down brings them back first (the host takes the controls again, apply), and the same event goes on to the host
+        # below, so it presses what it lands on (one tap, not two); a controller's next press hides them again (setGamepad)
+        down = t.index('if (available && rule.touchAfterPad(mode)) {')
+        self.assertLess(down, t.index('if (rule.down(now) && wouldShow()) {'))
+        self.assertLess(t.index('apply();   // the host takes the controls again before this touch goes on to it below', down), t.index('send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));', down))
+
     def test_companion_pad_never_writes_over_the_touch_controls(self):
         # the companion's virtual pad has its own HID source; dm_input_set is the on-screen controls' whole state, and the companion writing it let go of a button
         # held on them (0.2.1: MK8D, A held, the game let go after a few seconds while the controls drew it held). dm/host/tests/t_hid.c t_touch_hold_companion checks the merge
