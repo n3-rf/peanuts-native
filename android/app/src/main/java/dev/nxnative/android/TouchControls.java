@@ -936,12 +936,20 @@ final class TouchControls extends View {
         body.row(dev.peanuts.ui.Sheet.slider(getContext(), "Opacity", OPACITY_NAMES, Float.isNaN(c.opacity) ? 0 : Math.round(c.opacity * 10), "As the others", "100 %",
                 k -> { if (editor.barOpen()) { editor.setOpacity(s, k == 0 ? Float.NaN : k / 10f); invalidate(); } }));
         body.note("Color: " + (c.color == null ? "as the others" : c.color));
-        new dev.peanuts.ui.Sheet(getContext()).setTitle(title + ": look").setView(body)
+        android.app.AlertDialog sheet = new dev.peanuts.ui.Sheet(getContext()).setTitle(title + ": look").setView(body)
                 .setNeutralButton("Color", (d, b) -> TouchColors.pick(getContext(), title + ": color", c.color, "As the others",
                         hex -> { if (editor.barOpen()) { editor.setColor(s, hex); invalidate(); saveEdits(); } }))
                 .setPositiveButton("Done", null)
                 .setOnDismissListener(d -> { if (editor != null && editor.barOpen()) saveEdits(); invalidate(); })
                 .show();
+        android.view.Window w = sheet.getWindow();
+        if (w != null) {   // the game and the control stay clear while the slider moves: no blur or dim behind, the sheet at the edge away from the control
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            lp.setBlurBehindRadius(0);
+            lp.flags &= ~android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+            lp.gravity = (c.y > 0.5f ? android.view.Gravity.TOP : android.view.Gravity.BOTTOM) | android.view.Gravity.CENTER_HORIZONTAL;
+            w.setAttributes(lp);
+        }
     }
 
     /** The size slider: 0.5× at its left end, 4.0× at its right */

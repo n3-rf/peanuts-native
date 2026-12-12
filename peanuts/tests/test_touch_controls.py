@@ -153,6 +153,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('int rgb = ct.color != null ? Colors.rgb(ct.color) : Colors.fill(doc.look, ct.id, accent);', t)
         self.assertIn('painter.opacity = Float.isNaN(ct.opacity) ? opacity : ct.opacity;', t)
         self.assertIn('case 7: lookDialog(s); break;', t)
+        # the Look sheet leaves the game clear (no blur or dim behind it), so the slider's opacity is seen on the control while it moves
+        self.assertIn('lp.setBlurBehindRadius(0);', t)
         self.assertIn('"Buttons", "Colors", "Top"', t)
         self.assertIn('else if (k == T_COLORS) colorsDialog();', t)
         self.assertNotIn('Color.argb(alpha(0.35f), 0, 0, 0)', t)   # the fill before is gone
