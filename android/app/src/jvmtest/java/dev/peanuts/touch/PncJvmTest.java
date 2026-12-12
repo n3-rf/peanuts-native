@@ -84,7 +84,12 @@ public final class PncJvmTest {
             prefs.put("grid_size", 24);
             prefs.put("skin", "frost");
             prefs.put("spacing_x@landscape", 0.05f);
-            prefs.put(GameLayouts.key(GAME), layout(0.6f).write());
+            ControlsDoc own = layout(0.6f);   // a game's layout with a button's own look and a cross D-pad: both carried
+            for (ControlsDoc.Control c : own.screens.get(LAND)) {
+                if (c.id.equals("a")) { c.color = "#2EB88A"; c.opacity = 0.35f; }
+                if (c.id.equals("dpad")) c.style = ControlsDoc.CROSS;
+            }
+            prefs.put(GameLayouts.key(GAME), own.write());
             prefs.put("skin@" + GAME, "ice");
             prefs.put("opacity@" + GAME, 0.9f);
             prefs.put("mode@" + OTHER, 2);
@@ -107,6 +112,9 @@ public final class PncJvmTest {
             check(in.skins.keySet().equals(java.util.Set.of("frost", "ice")) && Arrays.equals(in.skins.get("frost").get("a.png"), PNG) && in.skins.get("frost").containsKey(SkinZip.MANIFEST),
                     "both skins in use, packed: " + in.skins.keySet());
             check("ARMSX2".equals(in.source.get("from")), "what it was converted from");
+            ControlsDoc.Control ga = null, gd = null;
+            for (ControlsDoc.Control c : in.games.get(GAME).screens.get(LAND)) { if (c.id.equals("a")) ga = c; if (c.id.equals("dpad")) gd = c; }
+            check(ga != null && "#2EB88A".equals(ga.color) && ga.opacity == 0.35f && gd != null && ControlsDoc.CROSS.equals(gd.style), "a button's own color and opacity, and the cross D-pad, carried");
 
             Map<String, Object> changed = new HashMap<>(prefs);
             changed.put("layout", layout(0.5f).write());   // one button moved

@@ -16,7 +16,8 @@ import dev.peanuts.ctl.Json;
  * exported file, the overall size and opacity) and one list of controls per screen shape. The shape key is TouchControls' (the view's size in steps of 40
  * units, "20x9"). Each control has its id, its kind, the Switch buttons it presses (buttons only), its centre as a fraction of the view, its size (0.5 to
  * 4.0 times its base radius), whether it is shown, for a stick which one and its mode, and for the D-pad its style (round, or cross: a "+"; written only
- * for a cross, and a style this version does not know is round). Unknown fields are ignored; a newer version is refused.
+ * for a cross, and a style this version does not know is round), and its own look over the layout's when it has one: its colour ("color", #RRGGBB) and
+ * opacity ("opacity", 0.1 to 1; written only when set). Unknown fields are ignored; a newer version is refused.
  * Pure Java (no Android): checked on the JVM (ControlsDocJvmTest). Stored in the touch_controls pref "layout".
  */
 public final class ControlsDoc {
@@ -25,6 +26,8 @@ public final class ControlsDoc {
     /** The most controls one screen sends to the host (input_map.h NXT_MAX) */
     public static final int HOST_MAX = 24;
     public static final float SIZE_MIN = 0.5f, SIZE_MAX = 4f;
+    /** A control's own opacity */
+    public static final float OPACITY_MIN = 0.1f;
 
     public static final String BUTTON = "button", DPAD = "dpad", STICK = "stick", HOME = "home", CAPTURE = "capture";
     public static final String[] MODES = {"fixed", "floating", "hidden", "swipe"};
@@ -40,6 +43,9 @@ public final class ControlsDoc {
     public static final class Control {
         public String id, kind, stick, mode;
         public String style;   // the D-pad only: ROUND or CROSS
+        /** Its own look: its fill (#RRGGBB) over the layout look's, its opacity (0.1 to 1) over the overall one; null and NaN: as the others */
+        public String color;
+        public float opacity = Float.NaN;
         public List<String> presses;   // buttons only
         public float x, y, size = 1;
         public boolean shown = true;
@@ -47,7 +53,7 @@ public final class ControlsDoc {
         public Control copy() {
             Control c = new Control();
             c.id = id; c.kind = kind; c.stick = stick; c.mode = mode; c.style = style; c.presses = presses == null ? null : new ArrayList<>(presses);
-            c.x = x; c.y = y; c.size = size; c.shown = shown;
+            c.x = x; c.y = y; c.size = size; c.shown = shown; c.color = color; c.opacity = opacity;
             return c;
         }
 
@@ -67,7 +73,7 @@ public final class ControlsDoc {
             Control c = (Control) o;
             return id.equals(c.id) && kind.equals(c.kind) && java.util.Objects.equals(stick, c.stick) && java.util.Objects.equals(mode, c.mode)
                     && java.util.Objects.equals(style, c.style) && java.util.Objects.equals(presses, c.presses) && x == c.x && y == c.y && size == c.size
-                    && shown == c.shown;
+                    && shown == c.shown && java.util.Objects.equals(color, c.color) && Float.compare(opacity, c.opacity) == 0;
         }
 
         @Override public int hashCode() { return id.hashCode(); }
@@ -84,6 +90,9 @@ public final class ControlsDoc {
     public Look look = new Look();
     /** Per screen shape, its controls; a shape that is missing takes the default for its orientation */
     public final Map<String, List<Control>> screens = new LinkedHashMap<>();
+
+    /** Whether text is a colour of the format: #RRGGBB, or #RRGGBBAA whose alpha is not used */
+    public static boolean isColor(String text) { return text != null && COLOR.matcher(text).matches(); }
 
     private static long bit(String press) { int i = Arrays.asList(PRESS).indexOf(press); return i < 0 ? 0 : 1L << i; }
 
@@ -229,6 +238,11 @@ public final class ControlsDoc {
                 c.mode = (String) md;
             }
             if (DPAD.equals(kind) && CROSS.equals(m.get("style"))) c.style = CROSS;
+            if (m.containsKey("color")) {
+                if (!(m.get("color") instanceof String) || !isColor((String) m.get("color"))) throw damaged("control " + id + " has a colour that is not a colour (" + m.get("color") + ")");
+                c.color = (String) m.get("color");
+            }
+            if (m.containsKey("opacity")) c.opacity = range(m.get("opacity"), OPACITY_MIN, 1f, "control " + id + " has an opacity outside 10 to 100 %");
             if (c.host() && ++host > HOST_MAX) throw damaged("screen " + screen + " has more than " + HOST_MAX + " controls");
             out.add(c);
         }
@@ -256,6 +270,8 @@ public final class ControlsDoc {
                 o.put("y", num(c.y));
                 o.put("size", num(c.size));
                 o.put("shown", c.shown);
+                if (c.color != null) o.put("color", c.color);
+                if (!Float.isNaN(c.opacity)) o.put("opacity", num(c.opacity));
                 cs.add(o);
             }
             sc.put(e.getKey(), Map.of("controls", cs));

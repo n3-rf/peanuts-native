@@ -99,8 +99,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (trying) {   // Try:', t)
     def test_look_and_colours(self):
         t = VIEW.read_text(encoding='utf-8')
-        # every control drawn by the painter in its colour from the layout's look; the editor's Colors button picks a preset or a saved design
-        self.assertIn('int rgb = Colors.fill(doc.look, list.get(src[i]).id, accent);', t)
+        # every control drawn by the painter in its own colour and opacity when it has them (its bar's Look), else its colour from the layout's look and the
+        # overall opacity; the editor's Colors button picks a preset or a saved design
+        self.assertIn('int rgb = ct.color != null ? Colors.rgb(ct.color) : Colors.fill(doc.look, ct.id, accent);', t)
+        self.assertIn('painter.opacity = Float.isNaN(ct.opacity) ? opacity : ct.opacity;', t)
+        self.assertIn('case 7: lookDialog(s); break;', t)
         self.assertIn('"Buttons", "Colors", "Top"', t)
         self.assertIn('else if (k == T_COLORS) colorsDialog();', t)
         self.assertNotIn('Color.argb(alpha(0.35f), 0, 0, 0)', t)   # the fill before is gone

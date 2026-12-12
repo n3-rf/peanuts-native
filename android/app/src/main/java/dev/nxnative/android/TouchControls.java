@@ -140,8 +140,8 @@ final class TouchControls extends View {
     /** Run when the preview (no game, no editor) is tapped: Settings' page opens the full-screen editor */
     Runnable onTap;
     private final RectF bar = new RectF(), slider = new RectF();   // the control bar of the control tapped (editor.selected)
-    private final RectF[] barBtn = new RectF[7];
-    private static final String[] BAR = {"−", "+", "Hide", "Reset", "Cancel", "OK", "Mode"};   // Mode: a stick's, named by the mode it has; the D-pad's style
+    private final RectF[] barBtn = new RectF[8];
+    private static final String[] BAR = {"−", "+", "Hide", "Reset", "Cancel", "OK", "Mode", "Look"};   // Mode: a stick's, named by the mode it has; the D-pad's style
     private final DashPathEffect dash = new DashPathEffect(new float[] {6 * getResources().getDisplayMetrics().density, 4 * getResources().getDisplayMetrics().density}, 0);
 
     private final long[] pressed = new long[ALL], prev = new long[ALL];
@@ -858,9 +858,33 @@ final class TouchControls extends View {
                 else if (ControlsDoc.DPAD.equals(editor.get(s).kind)) editor.nextStyle(s);
                 else pressesDialog(name(editor.get(s)), editor.get(s).presses, got -> { if (editor.barOpen()) { editor.setPresses(s, got); relayout(); saveEdits(); } });
                 break;
+            case 7: lookDialog(s); break;
             default: editor.okBar();
         }
         relayout(); saveEdits();
+    }
+
+    /** A control's own opacity in the Look sheet: As the others, then 10 to 100 % */
+    private static final String[] OPACITY_NAMES = {"As the others", "10 %", "20 %", "30 %", "40 %", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %"};
+
+    /**
+     * The bar's Look: the control's own opacity (a slider, drawn at once, so it can be blended into the game's picture) and its own colour (the swatches of
+     * Colors, or As the others), over the overall opacity and the colours for all games. Kept in the layout being edited; the bar's Cancel puts them back
+     */
+    private void lookDialog(int s) {
+        if (!(getContext() instanceof Activity)) return;
+        ControlsDoc.Control c = editor.get(s);
+        String title = name(c);
+        dev.peanuts.ui.Sheet.Body body = new dev.peanuts.ui.Sheet.Body(getContext());
+        body.row(dev.peanuts.ui.Sheet.slider(getContext(), "Opacity", OPACITY_NAMES, Float.isNaN(c.opacity) ? 0 : Math.round(c.opacity * 10), "As the others", "100 %",
+                k -> { if (editor.barOpen()) { editor.setOpacity(s, k == 0 ? Float.NaN : k / 10f); invalidate(); } }));
+        body.note("Color: " + (c.color == null ? "as the others" : c.color));
+        new dev.peanuts.ui.Sheet(getContext()).setTitle(title + ": look").setView(body)
+                .setNeutralButton("Color", (d, b) -> TouchColors.pick(getContext(), title + ": color", c.color, "As the others",
+                        hex -> { if (editor.barOpen()) { editor.setColor(s, hex); invalidate(); saveEdits(); } }))
+                .setPositiveButton("Done", null)
+                .setOnDismissListener(d -> { if (editor != null && editor.barOpen()) saveEdits(); invalidate(); })
+                .show();
     }
 
     /** The size slider: 0.5× at its left end, 4.0× at its right */
@@ -1162,7 +1186,9 @@ final class TouchControls extends View {
         boolean[] dir = new boolean[4];
         long[] dirs = {UP, RIGHT, DOWN, LEFT};
         for (int i = 0; i < n; i++) {
-            int rgb = Colors.fill(doc.look, list.get(src[i]).id, accent);
+            ControlsDoc.Control ct = list.get(src[i]);
+            int rgb = ct.color != null ? Colors.rgb(ct.color) : Colors.fill(doc.look, ct.id, accent);   // its own look over the layout's
+            painter.opacity = Float.isNaN(ct.opacity) ? opacity : ct.opacity;
             if (kind[i] == STICK) {
                 int s = stick[i];
                 boolean fl = floatId[s] >= 0;   // Floating and Hidden: drawn where the thumb came down from the touch-down on, also while its input waits
@@ -1244,7 +1270,7 @@ final class TouchControls extends View {
     }
 
     /**
-     * The control bar of the control tapped: its name, Size (−, the slider from 0.5× to 4.0×, +), then (a stick) its Mode or (the D-pad) Round / Cross, Hide, Reset, Cancel and OK. At the top of the view, or at its
+     * The control bar of the control tapped: its name, Size (−, the slider from 0.5× to 4.0×, +), then (a stick) its Mode or (the D-pad) Round / Cross, Look, Hide, Reset, Cancel and OK. At the top of the view, or at its
      * bottom when the control sits in the top half. Returns where the hint line goes
      */
     private float drawBar(Canvas c, float u) {
@@ -1272,7 +1298,7 @@ final class TouchControls extends View {
         fill.setColor(Color.rgb(255, 210, 60)); rect.set(slider.left, slider.top, tx0, slider.bottom); c.drawRoundRect(rect, 3 * u, 3 * u, fill);
         c.drawCircle(tx0, slider.centerY(), 10 * u, fill);
         boolean st = ControlsDoc.STICK.equals(ctl.kind), bt = ControlsDoc.BUTTON.equals(ctl.kind), dp = ControlsDoc.DPAD.equals(ctl.kind);   // a stick's bar has
-        int[] row = st || bt || dp ? new int[] {6, 2, 3, 4, 5} : new int[] {2, 3, 4, 5};   // its Mode first (a tap: the next), a button's Presses, the D-pad's style
+        int[] row = st || bt || dp ? new int[] {6, 7, 2, 3, 4, 5} : new int[] {7, 2, 3, 4, 5};   // its Mode first (a tap: the next), a button's Presses, the D-pad's style
         float y2 = y1 + rowH + pad, bwn = (bw - 2 * pad - (row.length - 1) * gap) / row.length;
         if (!st && !bt && !dp) barBtn[6].setEmpty();
         for (int k = 0; k < row.length; k++) {
