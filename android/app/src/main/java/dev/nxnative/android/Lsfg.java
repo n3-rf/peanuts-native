@@ -37,6 +37,11 @@ final class Lsfg {
     /** On or off for one game: its own (the game's page, the in-game panel), else Settings'. Only on / off is per game; the other three are for every game */
     static boolean on(Context c, String titleId) { return titleId == null ? on(c) : prefs(c).getBoolean(Prefs.gameKey("lsfg", titleId), on(c)); }
     static void on(Context c, String titleId, boolean v) { prefs(c).edit().putBoolean(titleId == null ? "lsfg" : Prefs.gameKey("lsfg", titleId), v).commit(); }
+    /** The shader set, per game as on / off is: true quality (lsfg-vk's v3.1: more detail in the generated frames, about four times the GPU time), false performance
+     *  (the default). The game's own (the game's page, the in-game panel), else Settings'. A Lossless.dll without the quality set keeps performance (the status says so) */
+    static boolean quality(Context c) { return prefs(c).getBoolean("lsfg_quality", false); }
+    static boolean quality(Context c, String titleId) { return titleId == null ? quality(c) : prefs(c).getBoolean(Prefs.gameKey("lsfg_quality", titleId), quality(c)); }
+    static void quality(Context c, String titleId, boolean v) { prefs(c).edit().putBoolean(titleId == null ? "lsfg_quality" : Prefs.gameKey("lsfg_quality", titleId), v).commit(); }
     static int multiplier(Context c) { return prefs(c).getInt("lsfg_mult", 2); }
     static int target(Context c) { return prefs(c).getInt("lsfg_target", 0); }
     /** Motion estimation resolution, % of the picture: 50 by default (at 1280x720 on an Adreno 740, 3x at the game's own 33 fps where 100 % was not worth one
@@ -106,6 +111,7 @@ final class Lsfg {
         env.add("DM_LSFG_MULT=" + multiplier(c));
         env.add("DM_LSFG_TARGET=" + target(c));
         env.add("DM_LSFG_FLOW=" + flow(c));
+        env.add("DM_LSFG_QUALITY=" + (quality(c, titleId) ? 1 : 0));
     }
 
     private static RadioGroup choice(Context c, int[] values, int current, String[] labels, java.util.function.IntConsumer pick) {
@@ -140,7 +146,7 @@ final class Lsfg {
         on.setChecked(on(c, titleId));
         on.setOnCheckedChangeListener((b, v) -> { on(c, titleId, v); vis.run(); apply.run(); });
         box.addView(on);
-        if (titleId != null) { TextView own = new TextView(c); own.setText("On or off is kept for this game. The other choices count for every game."); own.setTextSize(12); box.addView(own); }
+        if (titleId != null) { TextView own = new TextView(c); own.setText("On or off and the shaders are kept for this game. The other choices count for every game."); own.setTextSize(12); box.addView(own); }
         TextView st = new TextView(c);
         st.setText(status);
         st.setTextSize(12);
@@ -152,8 +158,11 @@ final class Lsfg {
         opts.addView(fixed);
         TextView l3 = new TextView(c); l3.setText("Motion estimation resolution (lower is faster)"); opts.addView(l3);
         opts.addView(choice(c, FLOWS, flow(c), new String[]{"25%", "50%", "75%", "100%"}, v -> { prefs(c).edit().putInt("lsfg_flow", v).commit(); apply.run(); }));
-        TextView mode = new TextView(c);   // Eden ports only the performance shader set (lossless_dll.h PerformanceShader); the quality set would need its own chain
-        mode.setText(dev.peanuts.smooth.DevView.panel(c, "Mode: performance (the only shader set Eden's LSFG uses)"));   // PEANUTS: Developer view off: player words
+        // The shader set (Banana Native's quality set, lsfg_chain.c): taken from the next frame, the chain is made again
+        TextView l4 = new TextView(c); l4.setText("Shaders"); opts.addView(l4);
+        opts.addView(choice(c, new int[]{0, 1}, quality(c, titleId) ? 1 : 0, new String[]{"Performance", "Quality"}, v -> { quality(c, titleId, v == 1); apply.run(); }));
+        TextView mode = new TextView(c);
+        mode.setText(dev.peanuts.smooth.DevView.panel(c, "Quality: more detail in the generated frames, about four times the GPU time"));   // PEANUTS: Developer view off: player words
         mode.setTextSize(12);
         opts.addView(mode);
         box.addView(opts);
@@ -164,6 +173,7 @@ final class Lsfg {
     static void push(Context c, String titleId) {
         boolean enabled = on(c, titleId);
         dev.peanuts.display.RunningDisplayMode.beforeFrameGeneration(c, enabled);   // PEANUTS: release the window request before enabling FG
+        Native.frameGenQuality(quality(c, titleId));   // (before the settings: a chain made at the next frame has the set already)
         Native.frameGenSet(enabled, multiplier(c), target(c), flow(c));
     }
 }

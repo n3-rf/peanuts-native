@@ -235,6 +235,8 @@ final class GameSettings {
             speed.add(track(recRows, Recommend.DRS, new Ui.Setting(a, "📏", "Dynamic resolution", v -> drs(a, g, again)).value(drsValue(Prefs.drs(a, id))).chevron(a)));
         if (BuildConfig.NX_LSFG)   // on / off for this game (Lsfg.on); its target, multiplier and motion estimation stay Settings' for every game
             speed.add(new Ui.Setting(a, "✨", "Frame generation", null).toggle(a, Lsfg.on(a, id), (b, on) -> Lsfg.on(a, id, on)).says("Adds frames between the game's own", "The game's own frames only"));
+        if (BuildConfig.NX_LSFG)   // PEANUTS: the shader set for this game (Lsfg.quality)
+            speed.add(new Ui.Setting(a, "✨", "Quality frames", null).toggle(a, Lsfg.quality(a, id), (b, q) -> Lsfg.quality(a, id, q)).says("Quality shaders: more detail, about four times the GPU time", "Performance shaders"));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", "GPU driver", v -> dev.peanuts.ui.DriverActivity.openForGame(a, g.titleId, g.name)).value(driverShort(a, id)).chevron(a)));   // PEANUTS: the full GPU driver page, scoped to this game
 
         // ---- Game options: the profile's own switches ----
