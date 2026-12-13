@@ -5,6 +5,12 @@ The files here are a C port of the Lossless Scaling frame generation (LSFG) of [
 [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk). Both are licensed GPL-3.0-or-later, and so is this folder: each file keeps its SPDX copyright lines
 (Eden Emulator Project 2026, lsfg-vk 2025). The full license text is [COPYING](COPYING).
 
+The quality shader set, the wavefront pass order, the kept pipelines with their cache file, the still-picture check and the GPU time of `lsfg_chain.c`,
+`lsfg_dll.c`, `lsfg.h` and `vka_framegen.c` come from [Banana Native](https://git.eden-emu.dev/moceure/BananaNative) (commit `ae809777`, 2026-11-19, the same
+GPL-3.0-or-later folder), changed for Peanuts (2026-12: per-game Shaders setting, fallback to performance, still-picture threshold, autoflow off by default).
+lsfg-vk 1.0.0, whose v3.1 / v3.1p pass layouts the two shader sets follow, is under the MIT License (Copyright (c) 2025 lsfg-vk), compatible with GPL-3.0-or-later;
+its notice is kept here.
+
 The rest of nxnative is MIT ([LICENSE](../../../../LICENSE)). The Android host links these files by default (`NX_LSFG`, `android/host/CMakeLists.txt`), and a
 `libnxhost.so` or APK built with them is a combined work under GPL-3.0-or-later as a whole; see [android/NOTICE.md](../../../../android/NOTICE.md). Built with
 `-DNX_LSFG=OFF` (Gradle `-PnxLsfg=false`), none of this folder is in it.

@@ -1922,7 +1922,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             @Override public boolean heldForHeat() { return GameActivity.heldForHeat(); }   // PEANUTS
             @Override public String frameGen() {   // PEANUTS: the stats page's frame generation pill and pop-up, the in-game panel's settings (Lsfg)
                 if (!BuildConfig.NX_LSFG || !Lsfg.privateCopy(act).isFile()) return null;
-                return !Lsfg.on(act, titleId()) ? "FG off" : (Lsfg.target(act) > 0 ? "FG " + Lsfg.target(act) : "FG " + Lsfg.multiplier(act) + "\u00D7") + (Lsfg.quality(act, titleId()) ? " Q" : "");
+                return !Lsfg.on(act, titleId()) ? "FG off" : (Lsfg.target(act) > 0 ? "FG " + Lsfg.target(act) : "FG " + Lsfg.multiplier(act) + "\u00D7") + (Lsfg.quality(act, titleId()) && !String.valueOf(Native.frameGenStatus()).startsWith("1 generating, performance shaders") ? " Q" : "");   // (no Q while quality falls back to performance)
             }
             @Override public float frameGenShown() { float[] r = new float[6]; return Native.fps(r) && r[3] == 1 ? r[1] : Float.NaN; }
             @Override public Runnable frameGenRows(LinearLayout box) {

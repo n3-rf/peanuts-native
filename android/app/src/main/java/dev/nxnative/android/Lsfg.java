@@ -34,7 +34,7 @@ final class Lsfg {
 
     private static SharedPreferences prefs(Context c) { return Prefs.of(c); }
     static boolean on(Context c) { return prefs(c).getBoolean("lsfg", false); }
-    /** On or off for one game: its own (the game's page, the in-game panel), else Settings'. Only on / off is per game; the other three are for every game */
+    /** On or off for one game: its own (the game's page, the in-game panel), else Settings'. On / off and the shader set are per game; multiplier, target and flow are for every game */
     static boolean on(Context c, String titleId) { return titleId == null ? on(c) : prefs(c).getBoolean(Prefs.gameKey("lsfg", titleId), on(c)); }
     static void on(Context c, String titleId, boolean v) { prefs(c).edit().putBoolean(titleId == null ? "lsfg" : Prefs.gameKey("lsfg", titleId), v).commit(); }
     /** The shader set, per game as on / off is: true quality (lsfg-vk's v3.1: more detail in the generated frames, about four times the GPU time), false performance

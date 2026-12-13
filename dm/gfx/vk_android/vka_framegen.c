@@ -82,6 +82,7 @@ static struct {
     double out_period, longer_since;   // the output period the window's frame rate is set for, and since when a longer one is wanted
     // The still-picture check (still_*): the probe image of each submission copied to the host, the last one read, and how many game frames in a row matched
     VkBuffer probe_buf; VkDeviceMemory probe_mem; uint8_t *probe_map, *probe_last; VkDeviceSize probe_stride; VkExtent2D probe_ext; uint64_t probe_last_count; uint32_t still;
+    int q_broken;   // PEANUTS: the quality chain could not be made this run: performance (the status says so)
     int auto_flow, af_user, af_dir; double af_since, fg_ms, fg_at;   // the flow the GPU time allows (autoflow), the GPU time's average and when it was last measured
 } F;
 
@@ -227,7 +228,7 @@ static int rebuild_now(VkExtent2D e, int flow, size_t gens, int quality) {
     uint64_t t0 = now_ns();
     F.chain = lsfg_chain_new(&F.mods, e, flow ? flow / 100.0f : 1.0f, gens, quality, imgs, F.out_view);
     if (!F.chain) { teardown(); return 0; }
-    F.ext = e; F.flow = flow; F.gens = gens; F.quality = quality; F.cgen++;
+    F.ext = e; F.flow = flow; F.gens = gens; F.quality = quality; F.cgen++; F.still_frames = 0;
     { VkExtent2D pe; lsfg_chain_probe(F.chain, &pe); probe_make(pe); }   // (without it the still-picture check is off)
     VLOG("frame generation: chain for %ux%u, %s shaders, up to %zu generated frames, made in %.1f ms", e.width, e.height, quality ? "quality" : "performance", gens, (now_ns() - t0) / 1e6);
     return 1;
@@ -246,7 +247,10 @@ static int gputime_ok(void) {
     T.write = (PFN_vkCmdWriteTimestamp)vk.vkGetDeviceProcAddr(V.dev, "vkCmdWriteTimestamp");
     T.get = (PFN_vkGetQueryPoolResults)vk.vkGetDeviceProcAddr(V.dev, "vkGetQueryPoolResults");
     VkQueryPoolCreateInfo ci = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 2 * NFG};
-    if (!create || !T.reset || !T.write || !T.get || V.props.limits.timestampPeriod <= 0 || create(V.dev, &ci, NULL, &T.qp)) { VLOG("frame generation: no GPU timestamps"); return 0; }
+    uint32_t nq = 0; vk.vkGetPhysicalDeviceQueueFamilyProperties(V.pd, &nq, NULL);   // PEANUTS: a queue without timestamps (as vka_exec.c ts_init)
+    VkQueueFamilyProperties qfp[16]; if (nq > 16) nq = 16; vk.vkGetPhysicalDeviceQueueFamilyProperties(V.pd, &nq, qfp);
+    if (V.qf >= nq || !qfp[V.qf].timestampValidBits ||
+        !create || !T.reset || !T.write || !T.get || V.props.limits.timestampPeriod <= 0 || create(V.dev, &ci, NULL, &T.qp)) { VLOG("frame generation: no GPU timestamps"); return 0; }
     T.tick = V.props.limits.timestampPeriod;   // PEANUTS: the driver's period (vka_dev.c corrects the known wrong ones); Banana's tick measured on the host clock (vka_ts_tick_ns) is not in this tree
     T.ok = 1;
     return 1;
@@ -255,10 +259,11 @@ static void gputime_take(unsigned k) {   // slot k's fence is signalled
     if (!F.fr[k].timed) return;
     F.fr[k].timed = 0;
     uint64_t t[2];
+    if (F.fr[k].cgen != F.cgen) return;   // PEANUTS: a sample of the chain before a rebuild (another mode or flow) is not counted for this one, nor labelled with its mode
     if (T.get(V.dev, T.qp, 2 * k, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) || t[1] <= t[0]) return;
     if (TA.serial != F.fr[k].serial || TA.cgen != F.fr[k].cgen) { memset(&TA, 0, sizeof TA); TA.serial = F.fr[k].serial; TA.cgen = F.fr[k].cgen; }
     double ms = (double)(t[1] - t[0]) * T.tick / 1e6;
-    if (F.fr[k].ng && F.fr[k].flow == F.flow) { F.fg_ms = F.fg_ms > 0 ? F.fg_ms + (ms - F.fg_ms) * 0.1 : ms; F.fg_at = mono_s(); }   // (autoflow: this chain's frames that generated)
+    if (F.fr[k].ng) { F.fg_ms = F.fg_ms > 0 ? F.fg_ms + (ms - F.fg_ms) * 0.1 : ms; F.fg_at = mono_s(); }   // (autoflow: this chain's frames that generated)
     TA.n++; TA.sum += ms; TA.ng += (double)F.fr[k].ng; if (ms > TA.max) TA.max = ms;
     if (TA.n == 600) {
         VLOG("frame generation: GPU %.2f ms a game frame on average (%.2f at most), %.2f generated frames a game frame, %s order, %s shaders, %ux%u flow %d%%; %u game frames "
@@ -424,15 +429,16 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     // multiplier makes the chain again; a smaller one keeps it until it is made again for another reason
     size_t gens = target > 0 ? LSFG_MAX_GENERATIONS : (size_t)((mult < 2 ? 2 : mult > 4 ? 4 : mult) - 1);
     // The shader set: quality when asked for and the DLL has it (else performance, said once in the log and in the status)
-    int quality = atomic_load(&g_quality) && F.mods.quality;
-    if (atomic_load(&g_quality) && !F.mods.quality) VRED_ONCE("frame generation: quality asked for, but this Lossless.dll has no quality shader set: performance");
-    // Autoflow (DM_LSFG_AUTOFLOW=<% of the game's frame interval>, live, default 25; 0 = off): the flow resolution the user picked is the most it uses. While frame
+    int want_q = atomic_load(&g_quality);   // PEANUTS: read once (the JNI thread may change it meanwhile)
+    int quality = want_q && F.mods.quality && !F.q_broken;
+    if (want_q && !F.mods.quality) VRED_ONCE("frame generation: quality asked for, but this Lossless.dll has no quality shader set: performance");
+    // Autoflow (DM_LSFG_AUTOFLOW=<% of the game's frame interval>, live, default 0 = off here; Banana's 25): the flow resolution the user picked is the most it uses. While frame
     // generation's measured GPU time (DM_LSFG_GPUTIME; the average of the frames that generated, at this chain's flow) takes more than that share of the game's frame
     // interval for 2 s, the flow drops a step of 25 points (not under 25 %); while a step up would keep it under 0.8 of the share (the time taken to grow with the flow's
     // area) for 10 s, it rises a step, never above the user's. Each step makes the chain again (its pipelines are kept). The pacer only drops generated frames when the
     // game slows; this lowers their cost first
     {
-        int user = flow > 0 ? flow : 100, budget = VKA_ENV("DM_LSFG_AUTOFLOW", 25);
+        int user = flow > 0 ? flow : 100, budget = VKA_ENV("DM_LSFG_AUTOFLOW", 0);   // PEANUTS: off by default (a flow the player did not pick, and Performance / Quality compared at the same flow)
         if (budget <= 0 || !F.auto_flow || F.auto_flow > user || F.af_user != user) { F.auto_flow = user; F.af_user = user; F.af_dir = 0; }
         else if (F.fg_ms > 0 && tnow - F.fg_at < 1.0 && F.pacer.smoothed_interval > 0) {
             double share = F.fg_ms / (F.pacer.smoothed_interval * 1e3) * 100.0, up = F.auto_flow + 25 > user ? user : F.auto_flow + 25;
@@ -449,7 +455,10 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
         flow = F.auto_flow;
     }
     if (!F.chain || F.ext.width != e.width || F.ext.height != e.height || F.flow != flow || F.gens < gens || F.quality != quality) {
-        if (!rebuild(e, flow, gens, quality)) { vka_tex_drop(im); unavailable("%s", "the frame generation chain could not be made (see the [RED] lines)"); vka_fps_fg(-1, 1); return 0; }
+        int ok = rebuild(e, flow, gens, quality);
+        // PEANUTS: a quality chain that cannot be made (pipelines, memory: about a fifth more working images) falls back to performance for the run instead of no frame generation
+        if (!ok && quality) { F.q_broken = 1; quality = 0; VRED("frame generation: the quality chain could not be made: performance shaders for this run"); ok = rebuild(e, flow, gens, 0); }
+        if (!ok) { vka_tex_drop(im); unavailable("%s", "the frame generation chain could not be made (see the [RED] lines)"); vka_fps_fg(-1, 1); return 0; }
     }
     F.pacer.decoupled = &nxhost_fps_decoupled && nxhost_fps_decoupled();   // the game's speed follows its measured rate (hle_fpslock.c sead_rate), not only held by the limiter
     F.pacer.min_base = (float)VKA_ENV("DM_LSFG_MIN_FPS", 30);   // its floor (live)
@@ -468,7 +477,10 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
       }
       was_thr = po.throttled; }
     probe_poll();   // (the still-picture check: the submissions done since)
-    int still = ng && F.still >= 2 && F.probe_buf && VKA_ENV("DM_LSFG_STILL", 1);
+    // PEANUTS: DM_LSFG_STILL=<n> identical game frames in a row first (default 8; 1 = Banana's 3; 0 = off): a game that shows each picture 2 or 3 times (20 fps animation,
+    // 30 fps menus at 60) keeps its generated frames at the transitions, a menu or loading screen held still stops after a quarter of a second at 30 fps
+    int still_n = VKA_ENV("DM_LSFG_STILL", 8); if (still_n == 1) still_n = 3;
+    int still = ng && still_n > 0 && F.still + 1 >= (uint32_t)still_n && F.probe_buf;
     if (still) { ng = 0; F.pacer.issued = 0; F.still_frames++; }
 
     unsigned k = F.fi++ % NFG;
@@ -490,7 +502,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     int in_order = !VKA_ENV("DM_LSFG_SCHED", 1), timed = ng && VKA_ENV("DM_LSFG_GPUTIME", 1) && gputime_ok();
     if (timed) T.reset(cb, T.qp, 2 * k, 2);
     vka_barrier(cb);   // the replay's writes to the window texture, and the presents still reading the outputs (earlier submissions)
-    if (timed) T.write(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, T.qp, 2 * k);
+    if (timed) T.write(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, T.qp, 2 * k);   // PEANUTS: after the barrier above (TOP_OF_PIPE would count the work queued before it)
     if (wv) {   // the same rectangle as the blit (1:1, no flip), without the read in the image's format
         VkImageCopy c = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {cx, cy, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {(uint32_t)cw, (uint32_t)ch, 1}};
         vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, lsfg_chain_input(F.chain, count), VK_IMAGE_LAYOUT_GENERAL, 1, &c);
@@ -503,7 +515,7 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     if (timed) T.write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, T.qp, 2 * k + 1);
     F.fr[k].timed = timed; F.fr[k].serial = in_order; F.fr[k].ng = ng; F.fr[k].flow = F.flow; F.fr[k].cgen = F.cgen;
     vka_barrier(cb);   // the outputs for the presents after this
-    if (warm && F.probe_buf) {   // the still-picture check's probe, behind the barrier above (the shared passes wrote it)
+    if (warm && F.probe_buf && still_n > 0) {   // the still-picture check's probe, behind the barrier above (the shared passes wrote it)
         VkExtent2D pe; VkImage pimg = lsfg_chain_probe(F.chain, &pe);
         VkBufferImageCopy pc = {(VkDeviceSize)k * F.probe_stride, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {pe.width, pe.height, 1}};
         vk.vkCmdCopyImageToBuffer(cb, pimg, VK_IMAGE_LAYOUT_GENERAL, F.probe_buf, 1, &pc);
@@ -547,12 +559,12 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     static char last_idle[160];
     int idle_changed = st2 == 2 && strcmp(idle, last_idle);
     // PEANUTS: quality asked for with a Lossless.dll that has no quality set: the status says performance is used (the in-game panel's "Now:" line)
-    int noq = atomic_load(&g_quality) && !F.mods.quality; static int was_noq;
+    int noq = want_q && (!F.mods.quality || F.q_broken); static int was_noq;
     if (atomic_exchange(&g_state, st2) != st2 || noq != was_noq || (st2 == 2 && (capped != was_capped || still != was_still || idle_changed))) {
         was_noq = noq;
         snprintf(last_idle, sizeof last_idle, "%s", idle);
         char why[96]; snprintf(why, sizeof why, "on, the display runs at %.0f Hz: no refresh left for a generated frame", rns ? 1e9 / (double)rns : 0.0);
-        reason("%s", st2 == 1 ? (noq ? "generating, performance shaders: this Lossless.dll has no quality set" : "generating") : still ? "on, the picture is still: nothing to generate" : capped ? why : idle);
+        reason("%s", st2 == 1 ? (noq ? (F.mods.quality ? "generating, performance shaders: the quality chain could not be made" : "generating, performance shaders: this Lossless.dll has no quality set") : "generating") : still ? "on, the picture is still: nothing to generate" : capped ? why : idle);
         { static double last; if (st2 == 2 && still && tnow - last >= 10.0) { last = tnow; VLOG("frame generation: the picture is still (%u identical game frames): not generating until it changes (at most a line in 10 s)", F.still + 1); } }
         static int ncap; if (st2 == 2 && capped && ncap++ < 4) VLOG("frame generation: not generating, %s (game frame period %.1f ms, measured %.1f ms)", why + 4, period * 1e3, F.pacer.smoothed_interval * 1e3);
         static int logged; if (st2 == 1 && !logged) { logged = 1; VLOG("frame generation: first %zu generated frame(s), game frame interval %.1f ms", ng, interval * 1e3); }
