@@ -118,6 +118,7 @@ static VkImage g_simg[MAXIMG]; static VkSemaphore g_sdone[MAXIMG]; static uint32
 static struct { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; vka_img *held; int used; } g_fr[NFRAME];
 static VkCommandPool g_ppool; static unsigned g_fi;
 static uint64_t g_refresh_ns, g_last_desired, g_drawable_ns;
+static uint64_t g_driver_refresh_ns;   // PEANUTS(personal build fold38): the driver's own figure before refresh_fold, for vkpanel_cap_vote (a 240 Hz vsync has whole refreshes for 40 and 48)
 static uint64_t g_fg_acq_ns, g_fg_gpu_ns;   // PEANUTS(upstream-candidate): present-thread only: swapchain acquire and game GPU-fence waits over one game frame
 static int g_recreate;
 static int g_acq_to;   // acquires that timed out in a row (vka_acqwait.h)
@@ -840,8 +841,8 @@ static int swap_create(void) {
             if ((r = vk.vkCreateImageView(V.dev, &vi, NULL, &g_sview[i]))) { VRED("swapchain image view %u: %d", i, r); g_sview[i] = VK_NULL_HANDLE; }
         }
     }
-    g_refresh_ns = 0;
-    if (V.display_timing && vk.vkGetRefreshCycleDurationGOOGLE) { VkRefreshCycleDurationGOOGLE rc; if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, sw, &rc)) g_refresh_ns = refresh_fold(rc.refreshDuration); }   // PEANUTS: refresh_fold
+    g_refresh_ns = 0; g_driver_refresh_ns = 0;
+    if (V.display_timing && vk.vkGetRefreshCycleDurationGOOGLE) { VkRefreshCycleDurationGOOGLE rc; if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, sw, &rc)) { g_driver_refresh_ns = rc.refreshDuration; g_refresh_ns = refresh_fold(rc.refreshDuration); } }   // PEANUTS: refresh_fold
     g_last_desired = 0; g_recreate = 0;
     g_refresh_n = 0;
     VLOG("swapchain %ux%u, %u images, format %d, FIFO, transform %#x (surface %#x%s), refresh %.2f Hz%s", ext.width, ext.height, g_nimg, pick.format, pre, caps.currentTransform,
@@ -1055,7 +1056,7 @@ static void refresh_poll(void) {
     // A reading of the same panel mode as the last is the same refresh (the driver's estimate drifts by 0.01-0.02 Hz: 60.22 / 60.23 / 60.24 Hz): taken without a line, and the
     // chain of desired present times goes on; before 2026-11-03 each drift logged a line and restarted the chain (one frame paced from "now" instead of its slot).
     // PEANUTS: the same mode is within 3 % (vka_panel.h vkpanel_same_mode), not 1 %: an AYN Thor's driver alternates between 120.00 Hz and its panel's 117.9-118.4 Hz
-    if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && (rc.refreshDuration = refresh_fold(rc.refreshDuration)) != g_refresh_ns) {   // PEANUTS: refresh_fold
+    if (!vk.vkGetRefreshCycleDurationGOOGLE(V.dev, g_swap, &rc) && rc.refreshDuration && (g_driver_refresh_ns = rc.refreshDuration, rc.refreshDuration = refresh_fold(rc.refreshDuration)) != g_refresh_ns) {   // PEANUTS: refresh_fold
         uint64_t a = rc.refreshDuration, b = g_refresh_ns;
         if (vkpanel_same_mode(b, a)) g_refresh_ns = a;   // PEANUTS: vkpanel_same_mode (was d * 100 < b)
         else { VLOG("display refresh %.2f Hz", 1e9 / rc.refreshDuration); g_refresh_ns = rc.refreshDuration; g_last_desired = 0; }
@@ -1206,7 +1207,7 @@ static int present_one(const pq_item *it) {
         int nxhost_fps_limit_get(void) __attribute__((weak));
         int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0;
         if (lim > 0 && vote_period < 1.0 / lim) vote_period = 1.0 / lim;
-        vote_period = vkpanel_cap_vote(vote_period, lim, g_refresh_ns);   // a cap the panel has no mode for: 120 Hz (vka_panel.h)
+        vote_period = vkpanel_cap_vote(vote_period, lim, g_driver_refresh_ns ? g_driver_refresh_ns : g_refresh_ns);   // PEANUTS(personal build fold38): the unfolded figure, as upstream tested it   // a cap the panel has no mode for: 120 Hz (vka_panel.h)
     }
     frame_rate(vote_period); refresh_poll();
     // PEANUTS end

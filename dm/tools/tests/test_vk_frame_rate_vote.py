@@ -19,6 +19,9 @@ class FrameRateVote(unittest.TestCase):
 #include <assert.h>
 #include <math.h>
 static int g_fg_on, cap, queries, polls, votes;
+#include <stdint.h>
+static uint64_t g_refresh_ns, g_driver_refresh_ns;   /* no refresh known: vkpanel_cap_vote (vka_panel.h) keeps the period */
+static double vkpanel_cap_vote(double period, int lim, uint64_t refresh_ns) { (void)lim; (void)refresh_ns; return period; }
 static double voted;
 int nxhost_fps_limit_get(void);
 static void frame_rate(double period) { voted = period; votes++; }
