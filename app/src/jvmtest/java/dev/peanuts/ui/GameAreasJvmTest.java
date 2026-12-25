@@ -89,6 +89,10 @@ public final class GameAreasJvmTest {
         eq("docked", GameAreas.icon(cm, "Console mode", "Docked (default)", null));
         eq("console", GameAreas.icon(cm, "Console mode", "Handheld", null));
         eq("docked", GameAreas.icon(cm, "Console mode", "Something new", null));   // other words: the table's
+        GameAreas.Place ss = GameAreas.place("Show the companion", null, null);
+        eq("screens-android", GameAreas.icon(ss, "Show the companion", "Off: the companion does not load", null));
+        eq("tv-companion", GameAreas.icon(ss, "Show the companion", "On: the second screen, a TV or beside the game", null));
+        eq("screen-free", GameAreas.icon(ss, "Show the companion", "This screen: the companion and the overlay in the room around the game's picture", null));
         eq(null, GameAreas.icon(null, "x", null, null));
 
         // the tiles' lines

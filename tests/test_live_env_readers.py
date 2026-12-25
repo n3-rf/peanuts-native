@@ -16,6 +16,7 @@ START_ONLY = {
     ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_MULT'),
     ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_TARGET'),
     ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_FLOW'),
+    ('engine/gfx/vk_android/vka_framegen.c', 'DM_LSFG_QUALITY'),   # the same; live lines go through nxhost_framegen_quality (vka_ctl.c apply)
     ('engine/host/probe.c', 'DM_DRS'),                            # drs_install: the start's range (drs_clamp reads it live through vka_env_str)
 }
 

@@ -675,7 +675,7 @@ public final class PnkStore {
      */
     public static final List<String> CODE_KEYS = Collections.unmodifiableList(Arrays.asList(
             "fps_decouple", "variant", "variant_romfs",
-            "fpslocker_plan", "fps_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor",
+            "fpslocker_plan", "fps_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor", "fov_plan", "hud_anchor",
             "fpslocker", "fps_memory", "fps_lock", "fps_step_elapsed", "aspect", "skip_layers", "window_fn", "fps_steps", "drs_ctl", "devtools", "option_patch", "cheats",
             // and what the game is started with: its arguments and environment, which turn host switches on and off (not code, but no unsigned kit's to set)
             "game_args", "game_env", "fastboot_env"));

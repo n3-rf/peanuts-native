@@ -179,8 +179,10 @@ class CompanionsWithoutASecondScreen(unittest.TestCase):
         self.assertIn('public static Display second(Activity game, DisplayManager dm) { return secondDisplay(game, dm); }', src, "the bottom screen's menu stays on the device")
 
     def test_companion_loads_on_every_device_and_installs_by_default_with_a_second_display(self):
-        self.assertIn('return v != null ? v : PHYSICAL;', read('dev/peanuts/settings/CompanionSection.java'))
-        self.assertIn('return of(c).contains(k) ? of(c).getBoolean(k, true) : companionsAuto(c) || Companion.hasSecondDisplay(c);', read('dev/peanuts/PeanutsPrefs.java'),
+        sec = read('dev/peanuts/settings/CompanionSection.java')
+        self.assertIn('if (v != null) return v;', sec)
+        self.assertIn("return all.equals(OFF) ? OFF : PHYSICAL;", sec, 'not chosen: Settings › Screens › Companion screen, On by default')
+        self.assertIn('return companionsAuto(c) || Companion.hasSecondDisplay(c) || screen.equals(dev.peanuts.settings.CompanionSection.FREE);', read('dev/peanuts/PeanutsPrefs.java'),
                       'not chosen: a phone downloads no companion it did not ask for')
         self.assertNotIn('scrplay', read('dev/peanuts/settings/CompanionSection.java'))
 
@@ -194,7 +196,7 @@ class CompanionsWithoutASecondScreen(unittest.TestCase):
         for where in ('public static void away() {', 'public static void stop() {'):
             body = src[src.index(where):]
             self.assertIn('closeHere();', body[:body.index('\n    }')], where)
-        self.assertIn('return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);', src)
+        self.assertIn('return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id)', src)
 
 
 if __name__ == '__main__':

@@ -13,6 +13,7 @@ import android.view.WindowManager;
 import dev.peanuts.settings.CompanionSection;
 import dev.peanuts.ui.GameScreen;
 import dev.peanuts.Bridge;
+import dev.peanuts.FreeSpace;
 import dev.peanuts.GameHold;
 import dev.peanuts.GameReturn;
 import dev.peanuts.PeanutsPrefs;
@@ -78,6 +79,7 @@ public final class Companion {
     private static int firstPage(Activity game) {
         if (!PeanutsPrefs.bottomScreen(game)) return -1;
         String id = titleId(game);
+        if (FreeSpace.on(game)) return -1;   // Free space: the companion goes into the game's own screen, no page on another display
         boolean off = CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF);
         if (!off && companionInstalled(game, id)) return GameScreen.LOADING;
         return PeanutsPrefs.bottomScreenInGames(game) ? GameScreen.PLAYING : -1;
@@ -145,6 +147,7 @@ public final class Companion {
         away = true;
         closeHere();   // back to the game when it is in front again
         CompanionBeside.update();   // not beside a game in the background
+        FreeSpace.away();
         tell(decidingGame, "away");
         if (screenUp) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game left the foreground: the companion's screen is closed until it is back"); }
         turn.done();
@@ -217,7 +220,7 @@ public final class Companion {
                 }
                 // fall through: refused
             case ScreenPlace.FOLLOW:
-                Log.i(TAG, "the game stays on display " + g + " (display " + home + " refused it or is gone, or the game shares Home's task): the companion takes the other display");
+                Log.i(TAG, "the game stays on display " + g + " (display " + home + " refused it or is gone, or the game is not its task's root): the companion takes the other display");
                 home = Display.INVALID_DISPLAY;
                 movedHomeAt = 0;
                 if (allowed) { closeWindows(); show(game, decidingGameName, dm); }
@@ -311,15 +314,15 @@ public final class Companion {
 
     /**
      * A display came while the game runs on a screen of the device: with Play on the TV, a TV or monitor takes the game, as a console does when it is docked.
-     * Only a game in a task of its own can move (one Play on the TV or Swap screens started); a game in Home's task stays (moving it made a second game activity,
-     * ScreenPlace), and Android may show a copy of the built-in screen there until the next start
+     * Only a game in a task of its own can move (every start, since the game's task has an affinity of its own); a game whose activity is not its task's root
+     * stays (in Home's task, moving it made a second game activity, ScreenPlace), and Android may show a copy of the built-in screen there until the next start
      */
     private static void toTv(Activity game, int id) {
         DisplayManager dm = listenerDm;
         if (dm == null || stopped || away || game.isFinishing() || !PeanutsPrefs.tvPlay(game) || Screens.onTv(game)) return;
         Display d = dm.getDisplay(id);
         if (d == null || !d.isValid() || Screens.role(game, d) != ScreenRole.TV) return;
-        if (!game.isTaskRoot()) { Log.i(TAG, "a TV or monitor came: the game shares Home's task, so it stays on this screen and starts on the TV next time"); return; }
+        if (!game.isTaskRoot()) { Log.i(TAG, "a TV or monitor came: the game is not its task's root, so it stays on this screen and starts on the TV next time"); return; }
         if (!moveHome(game, id)) return;
         Log.i(TAG, "a TV or monitor came: the game moves there (" + Screens.describe(game, d) + ")");
         tvRun = true;
@@ -524,6 +527,7 @@ public final class Companion {
         ui.removeCallbacksAndMessages(null);
         if (held != null) { GameHold.stop(held); held = null; }
         if (shown != null) { try { shown.dismiss(); } catch (RuntimeException ignored) {} shown = null; }
+        FreeSpace.stop();
         screenUp = false; screenPage = false; tvRun = false; CompanionScreen.close();
         if (listenerDm != null && listener != null) { try { listenerDm.unregisterDisplayListener(listener); } catch (RuntimeException ignored) {} }
         listener = null; listenerDm = null;   // unregistered: the listener holds the game activity, and DisplayManager's listeners outlive it
@@ -559,6 +563,13 @@ public final class Companion {
 
     private static void show(Activity game, String gameName, DisplayManager dm) {
         if (shown != null || screenUp && screenPage || away || hidden || game.isFinishing() || game.isDestroyed()) return;   // away: shown again by back(); hidden: by toggleScreen
+        if (FreeSpace.on(game)) {   // Free space: on the game's own screen, in the room around the picture (as chosen at the game's start)
+            FreeSpace.showCompanion(game, gameName);
+            wanted = -1;
+            GameScreen.close();
+            tell(game, "none");
+            return;
+        }
         Display d = companionDisplay(game, dm);
         if (d == null) { Log.i(TAG, "no second display: companion not shown"); tell(game, "none"); return; }
         if (d.getDisplayId() == Display.DEFAULT_DISPLAY) {   // Swap screens or the TV: Android takes no Presentation there, the page gets an activity (CompanionScreen)
@@ -637,12 +648,14 @@ public final class Companion {
     /** Whether the companion may show beside the game (CompanionBeside): it has loaded, the game is in front on a device without a second screen of its own and
      *  not on a TV, and no other screen shows the companion (a TV with Companion on a TV, the device's screen while the game is on a TV) */
     static boolean besideFree(Activity game) {
-        return game == decidingGame && allowed && !stopped && !away && shown == null && !(screenUp && screenPage) && !Screens.onTv(game) && !hasSecondDisplay(game);
+        return game == decidingGame && allowed && !stopped && !away && shown == null && !(screenUp && screenPage) && !Screens.onTv(game) && !hasSecondDisplay(game)
+            && !FreeSpace.on(game);   // Free space already shows it around the picture
     }
 
     public static boolean inMenu(Activity game) {
         String id = titleId(game);
-        return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);
+        return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id)
+                && !FreeSpace.on(game);   // Free space has its own rows (SidePanel)
     }
 
     /** Why the in-game menu's Companion row cannot open the page now, for the row to show; null: it can ({@link #openHere}) */
@@ -650,6 +663,7 @@ public final class Companion {
         if (game != decidingGame || stopped || away || game.isFinishing()) return "Not now";
         if (shown != null) return "On the TV";   // Companion on a TV
         if (CompanionBeside.on()) return "Beside the game";
+        if (FreeSpace.on(game)) return "Around the game";   // Free space already shows it in the game's picture
         if (screenUp && screenPage) return "On the device's screen";   // the game is on the TV
         if (!allowed) return Bridge.rtStateSafe() == Bridge.RT_PENDING ? "Still loading" : "Did not load";
         return null;

@@ -153,6 +153,9 @@ public final class BuildLogJvmTest {
         String n2 = BuildLogBundle.zipName(T, 1_700_000_000_000L);
         check(!n.equals(n2) && BuildLogBundle.validName(n2), "same-title exports in the same second use separate files");
         check(BuildLogBundle.validName("build-log-" + T + "-20261118-201500.zip"), "older bundles remain readable");
+        String r = BuildLogBundle.runsZipName(T, 1_700_000_000_000L);
+        check(r.matches("run-logs-" + T + "-\\d{8}-\\d{6}-[0-9a-f]{32}\\.zip") && BuildLogBundle.validName(r), "the last runs' zip name: " + r);
+        check(BuildLogBundle.validName(BuildLogBundle.runsZipName("../selftest", 0)) && !BuildLogBundle.validName("run-logs-../x-20261118-201500.zip"), "a run zip's name has no folder");
         for (String bad : new String[] {null, "", "../" + n, "x/" + n, n + ".part", "build-log-" + T + ".zip", "build-log-0100152000022000-20261118-201500.zip.log",
                 "prod.keys", T + ".log", "build-log-01001520000220000-20261118-201500.zip", "build-log-0100152000022000-20261118-201500.ZIP"})
             check(!BuildLogBundle.validName(bad), "not a bundle name: " + bad);

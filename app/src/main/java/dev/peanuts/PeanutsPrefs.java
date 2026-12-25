@@ -379,6 +379,26 @@ public final class PeanutsPrefs {
     @SuppressWarnings("deprecation")
     private static SharedPreferences besidePrefs(Context c) { return c.getSharedPreferences("peanuts_beside", Context.MODE_MULTI_PROCESS); }
 
+    /**
+     * Settings › Screens › Companion screen: where every game's companion shows when the game's own Show the companion is not set (CompanionSection.secondScreen):
+     * CompanionSection.PHYSICAL (the default: the second display, when there is one at the game's start, else nowhere), FREE (this screen, in the room around the
+     * game's picture, on a large screen: dev.peanuts.FreeSpace) or OFF (the companion does not load). Read by the game's process at its start, so through
+     * MODE_MULTI_PROCESS as CompanionSection's choice
+     */
+    @SuppressWarnings("deprecation")
+    public static String companionScreen(Context c) {
+        String v = c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getString("companion_screen", null);
+        return "free".equals(v) || "off".equals(v) ? v : v == null ? FoldBuild.COMPANION_SCREEN : "physical";   // personal build: FoldBuild
+    }
+    public static void companionScreen(Context c, String v) { of(c).edit().putString("companion_screen", v).apply(); }
+    /** Companion screen is This screen (FREE) */
+    public static boolean freeSpace(Context c) { return companionScreen(c).equals("free"); }
+    /** Settings › Screens › Companion's place (with Companion screen on This screen): where the companion goes in that room for a game that has no place of its own (the in-game panel's
+     *  Free space rows set one): auto (the default), centre, left, right or hidden (dev.peanuts.FreeSpace.PLACES) */
+    @SuppressWarnings("deprecation")
+    public static String freeSpacePlace(Context c) { return c.getSharedPreferences("peanuts", Context.MODE_MULTI_PROCESS).getString("free_space_place", "auto"); }
+    public static void freeSpacePlace(Context c, String place) { of(c).edit().putString("free_space_place", place).apply(); }
+
     /** The roots the library scans: the game folders first, then the update and DLC folders, then the build folders (walked the same two levels deep, so their
      *  {@code <title ID>/<name>.nup} entries are found); a folder in two lists once */
     public static List<File> roots(Context c) {
@@ -441,9 +461,13 @@ public final class PeanutsPrefs {
     public static void companion(Context c, String titleId, String packageName) { put(c, key(titleId, "companion"), packageName); }
 
     /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one: a second screen, a TV or the in-game menu shows it) */
-    public static boolean installCompanion(Context c, String titleId) {   // not chosen: on with a second display only, so a phone downloads no companion it did not ask for
+    public static boolean installCompanion(Context c, String titleId) {   // not chosen: on with a second display (as 0.1.11) or with Companion screen This screen; never with Off
         String k = key(titleId, "install_companion");
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : companionsAuto(c) || Companion.hasSecondDisplay(c);
+        String screen = c.getSharedPreferences(dev.peanuts.settings.CompanionSection.PREFS, Context.MODE_MULTI_PROCESS)
+                .getString(dev.peanuts.settings.CompanionSection.KEY_SECOND_SCREEN + titleId, companionScreen(c));   // the game's own choice, else the setting; This screen counts on any screen size here (a foldable may Prepare folded)
+        if (of(c).contains(k)) return of(c).getBoolean(k, true);
+        if (screen.equals(dev.peanuts.settings.CompanionSection.OFF)) return false;   // Off: the companion does not load, so none is downloaded
+        return companionsAuto(c) || Companion.hasSecondDisplay(c) || screen.equals(dev.peanuts.settings.CompanionSection.FREE);   // a phone downloads no companion it did not ask for
     }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 

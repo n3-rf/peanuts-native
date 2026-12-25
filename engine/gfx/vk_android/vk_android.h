@@ -21,6 +21,8 @@ __attribute__((visibility("default"))) void nxhost_prewarm_skip(void);   // Play
 __attribute__((visibility("default"))) void nxhost_set_window(struct ANativeWindow *w);
 // Android Display.getPresentationDeadlineNanos queue lead; zero means unavailable. Callable before or after host start.
 __attribute__((visibility("default"))) void nxhost_presentation_deadline_set(uint64_t ns);
+// PEANUTS: the game's display's Display.getRefreshRate() in mHz (the rate it shows now, not its vsync); zero means unavailable. Callable before or after host start.
+__attribute__((visibility("default"))) void nxhost_display_refresh_set(uint32_t mhz);
 // No game needed: sets the window, then clears a texture in placed guest memory to a colour through the NVN replay (records, submit, fence), reads two texels back through a
 // texture→buffer copy, and presents it for frames frames (the colour goes round the hues every 6 s). Returns 0 when every step worked; the log lines start with "[vk] selftest".
 // Also run when NXHOST_VK_SELFTEST=<frames> is set at the first nxhost_set_window, on a thread of its own
@@ -37,6 +39,9 @@ __attribute__((visibility("default"))) void nxhost_framegen_set(int on, int mult
 __attribute__((visibility("default"))) void nxhost_framegen_request(int on, int multiplier, int target_rate, int flow_pct);
 // A switch as live control sees it (vka_ctl.c: an "env KEY=VALUE" line sets it here, never in the process environment): 1 = set and not empty, out holds it
 __attribute__((visibility("default"))) int nxhost_env_str(const char *key, char *out, size_t n);
+// The shader set: 1 quality (lsfg-vk's v3.1: more channels, about four times the GPU time and a fifth more working memory: Donkey Kong Bananza at 1080p, flow 50 %, on Turnip 8.5 against 1.9 ms, 28.7 against 24.1 MiB), 0 performance (the default). Without the quality set in the
+// DLL, performance (the status says so). Taken from the next frame (the chain is made again)
+__attribute__((visibility("default"))) void nxhost_framegen_quality(int quality);
 __attribute__((visibility("default"))) int nxhost_framegen_status(char *buf, int n);
 __attribute__((visibility("default"))) int nxhost_framegen_enabled(void);   // requested state, independent of rendering warm-up
 // The frame generator running ("lsfg", "zerofg"; "" none yet or none could run), and a choice made in game ("lsfg", "zerofg", "auto"): taken at the next game frame

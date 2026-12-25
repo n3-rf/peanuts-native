@@ -51,6 +51,8 @@ public final class SettingsSectionsJvmTest {
         eq("graphics/Picture", SettingsSections.place("Upscaler", "Performance and picture"));
         eq("graphics/Speed", SettingsSections.place("Overlay", "Display"));
         eq("screens/Second screen", SettingsSections.place("Swap screens", "Library"));
+        eq("screens/Companion", SettingsSections.place("Companion screen", "Library"));
+        eq("screens/Companion", SettingsSections.place("Companion's place", "Library"));
         eq("screens/Second screen", SettingsSections.place("Match main screen brightness", "Library"));   // #1666
         eq("sun", SettingsSections.place("Match main screen brightness", "Library").icon);
         eq("screens/Display", SettingsSections.place("Keep the screen on while preparing", "System"));
@@ -115,6 +117,9 @@ public final class SettingsSectionsJvmTest {
         eq("swap-off", SettingsSections.icon(SettingsSections.place("Swap screens", null), "Swap screens", "Onward", null));   // a word, not a prefix: the table's icon
         eq("screens-cover", SettingsSections.icon(screens, "Games without a companion", "The game's cover stays on the second screen", null));
         eq("screens-android", SettingsSections.icon(screens, "Games without a companion", "Needs Bottom screen on.", null));
+        eq("screen-free", SettingsSections.icon(screens, "Companion screen", "This screen: the companion and the overlay fill the room", null));
+        eq("screens-cover", SettingsSections.icon(screens, "Companion screen", "On: the companion shows on the second screen while you play", null));
+        eq("screens-android", SettingsSections.icon(screens, "Companion screen", "Off: companions do not load", null));
         eq("screen-rotate", SettingsSections.icon(screens, "Screen rotation", "Automatic: the game follows the phone's rotation", null));
         eq("screen-landscape", SettingsSections.icon(screens, "Screen rotation", "Landscape: the game window stays horizontal", null));
         eq("screen-landscape", SettingsSections.icon(screens, "Screen rotation", "Landscape (fixed): the game window keeps one landscape side", null));

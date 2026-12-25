@@ -49,7 +49,8 @@ public final class SmoothJvmTest {
         eq("Applies at the next start.", PlayerWords.panel("Applies at the next start (this run takes no live changes: DM_CTL is off)."));
         eq("This version of the app has no frame rate cap.", PlayerWords.panel("This build has no frame rate cap."));
         eq("Not in this version of the app.", PlayerWords.panel("Not in this build (built with -PnxLsfg=false)."));
-        eq("Mode: performance.", PlayerWords.panel("Mode: performance (the only shader set Eden's LSFG uses)"));
+        eq("Quality: sharper extra frames, uses more GPU.", PlayerWords.panel("Quality: more detail in the generated frames, about four times the GPU time"));
+        eq("Now: adding frames. Your Lossless.dll has no Quality shaders: Performance is used.", PlayerWords.frameGen("1 generating, performance shaders: this Lossless.dll has no quality set"));
         eq("Now 60 fps, capped at 60.", PlayerWords.panel("Now 60 fps, capped at 60."));   // a line it has no words for stays as it is
         eq(null, PlayerWords.panel(null));
 

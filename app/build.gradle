@@ -422,7 +422,7 @@ def recommendOf = { String game ->
 // game.tsv local_play (Peanuts Local, dev.peanuts.local.LdnGames): its fields after the key, ' ' between them ("0": no Play together; "tested <hints>"; "<hints>":
 // the game's short name, its local mode and where the player's name shows, '|' between them); empty without the row. Profile.localPlay, column 45, after option groups
 // Online play on Nextendo Network (dev.peanuts.online.Nextendo): game.tsv online_play, its fields after the key, ' ' between them ("tested": checked online;
-// anything else: offered, not tested yet; "0" or no row: the game does not go online). Profile.onlinePlay, column 56, the last
+// anything else: offered, not tested yet; "0" or no row: the game does not go online). Profile.onlinePlay, column 56 (the personal build's 57-59 follow)
 def onlinePlayOf = { String game -> tsvRows(game, 'online_play').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0].drop(1).collect { it.trim() }.findAll { it }.join(' ').replaceAll(/[\t\n\\"]/, ' ') } }
 def localPlayOf = { String game -> tsvRows(game, 'local_play').with { rs -> rs.isEmpty() || rs[0].size() < 2 ? '' : rs[0].drop(1).collect { it.trim() }.findAll { it }.join(' ').replaceAll(/[\t\n\\"]/, ' ') } }
 def linkPlayOf = { String game -> tsvRows(game, 'link_play').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }   // opt-in join settings only for profiles with checked Link Play
@@ -431,10 +431,226 @@ def linkPlayOf = { String game -> tsvRows(game, 'link_play').any { it.size() > 1
 // shapes under Aspect ratio are its aspect rows, if it has any (aspectsOf)
 def aspectPlanOf = { String game ->
     tsvRows(game, 'aspect_plan').collect { c ->
-        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['ratio_f32', 'width_movz', 'width_u32', 'area_width_u32', 'area_height_u32', 'nop', 'ratio_fmov', 'ratio_movz', 'ratio_movk']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/))
+        // personal build fold12: word, tall_word and the page kinds have a fifth field, the new word (aspect_plan.h)
+        // personal build fold13y: screen_reg's fifth field is the register that gets the screen mode's render width or height, <w|h>:<w|x|s|d><n>
+        // (personal build fold16: W|H, the largest 16:9 image within the render, with the mode on)
+        boolean five = c.size() > 2 && c[2] in ['word', 'tall_word', 'page_adrp', 'page_ldr_scale', 'page_ldr_tall', 'page_ldp_half', 'page_ldp_h360', 'page_ldr_h360', 'page_ldr_w640', 'screen_reg', 'page_ldr_wide']
+        if (c.size() != (five ? 6 : 5) || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['ratio_f32', 'width_movz', 'width_u32', 'area_width_u32', 'area_height_u32', 'nop', 'ratio_fmov', 'ratio_movz', 'ratio_movk', 'layout_height_bl', 'word', 'tall_word', 'page_adrp', 'page_ldr_scale', 'page_ldr_tall', 'page_ldp_half', 'page_ldp_h360', 'page_ldr_h360', 'tall_f32_movz', 'page_ldr_w640', 'call_ratio', 'tail_ratio', 'call_layer_h', 'call_layer_w', 'wide_f32_movz', 'screen_reg', 'page_ldr_wide']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/) || (five && !(c[5] ==~ (c[2] == 'screen_reg' ? /[whWH]:[wxsd]([0-9]|[12][0-9]|3[01])/ : /[0-9a-f]{8}/))))
             throw new GradleException("$game: invalid aspect_plan row")
-        c[1..4].join(',')
+        c[1..(five ? 5 : 4)].join(',')
     }.join(';')
+}
+// personal build fold12: game.tsv fov_plan rows (engine/host/fov_plan.h): "<main build>,<kind>,m0x<offset>,<expected word>,<new word>", ';' between them. With
+// DM_FOV_LIVE=1 the loader makes the game's camera read its field of view factor from a page the in-game panel's slider writes (Profile.fovPlan)
+// cam_matrix rows have, after the expected word, A|B, x<n>, the matrix's offset, then ysign=- and skip=<off>:<float> fields (fov_plan.h fov_cam_fields)
+def fovPlanOf = { String game ->
+    tsvRows(game, 'fov_plan').collect { c ->
+        boolean cam = c.size() > 2 && c[2] == 'cam_matrix'
+        if (cam ? (c.size() < 8 || c.size() > 11 || !(c[5] in ['A', 'B']) || !(c[6] ==~ /x([0-9]|1[0-5]|1[89]|2[0-9]|30)/) || !(c[7] ==~ /0x[0-9a-f]+|[0-9]+/)
+                   || (c.size() > 8 && !c[8..-1].every { it ==~ /ysign=-|native|fill|hfov|skip=(0x[0-9a-f]+|[0-9]+):-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?/ }))
+                : (c.size() != 6 || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf', 'fovy_keep']) || !(c[5] ==~ (c[2] == 'fovy_keep' ? /s[0-7]/ : /[0-9a-f]{8}/))))
+            throw new GradleException("$game: invalid fov_plan row")
+        if (!(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] in ['word', 'adrp', 'ldr_k', 'ldr_rad', 'clamp_fmul', 'shift_add', 'shift_set', 'shift_op', 'hor_plus', 'fn_tanf', 'fn_atanf', 'cam_matrix', 'fovy_keep']) || !(c[3] ==~ /m0x[0-9a-f]+/) || !(c[4] ==~ /[0-9a-f]{8}/))
+            throw new GradleException("$game: invalid fov_plan row")
+        c[1..-1].join(',')
+    }.join(';')
+}
+// personal build fold14: game.tsv hud_anchor / hud_word / hud_pane / hud_edge_at rows (engine/host/hud_anchor.h): the HUD placed live, no overlay.
+// "<build>,anchor,m0x<off>,<expected>,x<obj>,pos=..,name=..[,parent=..][,layout=..][,skip=..(up to 4)][,rows=..][,size=..][,gate=w<n>][,axes=..][,default=centre]
+// [,ydown=1][,scale=..][,mat=..]" (the UI library's fields, declared by the row: hud_anchor.h; name may be left out only with default=centre and no parent), "<build>,word,...", "<build>,pane,<layout>,<parent>/<pane>,<a>+<b>" (commas between the actions in the tsv), "<build>,edge_at,<y>,<x>"
+def hudPlanOf = { String game ->
+    def anchors = tsvRows(game, 'hud_anchor'), out = []
+    if (anchors.isEmpty()) return ''
+    // The same rules as engine/host/hud_anchor.h's parser, rule for rule (test_hud_anchor.py feeds one corpus of rows to both): a plan the host would refuse
+    // fails the build here instead of leaving the HUD at the centre on the device
+    def bad = { String what -> throw new GradleException("$game: invalid $what row") }
+    def num = { String t, Long lim, Long al -> // hud_num: 0x and lower-case hex, or decimal without a leading 0; at most lim, a multiple of al; null: refused
+        if (t == null || !(t ==~ /0x[0-9a-f]{1,10}|0|[1-9][0-9]{0,9}/)) return null
+        long v = t.startsWith('0x') ? Long.parseLong(t.substring(2), 16) : Long.parseLong(t)
+        v <= lim && v % al == 0 ? v : null }
+    def xreg = { String t -> def m = t =~ /^x(0|[1-9][0-9]?)$/; if (!m) return null; int r = m.group(1) as int; r > 30 || (r >= 9 && r <= 13) || r == 16 || r == 17 ? null : r }
+    def pair = { String t, Long alim, Long aal, Long blim, Long bdef -> // hud_pair: "<a>[:<b>]"
+        if (t.length() >= 32) return null
+        int c = t.indexOf(':')
+        if (c < 0) { if (bdef < 0) return null; def a = num(t, alim, aal); return a == null ? null : [a, bdef] }
+        def a = num(t.substring(0, c), alim, aal), b = num(t.substring(c + 1), blim, 1)
+        a == null || b == null ? null : [a, b] }
+    def tok = { String t, String sep -> t.split(java.util.regex.Pattern.quote(sep)).findAll { it } }   // strtok: empty parts skipped
+    def mhex = { String t -> t ==~ /m0x[0-9a-f]{1,8}/ ? Long.parseLong(t.substring(3), 16) : null }
+    def word8 = { String t -> t ==~ /[0-9a-f]{8}/ ? Long.parseLong(t[6..7] + t[4..5] + t[2..3] + t[0..1], 16) : null }   // the word's bytes in memory order
+    def pathOp = { String t, Map n -> // hud_path_op
+        if (n.ops.size() == 8) return false
+        if (t == 'b') { n.ops << 'b'; return true }
+        if (t.startsWith('*')) { if (num(t.substring(1), 32760, 8) == null) return false; n.ops << '*'; return true }
+        if (t.startsWith('+')) { def v = num(t.substring(1), 4095, 1); if (!v) return false; n.ops << '+'; return true }
+        if (t.startsWith('r')) { if (num(t.substring(1), 16380, 4) == null) return false; n.ops << 'r'; return true }
+        if (t.startsWith('br')) { if (num(t.substring(2), 16380, 4) == null) return false; n.ops << 'br'; return true }
+        if (t.startsWith('i')) {
+            int st = t.indexOf('*'), lt = st < 0 ? -1 : t.indexOf('<', st)
+            if (n.ops.contains('i') || st < 0 || lt < 0 || st - 1 >= 24 || lt - st - 1 >= 24) return false
+            if (num(t.substring(1, st), 16380, 4) == null || !num(t.substring(st + 1, lt), 65535, 1)) return false
+            def bd = t.substring(lt + 1)
+            if (bd.startsWith('b') ? num(bd.substring(1), 16380, 4) == null : !num(bd, 65535, 1)) return false
+            n.ops << 'i'; return true }
+        false }
+    def nameForm = { String t, Long maxlim -> // hud_name_form: [form: 'inline' | 'ptr' | 'id' | 'path', max: <max>] or null
+        if (t.startsWith('@')) {
+            int c = t.lastIndexOf(':')
+            if (c < 0 || c >= 128) return null
+            def m = num(t.substring(c + 1), maxlim, 1), body = t.substring(1, c)
+            if (!m || !body || body.startsWith('.') || body.endsWith('.') || body.contains('..')) return null
+            def n = [form: 'path', max: m, ops: []]
+            return tok(body, '.').every { pathOp(it, n) } ? n : null }
+        if (t.startsWith('id:')) return num(t.substring(3), 16380, 4) == null ? null : [form: 'id', max: 4]
+        boolean ptr = t.startsWith('*')
+        def pr = pair(ptr ? t.substring(1) : t, ptr ? 32760 : 4095, ptr ? 8 : 1, maxlim, -1)
+        pr == null || !pr[1] ? null : [form: ptr ? 'ptr' : 'inline', max: pr[1]] }
+    def field = { String f, Map a -> // hud_anchor_field
+        int eq = f.indexOf('='); if (eq < 0) return false
+        def k = f.substring(0, eq), v = f.substring(eq + 1)
+        if (k == 'skip') {
+            int c = v.indexOf(':'); if (a.skips == 4 || c < 0 || c >= 16 || num(v.substring(0, c), 4095, 1) == null) return false
+            def w = v.substring(c + 1), kind = w.startsWith('eq') || w.startsWith('ne') ? 2 : 0
+            if (num(w.substring(kind), kind ? 255 : 7, 1) == null) return false
+            a.skips++; return true }
+        if (a.seen.contains(k)) return false
+        a.seen << k
+        switch (k) {
+        case 'gate': def m = v =~ /^w(0|[1-9][0-9]?)$/; return m && (m.group(1) as int) <= 30
+        case 'axes': return v in ['y', 'x', 'xy']
+        case 'pos':
+            def t = v
+            if (v.startsWith('sp:')) { a.preg = 31; t = v.substring(3) }
+            else if (v.startsWith('x')) { int c = v.indexOf(':'); if (c < 0 || c >= 32) return false; a.preg = xreg(v.substring(0, c)); if (a.preg == null) return false; t = v.substring(c + 1) }
+            def pr = pair(t, 16380, 4, 16380, 4); if (pr == null || pr[0] + pr[1] > 16380 || pr[1] % 4 || !pr[1]) return false
+            a.tx = pr[0]; a.ty = pr[0] + pr[1]; return true
+        case 'name': a.name = nameForm(v, 63); return a.name != null
+        case 'parent': a.parent = num(v, 32760, 8); return a.parent != null
+        case 'rows': def pr = pair(v, 65520, 16, 65520, -1); if (pr == null || !pr[1] || pr[1] % 16 || pr[0] + pr[1] > 65520) return false; a.rowy = pr[0] + pr[1]; return true
+        case 'mat': // <x>[.<x>...]/<y>[.<y>...][/corner]: 1..4 offsets an axis, 4..4092 and 4-aligned (hud_mat_terms)
+            def parts = v.split('/', -1) as List
+            if (v.length() >= 64 || parts.size() < 2 || parts.size() > 3 || (parts.size() == 3 && parts[2] != 'corner')) return false
+            a.mat = parts[0..1].collect { p -> def ts = p.split('\\.', -1) as List; ts.size() <= 4 && ts.every { it.length() < 16 && num(it, 4092, 4) } ? ts.collect { num(it, 4092, 4) } : null }
+            return !a.mat.contains(null)
+        case 'default': return v == 'centre'
+        case 'ydown': return v == '1'
+        case 'scale':
+            if (v.length() >= 96) return false
+            def parts = tok(v, '/'); if (parts.size() < 2 || parts.size() > 6) return false
+            if (parts[0].startsWith('m')) { a.smod = mhex(parts[0]); if (a.smod == null) return false }
+            else { a.sreg = xreg(parts[0]); if (a.sreg == null) return false }
+            if (!parts.subList(1, parts.size() - 1).every { it.startsWith('*') && num(it.substring(1), 32760, 8) != null }) return false   // (not [1..-2]: reversed for two parts)
+            def pr = pair(parts[-1], 16380, 4, 16380, 4); return pr != null && pr[0] + pr[1] <= 16380 && pr[1] % 4 == 0
+        case 'size': return num(v, 16376, 4) != null
+        case 'layout':
+            if (v.length() >= 160) return false
+            def parts = tok(v, '/'); if (parts.size() < 2 || parts.size() > 5) return false
+            a.lreg = xreg(parts[0]); if (a.lreg == null) return false
+            if (!parts.subList(1, parts.size() - 1).every { it.startsWith('*') && num(it.substring(1), 32760, 8) != null }) return false   // (not [1..-2]: reversed for two parts)
+            a.lname = nameForm(parts[-1], 64); return a.lname != null
+        }
+        false }
+    def used = { Map a, int r -> r == a.pane || r == a.preg || (a.lname && r == a.lreg) || (a.sreg != null && r == a.sreg) }
+    def siteOk = { Long e, Map a -> // hud_site_ok: the site's word runs first in the stub
+        int t = e & 31, n = (e >> 5) & 31
+        def dest = { boolean hz -> hz && t == 31 ? true : t != 31 && !used(a, t) }
+        if ((e & 0x1f000000L) == 0x11000000L) return ((e >> 29) & 1) ? dest(true) : dest(false)
+        if ((e & 0x7fe0ffe0L) == 0x2a0003e0L) return dest(true)
+        if ((e & 0x1f000000L) == 0x12000000L) {
+            if ((e & 0x1f800000L) == 0x12000000L && n != 31) return false
+            return dest((e & 0x1f800000L) == 0x12800000L || ((e >> 29) & 3) == 3) }
+        if ((e & 0x3b000000L) == 0x18000000L || (e & 0x0a000000L) != 0x08000000L) return false
+        if ((e & 0x3f000000L) == 0x08000000L || (e & 0x3f200c00L) == 0x38200000L || (e & 0xbe000000L) == 0x0c000000L) return false
+        boolean pr = (e & 0x3a000000L) == 0x28000000L, vec = ((e >> 26) & 1) != 0
+        boolean load = pr ? ((e >> 22) & 1) != 0 : ((e >> 22) & 3) != 0
+        int op = (e >> 23) & 3
+        boolean wb = pr ? (op == 1 || op == 3) : ((e & 0x3b000000L) == 0x38000000L && ((e >> 21) & 1) == 0 && ((e >> 10) & 1) != 0)
+        int t2 = (e >> 10) & 31
+        if (load && !vec && ((t != 31 && used(a, t)) || (pr && t2 != 31 && used(a, t2)))) return false
+        !(wb && used(a, n)) }
+    def plan = [:].withDefault { [anchors: [], rows: [], words: 0, woffs: []] }   // per build
+    def ok = { String t -> t ==~ /[\x21-\x7e&&[^,;"\\]]*/ }   // a field the spec can carry (',' and ';' are its separators)
+    anchors.each { c ->
+        if (c.size() < 7 || c.size() > 20 || !(c[1] ==~ /[0-9a-f]{32}/) || !c.every { ok(it) }) bad('hud_anchor')
+        def a = [seen: [], skips: 0, pane: xreg(c[4]), preg: null, tx: 0, ty: 0, mat: null, rowy: -1, name: null, lname: null, lreg: null, sreg: null, smod: null, parent: null, off: mhex(c[2])]
+        if (a.pane == null || a.off == null || a.off % 4 || word8(c[3]) == null) bad('hud_anchor')
+        a.preg = a.pane
+        if (!c[5..-1].every { field(it, a) }) bad('hud_anchor')
+        if (!a.seen.contains('pos') || (a.name == null && (a.parent != null || !a.seen.contains('default'))) || !siteOk(word8(c[3]), a)) bad('hud_anchor')
+        if (a.preg == 31 && (a.ty + 176 > 16380 || (a.rowy >= 0 && a.rowy + 176 > 65520))) bad('hud_anchor')
+        if (a.mat != null) {   // mat=: not with rows=; each term its own float, neither of the translation's, within an LDR's reach (on the stack: past the stub's 176 bytes)
+            def all = a.mat.flatten()
+            if (a.rowy >= 0 || all.unique(false).size() != all.size() || all.contains(a.ty - a.tx) || all.any { a.tx + (a.preg == 31 ? 176 : 0) + it > 16380 }) bad('hud_anchor')
+        }
+        if (a.smod != null) { long t = 0x10100000L - a.off + a.smod, d = (t >> 12) - 0x10000; if (t < 0 || d < -(1L << 20) || d >= (1L << 20)) bad('hud_anchor') }   // scale='s ADRP in reach (the parser's trial stub)
+        plan[c[1]].anchors << a
+        if (plan[c[1]].anchors.size() > 8) bad('hud_anchor (more than 8 for a build)')
+        out << ([c[1], 'anchor'] + c[2..-1]).join(',')
+    }
+    tsvRows(game, 'hud_word').each { c ->
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || mhex(c[2]) == null || mhex(c[2]) % 4 || word8(c[3]) == null || word8(c[4]) == null) bad('hud_word')
+        if (++plan[c[1]].words > 8) bad('hud_word (more than 8 for a build)')
+        plan[c[1]].woffs << mhex(c[2])
+        out << ([c[1], 'word'] + c[2..-1]).join(',')
+    }
+    def acts = ['up', 'down', 'right', 'left', 'stretch_y', 'stretch_x', 'auto_y', 'auto_x']
+    tsvRows(game, 'hud_pane').each { c ->
+        def ac = c.size() == 5 ? c[4].split(',', -1) as List : []
+        int sl = c.size() == 5 ? c[3].indexOf('/') : -1
+        if (c.size() != 5 || !(c[1] ==~ /[0-9a-f]{32}/) || !(c[2] ==~ /[\x21-\x7e&&[^,;"\\]]{1,64}/) || !(c[3] ==~ /[\x21-\x7e&&[^,;"\\\/]]{0,63}\/[\x21-\x7e&&[^,;"\\\/]]{0,63}/)
+                || ac.isEmpty() || !ac.every { it in acts } || ac.unique(false).size() != ac.size() || c[4].length() >= 128
+                || (ac.contains('up') && ac.contains('down')) || (ac.contains('left') && ac.contains('right')))
+            bad('hud_pane')
+        plan[c[1]].rows << [l: c[2] == '-' ? '' : c[2], p: c[3].substring(0, sl), n: c[3].substring(sl + 1), act: ac.sum { 1 << acts.indexOf(it) }]
+        out << [c[1], 'pane', c[2], c[3], c[4].replace(',', '+')].join(',')
+    }
+    // per build, as hud_plan_parse: every pane row given by an anchor (hud_row_fits), keyed as each sums it (hud_key_as); one sum, one action set
+    def idText = { String t -> t ==~ /#[0-9a-fA-F]{8}/ }
+    def fnv = { Long h, byte[] bs -> bs.each { b -> h = ((h ^ (b & 0xff)) * 0x01000193L) & 0xffffffffL }; h }
+    def el = { Long h, String t, Long max, boolean id ->
+        if (id && idText(t)) { long v = Long.parseLong(t.substring(1), 16); (0..3).each { k -> h = ((h ^ ((v >> (8 * k)) & 0xff)) * 0x01000193L) & 0xffffffffL }; return h }
+        def bs = t.getBytes('ISO-8859-1'); fnv(h, bs.length > max ? bs[0..<max] as byte[] : bs) }
+    def fits = { Map a, Map r ->
+        if ((a.lname == null) != !r.l || (a.name == null) != !r.n || (r.p && a.parent == null)) return false
+        if (r.l && (a.lname.form == 'id' ? !idText(r.l) : r.l.length() > a.lname.max)) return false
+        [r.p, r.n].every { e -> !e || (a.name.form == 'id' ? idText(e) : e.length() <= a.name.max) } }
+    plan.each { b, pl ->
+        if (pl.anchors.isEmpty()) bad('hud_pane or hud_word (no hud_anchor row of its build)')
+        def keys = [:]
+        pl.rows.each { r ->
+            def by = pl.anchors.findAll { fits(it, r) }
+            if (by.isEmpty()) bad('hud_pane (no hud_anchor row of its build gives its names: a part it has not, or longer than it reads)')
+            by.each { a ->
+                long h = el(0x811c9dc5L, r.l, 64, a.lname?.form == 'id'); h = ((h ^ 47) * 0x01000193L) & 0xffffffffL
+                h = el(h, r.p, 63, a.name?.form == 'id'); h = ((h ^ 47) * 0x01000193L) & 0xffffffffL
+                h = el(h, r.n, 63, a.name?.form == 'id'); if (!h) h = 1
+                if (keys.containsKey(h) && keys[h] != r.act) bad('hud_pane (two rows with one sum and other actions)')
+                keys[h] = r.act
+            }
+        }
+        if (pl.rows.size() > 1000 || keys.size() > 1000) bad('hud_pane (more than 1000 rows or keys for a build)')   // the host counts rows (HUD_PANES)
+        if (keys.isEmpty() && !pl.anchors.any { it.seen.contains('default') }) bad('hud_anchor (no pane to move, and no default=centre)')
+        if (pl.anchors.any { it.seen.contains('scale') } && !pl.anchors.every { it.seen.contains('scale') }) bad('hud_anchor (scale= on every anchor of a build or on none)')
+        def offs = pl.anchors.collect { it.off } + pl.woffs; if (offs.unique(false).size() != offs.size()) bad('hud_anchor or hud_word (two rows over one word)')
+    }
+    def builds = anchors.collect { it[1] }.unique()
+    def edges = tsvRows(game, 'hud_edge_at')   // the engines' row (the 1280x720 frame's y, x) serves the stub's auto_y / auto_x too
+    if (edges.size() > 1) throw new GradleException("$game: several hud_edge_at rows: one row")
+    edges.each { c ->
+        def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(Float.parseFloat(v[0]) > 0 && Float.parseFloat(v[0]) < 360 && Float.parseFloat(v[1]) > 0 && Float.parseFloat(v[1]) < 640))   // floats as the host's strtof rounds them
+            throw new GradleException("$game: hud_edge_at row: <y> <x> in the 1280x720 frame, 0 < y < 360, 0 < x < 640")
+        builds.each { b -> out << [b, 'edge_at', v[0], v[1]].join(',') }
+    }
+    def mins = tsvRows(game, 'hud_stretch_min')   // fold19: stretch_y / stretch_x only while the pane is at least this tall / wide (no row: always)
+    if (mins.size() > 1) throw new GradleException("$game: several hud_stretch_min rows: one row")
+    mins.each { c ->
+        def v = c.size() == 2 ? c[1].trim().split(/\s+/) : c[1..-1]
+        if (v.size() != 2 || !v.every { it ==~ /[0-9]+(\.[0-9]+)?/ } || !(Float.parseFloat(v[0]) <= 720 && Float.parseFloat(v[1]) <= 1280))
+            throw new GradleException("$game: hud_stretch_min row: <height> <width> in the 1280x720 frame, at most 720 and 1280")
+        builds.each { b -> out << [b, 'stretch_min', v[0], v[1]].join(',') }
+    }
+    out.join(';')
 }
 // Whether the profile's aspect_plan rows were never run on a device: "1" for a profile with rows that release/aspect-tested.tsv does not list, else empty
 // (Profile.aspectUntested, column 40: Fill then says it is untested on this game). A test result, not a game.tsv key: the profile only describes the game
@@ -473,7 +689,7 @@ def cheatsOf = { String game -> tsvRows(game, 'cheats').isEmpty() ? '' : '1' }
 def opModeOf = { String game -> tsvRows(game, 'op_mode').any { it.size() > 1 && it[1].trim() == 'handheld' } ? 'handheld' : '' }
 def codeOf = { String game -> new File(repo, "games/$game/patches.py").isFile() ? '1' : '' }
 // include each game's supported options in the launcher profile.
-def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), '', cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), aspectUntestedOf(g), fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g), opModeOf(g), codeOf(g), ueMallocOf(g), screenModeFreeOf(g), screenModeHandheldOf(g), screenModeNoteOf(g), firmwareFontsOf(g), fpsLockOf(g), drsFloorOf(g), onlinePlayOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning), then op_mode and whether the profile has code (Profile.handheld, Profile.code; a build kit's added game, Kits.overlay), then ue_malloc (Profile.ueMalloc, DM_UE_MALLOC), then screen_mode_free, screen_mode_handheld, screen_mode_note and needs_firmware_fonts (columns 50-53), then the engine frame-limit rows (Profile.fpsLocks, column 54), then the dynamic-resolution floor rows (Profile.drsFloors, column 55)
+def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), '', cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), aspectUntestedOf(g), fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g), opModeOf(g), codeOf(g), ueMallocOf(g), screenModeFreeOf(g), screenModeHandheldOf(g), screenModeNoteOf(g), firmwareFontsOf(g), fpsLockOf(g), drsFloorOf(g), onlinePlayOf(g), fovPlanOf(g), tsvRows(g, 'hud_fill_layout').isEmpty() ? '' : '1', hudPlanOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning), then op_mode and whether the profile has code (Profile.handheld, Profile.code; a build kit's added game, Kits.overlay), then ue_malloc (Profile.ueMalloc, DM_UE_MALLOC), then screen_mode_free, screen_mode_handheld, screen_mode_note and needs_firmware_fonts (columns 50-53), then the engine frame-limit rows (Profile.fpsLocks, column 54), then the dynamic-resolution floor rows (Profile.drsFloors, column 55)   // personal build fold12-fold14, fold33: then fov_plan (Profile.fovPlan, column 57), whether hud_fill_layout rows are there (Profile.hudFill, 58) and the hud_anchor plan (Profile.hudPlan, 59), after upstream's columns
 def lockOf = { String key -> def f = new File(repo, 'packer/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
 android {

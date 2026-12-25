@@ -235,6 +235,8 @@ final class GameSettings {
             speed.add(track(recRows, Recommend.DRS, new Ui.Setting(a, "📏", "Dynamic resolution", v -> drs(a, g, again)).value(drsValue(Prefs.drs(a, id))).chevron(a)));
         if (BuildConfig.NX_LSFG)   // the generator for this game (Lsfg.choice), a list as the Upscaler's; its target, multiplier and motion estimation stay Settings' for every game
             speed.add(new Ui.Setting(a, "✨", "Frame generation", v -> frameGen(a, g, again)).value(Lsfg.summary(a, id)).chevron(a));
+        if (BuildConfig.NX_LSFG && Lsfg.choice(a, id) == FrameGenChoice.LSFG)   // LSFG's shader set for this game (Lsfg.quality); ZeroFG has none
+            speed.add(new Ui.Setting(a, "✨", "Quality frames", null).toggle(a, Lsfg.quality(a, id), (b, q) -> Lsfg.quality(a, id, q)).says("Quality shaders: more detail, about four times the GPU time", "Performance shaders"));
         speed.add(track(recRows, Recommend.DRIVER, new Ui.Setting(a, "🎮", "GPU driver", v -> dev.peanuts.ui.DriverActivity.openForGame(a, g.titleId, g.name)).value(driverShort(a, id)).chevron(a)));   // the full GPU driver page, scoped to this game
 
         // ---- Game options: the profile's own switches ----
@@ -768,12 +770,27 @@ final class GameSettings {
         }
     }
     static String displayLabel(android.content.Context a, String id) { return filling(a, id) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, id) ? 1 : 0]; }
+    // (fold13y) Display › Fill, screen-shaped image (DM_SCREEN_RENDER=1): Fill, and the game renders straight into an image of the screen's
+    // shape (within a 1280x720 frame's pixels, its size fixed at the start: ScreenShape.renderSize), so a HUD that anchors to the window's edges (Unreal, Unity)
+    // sits at the screen's edges. Offered with Fill when the profile has screen_reg rows for the pack's main build; a fold or a turn shows that image with bars until the next start
+    // (fold18) one Fill (owner 2026-12-02): a game whose profile has screen_reg rows always fills with the screen-shaped image
+    static boolean screenRendering(android.content.Context a, String id) { return filling(a, id) && screenRenderable(a, id); }
+    /** Offered when the profile has aspect_plan screen_reg rows for the pack's main build (the host turns the mode down without them: asp_screen_render) */
+    static boolean screenRenderable(android.content.Context a, String id) { Profile p = Profile.of(id); return p != null && fillable(a, id) && p.screenRegMatches(mainBuild(a, id)); }
+    // (fold13v, fold18: no separate choice any more, Fill is it): Fill, keep width: Fill, and on a screen taller than 16:9 the camera keeps the 16:9 width and shows more above
+    // and below (cam_matrix "fill" rows, DM_FILL_KEEP_WIDTH=1) instead of cutting the sides. Offered when the profile has such rows for the pack's main build
+    static boolean keepWidthable(android.content.Context a, String id) { Profile p = Profile.of(id); return p != null && fillable(a, id) && p.keepWidthMatches(mainBuild(a, id)); }
+    // (fold18) Fill IS keep width wherever the profile has the rows (owner 2026-12-02: the Fill that zoomed in and cut the sides is gone);
+    // the stored fill_keep_width choice no longer matters, so a game saved on Fill or on Fill, keep width both get it
+    static boolean keepingWidth(android.content.Context a, String id) { return filling(a, id) && keepWidthable(a, id); }
     static String displayLabel(android.content.Context a, Game g) { return filling(a, g) ? "Fill the screen" : Prefs.DISPLAY_NAMES[Prefs.stretch(a, g.titleId) ? 1 : 0]; }
     /** Display's choice w: 0 Fit, 1 Stretch, 2 Fill (a fillable game only). The dialog below and the adb control's set display (dev.peanuts.ctl.Up) both store it here */
     static void setDisplay(android.content.Context a, String id, int w) { storeDisplay(a, id, w, filling(a, id)); }
     static void setDisplay(android.content.Context a, Game g, int w) { storeDisplay(a, g.titleId, w, filling(a, g)); }   // the dialog's: Fill as the opened card has it (#701 review)
     private static void storeDisplay(android.content.Context a, String id, int w, boolean wasFilling) {
         Prefs.stretch(a, id, w == 1);
+        Prefs.fillKeepWidth(a, id, false);   // (fold13v); fold18: one Fill, the old pref cleared
+        Prefs.screenRender(a, id, false);   // (fold13y); fold18: one Fill, a game with screen_reg rows always renders screen-shaped
         if (w == 2) Prefs.aspect(a, id, ScreenShape.CHOICE);   // Fill
         else if (wasFilling) Prefs.aspect(a, id, null);   // Fit or Stretch after Fill: the game as shipped again
     }

@@ -135,6 +135,8 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
      *  host the same values): touches map to the rectangle the present draws (PictureFit.rect) */
     private float aspect = 16f / 9f;   // the picture's shape when fitted (DM_VK_PICTURE_ASPECT: 4:3 with Game settings › Aspect ratio 4:3)
     void setAspect(float a) { if (a > 0 && a != aspect) { aspect = a; layout(getWidth(), getHeight()); invalidate(); } }
+    private boolean fillNear;   // PEANUTS(personal build fold13y): screen render: a picture within 1 % of the view's shape fills it (PictureFit.near, vka_fit_near)
+    void setFillNear(boolean on) { if (on != fillNear) { fillNear = on; layout(getWidth(), getHeight()); invalidate(); } }
     void setPicture(boolean on, int sizePct) {
         int sz = PictureFit.size(sizePct);
         boolean known = pictureKnown;
@@ -359,6 +361,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     private void apply() {
         stopTimed();
         if (input) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
+        dev.peanuts.FreeSpace.controls(active() || editing, n, kind, cx, cy, r, button && visible() ? new float[] {tx, ty, tr * 2.4f} : null);   // PEANUTS: where the controls are, kept free of the companion and the stats (dev.peanuts.FreeSpace)
         scheduleHide();
         Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
         if (!active() || editing && !trying) Arrays.fill(floatId, -1);   // disabled: the host let go of every pointer (it keeps them while it stays enabled)
@@ -479,7 +482,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     }
 
     /** Where the picture sits in the free space by default: the middle; in a portrait window (Settings › Screen rotation: Automatic) the top, so the controls have the free area below it */
-    private float defY() { return getHeight() > getWidth() ? 0f : 0.5f; }
+    private float defY() { return getHeight() > getWidth() || (getContext() instanceof android.app.Activity && dev.peanuts.FreeSpace.on((android.app.Activity) getContext())) ? 0f : 0.5f; }   // this run's free space (large screen, the game's choice, not on a TV), not the stored setting alone: a tablet keeps the picture centred
 
     private void layout(int w, int h) {
         if (w <= 0 || h <= 0) return;
@@ -493,7 +496,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
             }
             prof = key; load();
         }
-        float[] p = PictureFit.rect(w, h, placeX, placeY, stretch, pictureSize, aspect);
+        float[] p = PictureFit.rect(w, h, placeX, placeY, fillNear ? PictureFit.near(w, h, aspect) : stretch, pictureSize, aspect);   // PEANUTS: fillNear (screen render is never stretched, vka_present)
         picX = p[0]; picY = p[1]; picW = p[2]; picH = p[3];
         if (input) {
             Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH);
@@ -504,6 +507,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
             SharedPreferences t = prefs();
             tried.tune(t.getInt("pair", 50), t.getInt("diagonal", 80), t.getBoolean("dpad_slide", true), t.getInt("method", 0), t.getInt("contact", 100));
         }
+        dev.peanuts.FreeSpace.picture(w, h, picX, picY, picW, picH);   // PEANUTS: the free space around the picture (dev.peanuts.FreeSpace)
         float d = unitSize(w, h), m = 14 * u;
         list = controls(w, h, u);
         for (ControlsDoc.Control c : list) {

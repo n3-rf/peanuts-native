@@ -137,7 +137,8 @@ public final class GameAreas {
      * with a switch has "on" and "off". The table's icon stays when the value says something else
      */
     static final String[][] BY_VALUE = {
-            {"Console mode", "Docked", "docked", "Handheld", "console"}};
+            {"Console mode", "Docked", "docked", "Handheld", "console"},
+            {"Show the companion", "On", "tv-companion", "This screen", "screen-free", "Off", "screens-android"}};
 
     /** The icon of a row as it is set now: by its value or its switch where the row's icon follows them, else the table's (null: keep the emoji) */
     public static String icon(Place p, String title, CharSequence value, Boolean on) {

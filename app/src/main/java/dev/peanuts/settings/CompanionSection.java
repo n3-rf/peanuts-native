@@ -12,11 +12,14 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * The Companion section of a game's page (its Game tab, GameSettings.build; a hook, HOOKS.md): the companion's row, and whether the companion loads ("Second screen": Physical / Off, On by default on every device, kept in the "peanuts" prefs as second_screen_&lt;title ID&gt; for
- * dev.peanuts.companion.Companion to read: a second screen shows it, else a TV or the in-game menu's Companion row). Rows are upstream's Ui.Setting and Ui.button, reached through SectionUi.
+ * The Companion section of a game's page (its Game tab, GameSettings.build; a hook, HOOKS.md): the companion's row (dev.peanuts.ui.KitRows), and where the companion
+ * shows ("Show the companion": On / This screen / Off, kept in the "peanuts" prefs as second_screen_&lt;title ID&gt; for dev.peanuts.companion.Companion to read).
+ * Not set, Settings › Screens › Companion screen decides: This screen on a large screen, Off, or else On (upstream's default on every device: a second screen
+ * shows it, else a TV, Companion beside the game or the in-game menu's Companion row). This screen: the companion and the overlay's stats in the room around the
+ * picture on the game's own screen (dev.peanuts.FreeSpace). Rows are upstream's Ui.Setting and Ui.button, reached through SectionUi.
  */
 public final class CompanionSection {
-    public static final String PREFS = "peanuts", KEY_SECOND_SCREEN = "second_screen_", PHYSICAL = "physical", OFF = "off";
+    public static final String PREFS = "peanuts", KEY_SECOND_SCREEN = "second_screen_", PHYSICAL = "physical", OFF = "off", FREE = "free";
 
     private CompanionSection() {}
 
@@ -67,8 +70,20 @@ public final class CompanionSection {
 
     public static String secondScreen(Context c, String titleId) {
         String v = prefs(c).getString(KEY_SECOND_SCREEN + titleId, null);
-        return v != null ? v : PHYSICAL;   // not chosen: On, also without a second screen (a TV or the in-game menu shows it)
+        if (v != null) return v;
+        String all = dev.peanuts.PeanutsPrefs.companionScreen(c);   // not chosen: Settings › Screens › Companion screen
+        if (all.equals(FREE)) return largeScreen(c) ? FREE : PHYSICAL;   // a phone's screen: too small around the picture, upstream's On
+        return all.equals(OFF) ? OFF : PHYSICAL;   // upstream 0.1.10: On also without a second screen (a TV, Companion beside the game or the in-game menu shows it)
     }
+
+    /** This screen large as the game starts (the platform's line, 600 dp on its short side: a tablet, a foldable's inner screen). On a phone's screen the room around the
+     *  picture is too small for the companion, which would load for nothing (dev.peanuts.FreeSpace.MIN_DP): Settings' This screen applies to large screens only */
+    public static boolean largeScreen(Context c) { return c.getResources().getConfiguration().smallestScreenWidthDp >= LARGE_SW_DP; }
+    /** The platform's line between a phone and a large screen (dev.peanuts.app.GameOrientation.LARGE_SW_DP) */
+    static final int LARGE_SW_DP = 600;
+
+    /** Whether the user chose the title's Second screen (else {@link #secondScreen} is the device's default) */
+    public static boolean secondScreenChosen(Context c, String titleId) { return prefs(c).contains(KEY_SECOND_SCREEN + titleId); }
 
     public static void secondScreen(Context c, String titleId, String v) {
         prefs(c).edit().putString(KEY_SECOND_SCREEN + titleId, v).apply();

@@ -50,7 +50,7 @@ public final class GameHelp {
         m.put("amiibo", "Lets this game find your amiibo on Peanuts' own stand. Off, it finds none, as before. Default follows Settings › Users › amiibo. From the next start.");
         // Companion
         m.put("Companion", "The page made for this game that shows while it runs: install it, update it or go back to an earlier one.");
-        m.put("Show the companion", "Whether the companion shows on the second screen, a TV or beside the game while it runs.");
+        m.put("Show the companion", "Where the companion shows: on a second screen, a TV or beside the game, on this screen around the game's picture, or not at all. Not set, Settings decides.");
         // Saves
         m.put("Back up saves", "Copies the save into a backup you can bring back. The game and its save stay as they are.");
         m.put("Restore saves", "Brings back a backup. The save you have now is backed up first.");

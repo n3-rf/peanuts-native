@@ -99,7 +99,7 @@ class Wiring(unittest.TestCase):
         taps = ('public static void shareLog(Activity a, Runnable runLog) {',
                 'public static void shareLog(Activity a, String titleId, String name, File run, Runnable shareRun) {')
         sheets = ('private static void share(Activity a, String titleId, String name, String gameName) {',
-                  'private static void ask(Activity a, CharSequence title, CharSequence run, Runnable shareRun, CharSequence build, Runnable shareBuild) {',
+                  'private static void ask(Activity a, CharSequence title, CharSequence run, Runnable shareRun, CharSequence runs, Runnable shareRuns, CharSequence build, Runnable shareBuild) {',
                   'static void shareRun(Activity a, File log, File digest) {')
         for head in taps + sheets:
             text = body(self.ui, head)

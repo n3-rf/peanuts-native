@@ -65,10 +65,12 @@ void nxhost_motion_sens(float factor);
 #pragma weak nxhost_overlay_set
 #pragma weak nxhost_overlay_state
 #pragma weak nxhost_presentation_deadline_set   // active display's compositor queue lead
+#pragma weak nxhost_display_refresh_set   // the game's display's rate (DM_VK_REFRESH_FOLD)
 #pragma weak peanuts_ovl_block   // engine/peanuts/peanuts_graph.c, in libnxhost: the overlay graph's bars painted by the host every game frame
 void peanuts_ovl_block(int slot, void *px, int w, int h, int stride);   // its prototype
 #pragma weak nxhost_framegen_set
 #pragma weak nxhost_framegen_request
+#pragma weak nxhost_framegen_quality
 #pragma weak nxhost_framegen_status
 #pragma weak nxhost_framegen_enabled   // requested state for the running display policy
 #pragma weak nxhost_framegen_backend
@@ -560,6 +562,9 @@ JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_frameGenSet(JNIEnv *env, jcla
     if (nxhost_framegen_request) nxhost_framegen_request(on, mult, target, flow);   // live control keeps them (vka_ctl.c)
     else if (nxhost_framegen_set) nxhost_framegen_set(on, mult, target, flow);
 }
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_frameGenQuality(JNIEnv *env, jclass cls, jboolean quality) {
+    (void)env; (void)cls; if (nxhost_framegen_quality) nxhost_framegen_quality(quality);
+}
 JNIEXPORT jstring JNICALL Java_dev_peanuts_app_Native_frameGenStatus(JNIEnv *env, jclass cls) {
     (void)cls; char buf[300], out[320];
     if (!nxhost_framegen_status) return (*env)->NewStringUTF(env, "-2 not in this host");
@@ -592,6 +597,11 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_frameGenEnabled(JNIEnv *env, 
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_presentationDeadlineSet(JNIEnv *env, jclass cls, jlong ns) {
     (void)env; (void)cls;
     if (nxhost_presentation_deadline_set) nxhost_presentation_deadline_set(ns > 0 ? (uint64_t)ns : 0);
+}
+// The game's display's frame rate (Display.getRefreshRate) for the host's refresh check (DM_VK_REFRESH_FOLD); 0 or out of range = not known
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_displayRefreshSet(JNIEnv *env, jclass cls, jfloat hz) {
+    (void)env; (void)cls;
+    if (nxhost_display_refresh_set) nxhost_display_refresh_set(hz >= 1.0f && hz <= 1000.0f ? (uint32_t)(hz * 1000.0f + 0.5f) : 0);
 }
 
 // The frame rate cap (nxhost_fps_cap_set / _status): "<cap> <rates> <game fps> <limit held>" (input_android.h), "-1 0 0" when this host has no cap
@@ -808,6 +818,34 @@ JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_graphicsModeSet(JNIEnv *e
 #pragma weak nxhost_drs_set
 void nxhost_drs_set(int min_pct, int max_pct);   // probe.c: Donkey Kong Bananza's dynamic resolution range, % of the window (0 = the game's own)
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_drsSet(JNIEnv *env, jclass cls, jint lo, jint hi) { (void)env; (void)cls; if (nxhost_drs_set) nxhost_drs_set(lo, hi); }
+// The field of view, live from the in-game panel (Native.fovSet / fovActive)
+#pragma weak nxhost_fov_set
+void nxhost_fov_set(int pct);   // loader.c: the factor page fov_plan rows read, % of the game's own
+#pragma weak nxhost_fov_active
+int nxhost_fov_active(void);
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_fovSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_fov_set) nxhost_fov_set(pct); }
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_fovActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_fov_active && nxhost_fov_active() ? JNI_TRUE : JNI_FALSE; }
+// View height, live from the in-game panel (Native.shiftSet / shiftActive)
+#pragma weak nxhost_shift_set
+void nxhost_shift_set(int pct);   // loader.c: the page's shift slot shift_add rows read, % of the view height
+#pragma weak nxhost_shift_active
+int nxhost_shift_active(void);
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_shiftSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (nxhost_shift_set) nxhost_shift_set(pct); }
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_shiftActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_shift_active && nxhost_shift_active() ? JNI_TRUE : JNI_FALSE; }
+// Fill live (Native.aspectSet)
+#pragma weak nxhost_aspect_set
+int nxhost_aspect_set(int w, int h);   // loader.c: the picture's shape and the aspect page
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_aspectSet(JNIEnv *env, jclass cls, jint w, jint h) { (void)env; (void)cls; return nxhost_aspect_set && nxhost_aspect_set(w, h) ? JNI_TRUE : JNI_FALSE; }
+#pragma weak nxhost_aspect_live
+int nxhost_aspect_live(void);   // loader.c: every aspect row of this run follows the page
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_aspectLive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_aspect_live && nxhost_aspect_live() ? JNI_TRUE : JNI_FALSE; }
+// Fill keep width, live from the in-game panel (Native.keepWidthSet / keepWidthActive)
+#pragma weak nxhost_keep_width_set
+int nxhost_keep_width_set(int on);   // loader.c: cam_matrix fill rows' page
+#pragma weak nxhost_keep_width_active
+int nxhost_keep_width_active(void);
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_keepWidthSet(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; return nxhost_keep_width_set && nxhost_keep_width_set(on ? 1 : 0) ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_keepWidthActive(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_keep_width_active && nxhost_keep_width_active() ? JNI_TRUE : JNI_FALSE; }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
 #pragma weak nxhost_ndsr_status
 int nxhost_ndsr_status(void);   // vka_ndsr.c

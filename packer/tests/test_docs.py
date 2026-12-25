@@ -262,6 +262,7 @@ DOCS_TOP = {'README.md', 'STYLE.md'}
 ROOT_DOCS = {'README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'CLAUDE.md', 'PEANUTS.md'}
 # Markdown outside peanuts-docs that stays beside the code it describes, each with its reason
 BESIDE = {
+    'games/FILL-HUD-FOV.md': 'personal build: the Fill / HUD / field of view rows beside the profiles that use them (moves into peanuts-docs with its PR)',
     'app/NOTICE.md': 'the licence notices of the code the APK ships',
     'app/src/peanuts/BRANDING.md': "the rebrand's plan, kept as it was",
     'app/src/peanuts/HOOKS.md': "the rebrand's hooks, kept as they were",

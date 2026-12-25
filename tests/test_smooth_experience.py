@@ -104,7 +104,7 @@ class Hooks(unittest.TestCase):
         UP / 'SidePanel.java': ['rateRow.sub(line == null ? null : dev.peanuts.smooth.DevView.panel(act, line));',
                                 'fgRow.sub(Lsfg.on(act, game()) ? dev.peanuts.smooth.DevView.frameGen(act, st, '],
         UP / 'Lsfg.java': ['t.setText(dev.peanuts.smooth.DevView.panel(c, "Not in this build (built with -PnxLsfg=false)."));',
-                           'mode.setText(dev.peanuts.smooth.DevView.panel(c, "Mode: performance (the only shader set Eden\'s LSFG uses)"));'],
+                           'mode.setText(dev.peanuts.smooth.DevView.panel(c, "Quality: more detail in the generated frames, about four times the GPU time"));'],
     }
 
     def test_every_hook_is_marked(self):

@@ -109,6 +109,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         setShowWhenLocked(onLock);
         setTurnScreenOn(onLock);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // The game's task (Banana Native v0.3.51). A screen created for another game in a process whose host runs one (RunGuard):
+        // it shows the running game, with the same "stop it first" as onNewIntent, never Native.load of the other title or attach() to a host that is not the one asked for
+        android.content.Intent otherAsked = null;
+        if (RunGuard.otherRunning(hostRunning, runIntent != null ? runIntent.getStringExtra("title_id") : null, getIntent().getStringExtra("title_id"))) {
+            otherAsked = getIntent();
+            setIntent(runIntent);
+        }
         // This game's own host (libnxhost_<title ID>.so, with its profile compiled in): a game this APK has no profile for gets a sentence, not a crash
         String id = String.valueOf(getIntent().getStringExtra("title_id"));
         // The run's exit record and the uncaught-exception handler (ExitWatch): first, so even a failure below reaches the launcher's notice. A new record only for a new run
@@ -134,6 +141,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         controls.setGame(titleId());   // a layout of its own where the game has one (GameLayouts)
         root.addView(controls, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         dev.peanuts.companion.CompanionBeside.attach(this, root, surface, controls);   // the companion beside the game on one screen, with a controller (#1013)
+        dev.peanuts.FreeSpace.attach(this, root, controls);   // the companion and the stats in the room around the picture (Second screen: Free space)
         // The build tag: an overlay item, on by default (fpsTick follows the switches); bold, flush in the top-left corner
         tag = overlayText(Gravity.TOP | Gravity.START, 1f);
         tag.setText(dev.peanuts.update.Shown.version(Prefs.buildTag(this)));
@@ -201,7 +209,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         root.addView(pausedView, root.indexOfChild(handle), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         panelHint(root);
         dev.peanuts.build.ShaderCapture.cover(this, root);   // internal shader preparation stays behind a progress screen
-        root.setOnApplyWindowInsetsListener((v, in) -> { insetOverlay(in); return in; });   // again whenever the insets change (a turn, a fold)
+        root.setOnApplyWindowInsetsListener((v, in) -> { insetOverlay(in); dev.peanuts.FreeSpace.insets(); return in; });   // again whenever the insets change (a turn, a fold); FreeSpace.insets: the cutout's side (a half turn)
         setContentView(root);
         dev.peanuts.screens.TvPicture.fit(this);   // on a TV or monitor, a picture of at most 1080 lines and the TV's game mode (#358)
         immersive();
@@ -215,7 +223,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // The host starts once per process. A screen created again while it runs (Android recreated the activity: "Don't keep activities", a font or language
         // change while in the background) takes its window over; a screen restored into a new process (Android ended the old one while it was in the background)
         // has no game to show: the game was stopped, and the user starts it again
-        if (hostRunning) attach();
+        if (hostRunning) { attach(); if (otherAsked != null) otherRunning(otherAsked); }   // RunGuard
         else if (saved == null) start();
         else {
             String why = ExitWatch.restoredCause(this);   // what Android said about the end, told here once (the launcher does not tell it again)
@@ -485,6 +493,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Native.presentationDeadlineSet(display == null ? 0 : display.getPresentationDeadlineNanos());
     }
 
+    // The game's display's rate, the driver's refresh checked against it (DM_VK_REFRESH_FOLD): every 500 ms, and before the surface goes to the host so that a
+    // swapchain made after a pause or on another display (a foldable's other screen, DeX) does not take the old display's rate
+    private void displayRefreshUpdate(android.view.Display display) { Native.displayRefreshSet(display == null ? 0f : display.getRefreshRate()); }
 
     /**
      * The overlay, twice a second: top right the frame rate and the other items that are on (Overlay), top left the build tag; nothing is read while it is off. Both go to
@@ -498,7 +509,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (started && resumedNow && !stopped && !paused) runningDisplayMode.update(this, Native.fpsCapStatus(), Native.frameGenEnabled(), Lsfg.target(this), Lsfg.multiplier(this));
         else runningDisplayMode.clear(this);
         if (stopped || paused) { ui.postDelayed(this::fpsTick, 2000); return; }   // nothing to show: no readings (thermal, battery, the host's counters) while suspended
-        if (started && resumedNow) presentationDeadlineUpdate();   // reuse the active 500 ms tick, after the mode request
+        if (started && resumedNow) { presentationDeadlineUpdate(); displayRefreshUpdate(getDisplay()); }   // reuse the active 500 ms tick, after the mode request
         boolean on = overlayOn() && !dev.peanuts.ui.GameScreen.hidesOverlay(this);   // && !GameScreen.hidesOverlay (the second screen's stats page is up)
         CharSequence t = on ? stats.tick() : null, g = on && dev.peanuts.overlay.Hud.tagOn(this) ? tag.getText() : null;   // Hud.tagOn (off by default under the pill)
         dev.peanuts.ui.GameScreen.buildTag(tag.getText());   // the stats page always names the build (whatever the overlay's own tag switch says)
@@ -809,6 +820,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // aspect_plan rows (aspect_plan.h) are exact-build: pass them, and a shape, only for a main build they name
         boolean aspectPlanOk = prof == null || prof.aspectPlanMatches(BuildCheck.builds(pack).get("main"));
         if (prof != null && aspectPlanOk && !prof.aspectPlan.isEmpty()) env.add("DM_ASPECT_PLAN=" + prof.aspectPlan);
+        // fov_plan rows (engine/host/fov_plan.h), exact-build: the in-game panel's Field of view, live (fold12). The host takes them only with DM_FOV_LIVE=1
+        fovPlanOk = prof != null && prof.fovPlanMatches(BuildCheck.builds(pack).get("main"));
+        camPlanOk = fovPlanOk && prof.camMatrixMatches(BuildCheck.builds(pack).get("main"));   // cam_matrix rows carry Fill too
+        if (fovPlanOk) { env.add("DM_FOV_PLAN=" + prof.fovPlan); env.add("DM_FOV_PCT=" + Prefs.fovPct(this, id)); env.add("DM_FOV_SHIFT=" + Prefs.shiftPct(this, id)); }
+        hudLive = prof != null && prof.hudPlanMatches(BuildCheck.builds(pack).get("main"));   // (fold14) the HUD placed live, no overlay
+        if (hudLive) env.add("DM_HUD_PLAN=" + prof.hudPlan);
+        startLandscape = false; runShape = null;   // (fold11) the Fill shape passed at this start (HudFill), set below
+        runScreenRender = null;   // (fold13y) the screen render image of this start, set below
         runFill = aspectPlanOk && variant == null && ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"));   // Display > Fill at this start
         if (fpsVariantAtStart != null) {   // the frame rate's variant (its code; its RomFS overlay goes in with the start's other overlays) wins over an aspect variant: one main a run
             env.add("DM_PATCH_VARIANT=" + fpsVariantAtStart);
@@ -825,9 +844,23 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             env.add("DM_VK_PICTURE_ASPECT=" + aspect);
         } else if (ScreenShape.CHOICE.equals(aspect) && GameSettings.fillable(Profile.of(id), BuildCheck.builds(pack).get("main"))) {   // fillable, so aspect_plan rows alone do (Display › Fill)   // Screen shape: the window's own shape (ScreenShape), read now, once; a 16:9-ish window passes nothing
             android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
-            String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed());
+            // (fold13) rows that keep the shape of the start (not live): the landscape shape whatever the phone's orientation now, as the
+            // game is played in landscape (Mario Kart 8 Deluxe started upright on the Fold kept an upright shape: a bar once turned)
+            // (fold13y) screen render keeps the start's image too (its size is fixed at the start): the landscape shape as for such rows
+            boolean screenRender = GameSettings.screenRendering(this, id);
+            boolean keepsStart = screenRender || (Profile.of(id) != null && !Profile.of(id).aspectPlanLive(BuildCheck.builds(pack).get("main")));
+            String shape = ScreenShape.ratio(b.width(), b.height(), orientationFixed() || keepsStart);
+            startLandscape = orientationFixed() || keepsStart;   // (fold19) a turn keeps that shape (shapeWatch)
             if (shape != null) env.add("DM_VK_PICTURE_ASPECT=" + shape);
-            shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape));
+            // (fold13v) Fill keep width (loader.c, cam_matrix fill rows); fold13y: with screen render, the panel's Fill · width kept for this game
+            if (!screenRender && GameSettings.keepingWidth(this, id)) env.add("DM_FILL_KEEP_WIDTH=1");   // fold18: one Fill; the old fill_keep_width pref no longer counts
+            // fold22: with screen render the loader takes keep width as on by itself (loader.c fill_keep_width; a cam_matrix row marked hfov is left as the engine made it)
+            // (fold13y) screen render: the game renders an image of the screen's shape (the host picks its size, aspect_plan.h asp_render_size;
+            // ScreenShape.renderSize is its copy for the touch mapping). About 16:9 (no shape): nothing to do, the game's own 1280x720
+            if (screenRender && shape != null) { env.add("DM_SCREEN_RENDER=1"); runScreenRender = ScreenShape.renderSize(shape); }
+            runShape = shape;   // (fold11) HudFill
+            shapeNote = ("[nxlaunch] aspect ratio: screen shape, window " + b.width() + "x" + b.height() + (orientationFixed() || keepsStart ? " (landscape)" : "") + (shape == null ? ": about 16:9, nothing passed" : " -> " + shape)
+                    + (runScreenRender != null ? ", screen render " + runScreenRender[0] + "x" + runScreenRender[1] : ""));
         }
         int picSize = Prefs.pictureSize(this, id);   // the in-game panel's Picture size; 100 (the default) is not passed
         if (picSize < PictureFit.SIZE_MAX) env.add("DM_VK_PICTURE_SIZE=" + picSize);
@@ -1150,6 +1183,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (modOverlay != null) env.add(modOverlay);
             String modShaders = dev.peanuts.mods.ModRuntime.shadersEnv(modHome, id, packDir, BuildConfig.NX_DMSH_VK_CHAIN);   // the same mods' own shaders (vka_shader.c)
             if (modShaders != null) env.add(modShaders);
+            String[] hudNote = {null};   // (fold11) Fill's HUD overlay (HudFill), after the mods' and the scene's: their files win
+            String hudPlan = HudFill.last(user, "DM_ASPECT_PLAN");
+            String userHud = HudFill.last(user, "DM_HUD_PLAN");   // (fold14) a DM_HUD_PLAN= line of the player's turns the live placement off: the overlay then
+            if (userHud != null) hudLive = !userHud.isEmpty();   // fold15 review: a plan line of the player's places live too (no overlay as well)
+            String hudLine = hudLive ? null : HudFill.envLine(env, pack.huds, packDir, runFill && runScreenRender == null ? runShape : null,   // (fold13y) no HUD overlay with screen render (the HUD anchors to the image's edges itself); none with the HUD placed live (hudLive)
+                    hudPlan != null ? hudPlan : HudFill.last(env, "DM_ASPECT_PLAN"), BuildCheck.builds(pack).get("main"), hudNote,
+                    nativeCam(Profile.of(id), BuildCheck.builds(pack).get("main")));   // (fold13) the overlay makes the game draw at its shape
+            if (hudLine != null) env.add(hudLine);
+            if (hudNote[0] != null) quietNotes.add(hudNote[0]);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(modHome, id, packDir));   // mods for the game's add-on content (#633)
             env.addAll(dev.peanuts.mods.ModRuntime.sdcardEnv(modHome, id, packDir));   // the SD card, with the mods' SD card files first (Cobalt)
             File fpsRomfs = fpsVariantAtStart == null ? null : pack.variantRomfs(fpsVariantAtStart);   // the frame rate variant's game data (made by the pack step from the player's own files), first: its code needs it
@@ -1180,6 +1222,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             skipStart();
             // DM_TEST_CRASH (a test crash, ExitWatch): the test app only
             if (!testApp() && user.removeIf(kv -> kv.startsWith("DM_TEST_CRASH="))) unknownNotes.add("[nxlaunch] DM_TEST_CRASH not taken: the test app only");
+            dev.peanuts.FoldBuild.defaults(env, user, id);   // the personal build's defaults (FoldBuild), only for a key no line sets; a later line wins as ever
             dev.peanuts.play.PlayMode.complete(this, env, user);   // a Local start's mods value from what it runs, its Wi-Fi lock and room beacon; online play's lines when the start goes online (PlayMode)
             env.addAll(user);
             // oe::ExecuteProgram: the launch parameter the program before this one handed over (ProgramSwitchActivity), after the user's lines so that none replaces it
@@ -1195,6 +1238,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             int picSize = PictureFit.SIZE_MAX;
             float picAspect = 16f / 9f;
             String ctl = null;
+            boolean fovLive = false;   // (fold12) DM_FOV_LIVE, the last line
+            boolean fillLive = false, aspectPlanPassed = false;   // (fold13) DM_FILL_LIVE, and an aspect plan in force
+            String screenSw = null, screenAspect = null, screenOverlay = null, screenPlan = null;   // (fold13y) the last DM_SCREEN_RENDER, DM_VK_PICTURE_ASPECT, DM_ROMFS_OVERLAY and DM_ASPECT_PLAN, as the host reads them
             for (String kv : env) {   // the last line wins, as for the host
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
@@ -1204,10 +1250,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     try { if (wh.length == 2 && Integer.parseInt(wh[0]) > 0 && Integer.parseInt(wh[1]) > 0) picAspect = Integer.parseInt(wh[0]) / (float) Integer.parseInt(wh[1]); } catch (NumberFormatException e) { /* the present ignores it too */ }
                 }
                 if (kv.startsWith("DM_CTL=")) ctl = kv.substring(7).trim();
+                if (kv.startsWith("DM_FOV_LIVE=")) fovLive = kv.substring(12).trim().equals("1");   // (fold12)
+                if (kv.startsWith("DM_FILL_LIVE=")) fillLive = kv.substring(13).trim().equals("1");   // (fold13)
+                if (kv.startsWith("DM_ASPECT_PLAN=")) aspectPlanPassed = !kv.substring(15).trim().isEmpty();
+                if (kv.startsWith("DM_SCREEN_RENDER=")) screenSw = kv.substring(17);   // (fold13y)
+                if (kv.startsWith("DM_VK_PICTURE_ASPECT=")) screenAspect = kv.substring(21);
+                if (kv.startsWith("DM_ROMFS_OVERLAY=")) screenOverlay = kv.substring(17);
+                if (kv.startsWith("DM_ASPECT_PLAN=")) screenPlan = kv.substring(15);
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
-            controls.setAspect(picAspect);
+            runFov = fovLive && fovPlanOk;
+            runFillLive = fillLive && (aspectPlanPassed || camPlanOk) && GameSettings.fillable(this, id); runLiveShape = runFill ? runShape : null;
+            // (fold13y) the host's own decision (aspect_plan.h asp_screen_render) on the final lines, env.txt and Advanced included: on, off or
+            // a size of their own, the touch maps the image the game will draw; and the mode needs screen_reg rows for this pack's main build
+            runScreenRender = ScreenShape.screenRender(screenSw, screenAspect, screenOverlay, Profile.screenRegIn(screenPlan, BuildCheck.builds(pack).get("main")));
+            if (runScreenRender != null) picAspect = runScreenRender[0] / (float) runScreenRender[1];   // the picture at the image's own shape (vka_present.c)
+            controls.setAspect(runPicAspect = picAspect);
+            controls.setFillNear(runScreenRender != null);   // (fold13y) within 1 % of the screen's shape it fills (vka_fit_near)
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
             int r = Native.start(args, env.toArray(new String[0]), log.getPath(), files.getPath());
@@ -1219,6 +1279,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
             hostRunning = true;
+            runIntent = new android.content.Intent(getIntent());   // RunGuard
             prewarmTick();   // startup shader progress
             if ("java".equals(testCrash)) { Native.note("[RED] DM_TEST_CRASH=java: an exception on the main thread in 10 s"); ExitWatch.testCrash(ui); }   // =native: nxlaunch.c
             if (readinessLine != null) Native.note(readinessLine + (triedAnyway ? "; the player chose Try anyway" : ""));   // the readiness check (readinessHold)
@@ -1249,7 +1310,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (!dev.peanuts.smooth.DevView.plain(this)) android.widget.Toast.makeText(this, "Environment lines " + msg, android.widget.Toast.LENGTH_LONG).show();   // Developer view off: the log only
             }
             if (testSave != null) Native.note("[nxlaunch] test app: DM_SAVE from env-" + id + ".txt: " + testSave);
-            Native.note("frame generation: " + (Lsfg.on(this, id) ? "on, " + Lsfg.backendOf(this, id) : "off") + "; " + Lsfg.note);
+            Native.note("frame generation: " + (Lsfg.on(this, id) ? "on, " + Lsfg.backendOf(this, id) + (Lsfg.choice(this, id) == FrameGenChoice.LSFG ? (Lsfg.quality(this, id) ? ", quality shaders" : ", performance shaders") : "") : "off") + "; " + Lsfg.note);
             Native.note(gpuNote + " (picked in the launcher; a DM_VK_DRIVER line in env.txt wins, the host's [vk] driver line says which ran)");
             Native.note(Recommend.logLine(Prefs.recStates(this, id)));   // each recommended setting with its value and source (yours / recommended / default); env.txt lines come later and win
             if (resNote != null) Native.note(resNote);
@@ -1259,6 +1320,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (sceneNote != null) Native.note(sceneNote);
             input = Native.hasInput();
             started = true;
+            startAspect = windowAspect();   // (fold19) the shape this start was made for (shapeWatch)
             hostSetup();
             overlay.setText(name + ": starting. Log: " + log);
             ui.postDelayed(this::tail, 500);
@@ -1270,8 +1332,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** Native.start returned 0 in this process: the game runs (until the process ends), and a new screen attaches to it instead of starting it */
     private static boolean hostRunning;
+    /** The intent of the screen that started the host: a screen created in this process for another game shows this one instead (RunGuard). */
+    private static android.content.Intent runIntent;
     /** The run's DM_VK_STRETCH (Game settings › Display, the in-game panel) and DM_VK_PICTURE_SIZE, as the host has them now, for a screen that attaches to the running game */
     private static boolean runStretch;
+    private static float runPicAspect = 16f / 9f;   // the picture's shape at this start (start: Fill, 4:3, screen render), for a recreated screen (attach)
     private static int runPictureSize = PictureFit.SIZE_MAX;
     /** The run's live control file (DM_CTL), null when an env line turned it off: the in-game panel's changes then apply at the next start */
     private static String runCtl;
@@ -1282,8 +1347,62 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** Whether the running game takes live switches (DM_CTL): the in-game panel says "applies at the next start" otherwise */
     boolean live() { return hostRunning && runCtl != null; }
     boolean runStretch() { return runStretch; }
+    private static String runShape;   // (fold11) the screen shape Fill passed at this start, null for none (HudFill)
+    private static int[] runScreenRender;   // (fold13y) the image screen render renders into at this start ({w, h}, ScreenShape.renderSize), null for none
     private static boolean runFill;   // this run started with Display > Fill (the screen's own shape asked of the game), for the in-game panel's restart line
     boolean runFill() { return runFill; }
+    private static boolean hudLive;   // (fold14) DM_HUD_PLAN passed (the overlay is then left out)
+    private static boolean fovPlanOk;   // settingsEnv passed fov_plan rows for this pack's main build
+    private static boolean camPlanOk;
+    /** (fold13u, review) a native cam_matrix row of this main build (an unknown build: none, as the host gets no plan for it then) */
+    static boolean nativeCam(Profile prof, String main) {
+        if (prof == null || main == null || prof.fovPlan.isEmpty()) return false;
+        for (String r : prof.fovPlan.split(";")) if (r.startsWith(main + ",") && r.contains(",cam_matrix,") && r.contains(",native")) return true;
+        return false;
+    }   // and they have cam_matrix rows (the host follows Fill through them: nxhost_aspect_live)
+    private static boolean runFov;   // this run passed fov_plan rows with DM_FOV_LIVE=1 (the host says whether they applied: Native.fovActive)
+    boolean runFov() { return runFov; }
+    // (fold13) Fill live. The host's aspect page follows Fill and the window's shape (Native.aspectSet, loader.c nxhost_aspect_set) when
+    // DM_FILL_LIVE=1 (FoldBuild) and an aspect plan went in; the HUD overlay (HudFill) is chosen at the start only: a game reads its layouts once
+    private static boolean runFillLive;
+    private static String runLiveShape;   // the shape the host has now, null for 16:9 (Fit)
+    private int hudToastKey = Integer.MIN_VALUE;   // (fold13) the HUD layer the restart notice was shown for (fillLiveUpdate), once a screen
+    boolean runFillLive() { return runFillLive && hostRunning && Native.aspectLive(); }   // the host says whether its rows follow (none before main is loaded)
+    /** The window's shape for Prepare's HUD overlays (HudFill.noteShape) */
+    private void noteShape() { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height(), !orientationFixed()); }   // fold13e: upright kept
+    /** Fill's shape now: the window's, when Fill is chosen and the picture is not stretched; null otherwise */
+    private String fillShapeNow() {
+        String id = titleId();
+        if (!GameSettings.filling(this, id) || Prefs.stretch(this, id)) return null;
+        android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+        return ScreenShape.ratio(b.width(), b.height(), orientationFixed());
+    }
+    /** Tell the host the shape Fill wants now, if it changed (the panel's Fit / Stretch / Fill, a fold, a turn); true when the host follows it live */
+    // (fold19) Fill no longer follows a fold, a turn or the panel while the game runs (owner 2026-12-02): the game pauses and asks to restart
+    // (shapeWatch, askRestart). Kept off here rather than taken out, so DM_FILL_LIVE's host side stays as it is
+    private static final boolean FILL_FOLLOWS_LIVE = false;
+    boolean fillLiveUpdate() {
+        if (!FILL_FOLLOWS_LIVE) return false;
+        if (runScreenRender != null) return false;   // (fold13y) screen render keeps the start's image (bars after a fold or a turn): the touch mapping keeps its shape
+        if (!runFillLive()) return false;
+        String shape = fillShapeNow();
+        if (java.util.Objects.equals(shape, runLiveShape)) return true;
+        int w = 0, h = 0;
+        if (shape != null) { String[] c = shape.split(":"); w = Integer.parseInt(c[0]); h = Integer.parseInt(c[1]); }
+        if (!Native.aspectSet(w, h)) return false;   // not followed: the shape is sent again at the next change
+        runLiveShape = shape;
+        if (controls != null) controls.setAspect(shape == null ? 16f / 9f : w / (float) h);
+        Native.note("[nxlaunch] Fill live: " + (shape == null ? "16:9 (Fit)" : shape) + (shape != null && !hudLive && !java.util.Objects.equals(shape, runShape) ? " (the HUD at the edges follows at the next start)" : ""));
+        // (fold13) the game read its HUD layouts at the start (a folded or unfolded screen's overlay): on a screen whose layer differs,
+        // the HUD stays drawn for the other one (stretched across a wider cover screen) until a start on this screen, with its overlay from Prepare
+        Profile hp = Profile.of(titleId());
+        int nowKey = HudFill.layerKey(shape), startKey = HudFill.layerKey(runShape);
+        if (hp != null && hp.hudFill && !hudLive && nowKey != startKey && nowKey != hudToastKey) {   // fold15: hudFill is also set beside hud_anchor rows (another build's overlay)
+            hudToastKey = nowKey;
+            dev.peanuts.ui.Toasts.makeText(this, "The HUD at the edges is made for another screen: start the game on this screen (⋯ › Prepare again makes its HUD if it has none).", Toast.LENGTH_LONG).show();
+        }
+        return true;
+    }
     int runPictureSize() { return runPictureSize; }
 
     /**
@@ -1356,6 +1475,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         overlay.setVisibility(View.GONE);
         input = Native.hasInput();
         started = true;
+        controls.setAspect(runPicAspect);   // the picture's shape and screen render as start() gave them: a recreated screen's touch and free space map the same picture
+        controls.setFillNear(runScreenRender != null);
         controls.setPicture(runStretch, runPictureSize);
         hostSetup();
         prewarmTick();   // restore the progress cover after recreation
@@ -1383,11 +1504,34 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
     }
 
-    private void end() {
-        ExitWatch.stopped();
+    // The game's task (Banana Native v0.3.51)
+    void end() {
+        ExitWatch.stopped();   // first, as before: the launcher never takes this end for an unexpected one
         backToFrontend();
-        finish();
-        // On its own handler: onDestroy clears ui's callbacks
+        finishAndRemoveTask();   // the game's own task (taskAffinity <application ID>.game) leaves Recents with it
+        endProcess();   // now, not at onDestroy: Android may hold a finishing screen's destroy until the next one is idle
+    }
+
+    /** Stop (the in-game panel): as the player asked, the game ends with its screen */
+    void stop() {
+        Native.note("stopped by the user");
+        end();
+    }
+
+    /**
+     * The game ends with its screen: end() (Stop, Back at a start that cannot go on) and onDestroy of a screen that goes for good (RunGuard.endsProcess: any
+     * other finish, such as its task removed from Recents or a system finish). The process ends as Stop always ended it, so no host runs on without a screen
+     * (holding the save's lock and its memory, and catching the next Play of another game: Native.load refuses it). Saves are as safe as at Stop: each commit is
+     * journaled by the host (plat_android.c) and recovered at the next start (SaveStore.recover). Home's card comes back to Recents (GameReturn.homeInRecents)
+     * for a frontend's game, whose end shows no Home to do it. Twice (end(), then its onDestroy) is harmless
+     */
+    private void endProcess() {
+        ExitWatch.stopped();   // once per process: the player's end, not one to tell as unexpected
+        dev.peanuts.online.OnlineBeat.end(this);   // the online start's end to Nextendo before the kill (onDestroy may come after it)
+        dev.peanuts.launch.PlayTime.stopped(this);   // the play time and Last run before the kill (0.1.11's Stop does it too): onDestroy may come after it, or never
+        dev.peanuts.ingame.Session.save();   // and the session report (the Peanuts tab), as the game menu's Stop
+        dev.peanuts.GameReturn.homeInRecents(this, true);
+        // On its own handler: onDestroy clears ui's callbacks. The delay lets Android take the finish first, as end() always did
         new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
     }
 
@@ -1397,7 +1541,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /**
      * The screen goes (Stop, or Android recreating the activity while the game runs, which then attaches a new one): what hostSetup registered is let go, and the
      * overlay and log loops stop, so a screen created again does not double them (two deviceAdded per pad, two route resets per change) or keep this one alive.
-     * The game itself is left as it is: onStop has suspended it
+     * A screen recreated leaves the game as it is (onStop has suspended it); a screen that goes for good ends the process (endProcess).
      */
     @Override protected void onDestroy() {
         dev.peanuts.ui.GameControls.clear(controlsHost);   // no game, no controls on the stats page (unless a newer screen of the game set its own)
@@ -1422,7 +1566,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (route != null) { audio.unregisterAudioDeviceCallback(route); route = null; }
         }
         if (activeInstance == this) activeInstance = null;
+        boolean ends = RunGuard.endsProcess(isFinishing(), isChangingConfigurations());   // a screen that goes for good ends the game
         super.onDestroy();
+        if (ends) endProcess();
     }
 
     /** Play on another game while this one runs reaches this activity (singleTask, the same :game process): this game stays, and the user is told to stop it first */
@@ -1430,6 +1576,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onNewIntent(i);
         String want = i.getStringExtra("title_id"), have = getIntent().getStringExtra("title_id");
         if (want == null || want.equals(have)) return;
+        otherRunning(i);   // shared with onCreate (RunGuard)
+    }
+
+    /** Another game asked for (i) while this one runs: this game stays, and the user is told to stop it first. */
+    private void otherRunning(android.content.Intent i) {
         new dev.peanuts.ui.Sheet(this).setTitle(getIntent().getStringExtra("name") + " is running")
                 .setMessage("Stop it first (the in-game panel › Stop the game), then start " + i.getStringExtra("name") + ". One game runs at a time.")
                 .setPositiveButton("OK", null).show();
@@ -1675,6 +1826,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
     private void hostSetup() {
         presentationDeadlineUpdate();   // publish the initial display deadline once the host is ready
+        displayRefreshUpdate(getDisplay());   // and the display's rate (DM_VK_REFRESH_FOLD)
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);
         padMotion = new PadMotion();
@@ -1809,7 +1961,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (!BuildConfig.NX_LSFG) return null;
                 if (!BuildConfig.NX_ZEROFG && !Lsfg.privateCopy(act).isFile()) return null;   // a build with LSFG alone and no Lossless.dll: nothing can run
                 boolean on = Lsfg.on(act, titleId());
-                return FrameGenChoice.pill(on, on ? Native.frameGenBackend() : null, Lsfg.target(act), Lsfg.multiplier(act));   // "ZeroFG 2\u00D7": the generator the host runs
+                String pill = FrameGenChoice.pill(on, on ? Native.frameGenBackend() : null, Lsfg.target(act), Lsfg.multiplier(act));   // "ZeroFG 2\u00D7": the generator the host runs
+                if (on && Lsfg.choice(act, titleId()) == FrameGenChoice.LSFG && Lsfg.quality(act, titleId()) && !String.valueOf(Native.frameGenStatus()).startsWith("1 generating, performance shaders")) pill += " Q";   // LSFG's quality shaders (no Q while quality falls back to performance)
+                return pill;
             }
             @Override public float frameGenShown() { float[] r = new float[6]; return Native.fps(r) && r[3] == 1 ? r[1] : Float.NaN; }
             @Override public Runnable frameGenRows(LinearLayout box) {
@@ -1996,6 +2150,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
     @Override protected void onResume() {
         super.onResume();
+        dev.peanuts.GameReturn.homeInRecents(this, false);   // one card in Recents while the game shows, the game's (Home puts its own back when it shows)
         resumedNow = true;   // also before the start: start() can come after the first onResume (the readiness check), and hostSetup() then starts the sensors
         if (!started) return;
         if (usbPads != null) usbPads.focus(hasWindowFocus() || dev.peanuts.ingame.Pop.showing());
@@ -2044,11 +2199,64 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         fitOrientation();   // a fold or an unfold changes the display: the other screen may want the other answer
         dev.peanuts.screens.TvPicture.fit(this);   // the game moved to a TV or back to the device's screen (#358)
         if (started) rotationWatch.now();   // through RotationWatch, which tells the host only a change (#811)
+        fillLiveUpdate();   // (fold13) a fold, an unfold or a turn changes Fill's shape
+        noteShape();
+        ui.postDelayed(this::shapeWatch, 400);   // (fold19) the window settles after a fold or a turn
     }
 
-    @Override public void surfaceCreated(SurfaceHolder h) { Native.setSurface(h.getSurface()); }
+    // (fold19) the game is made for the screen's shape at its start (Fill, the HUD, Stray's screen-shaped image); a fold, an unfold or a
+    // turn is not followed while it runs any more (owner 2026-12-02: simpler). The game pauses and the player picks: restart it for this screen, or carry on as it is
+    private static boolean startLandscape;   // the start's Fill shape was the landscape one whatever the orientation: a turn changes nothing
+    private boolean shapeAskUp;   // the question up is the screen's (not the panel's)
+    private static float startAspect;   // the window's width / height at this process's start, 0 before
+    private android.app.Dialog shapeAsk;   // fold21: the in-game menus' card (dev.peanuts.ingame.AskCard), not an Android dialog
+    private boolean askWasPaused;   // whether the game was paused before the question paused it
+    private float shapeAsked;   // the shape the question was asked for, so one change asks once
+    private float windowAspect() {
+        android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds();
+        return b.height() > 0 ? b.width() / (float) b.height() : 0f;
+    }
+    private static boolean sameShape(float a, float b) { return a > 0 && b > 0 && Math.abs(a / b - 1f) < 0.03f; }
+    private void shapeWatch() {
+        // only a run started with Fill: its picture is made for the start's shape; Fit and Stretch fit the new window live, a restart would change nothing
+        if (!started || isFinishing() || startAspect <= 0 || !runFill || isInMultiWindowMode() || dev.peanuts.build.ShaderCapture.active(this)) return;   // not in split-screen, freeform or desktop windows either: each drag would ask again   // not during Build's automatic shader capture (no player to answer)
+        float now = windowAspect(), start = startAspect;
+        if (now <= 0) return;
+        if (startLandscape) { now = Math.max(now, 1f / now); start = Math.max(start, 1f / start); }
+        if (sameShape(now, start)) {   // back to the start's shape: nothing to ask, and a shape question still up goes as Continue would (not the panel's)
+            if (shapeAsk != null && shapeAskUp) { shapeAsk.dismiss(); shapeAsk = null; if (!askWasPaused) unpause(); }
+            shapeAsked = 0; return;
+        }
+        if (sameShape(now, shapeAsked)) return;   // asked for this shape already (up, or answered Continue): once a change
+        shapeAsked = now;
+        Native.note("[nxlaunch] the screen's shape changed (" + String.format(java.util.Locale.ROOT, "%.3f", start) + " at the start, " + String.format(java.util.Locale.ROOT, "%.3f", now) + (startLandscape ? " now, both as landscape" : " now") + "): game paused, restart asked");
+        askRestart("The screen changed", "The game was set up for the other screen shape. Restart it to fit this one, or keep playing as it is.\nUnsaved progress is lost on restart.");
+        shapeAskUp = true;
+    }
+    /** Pause, and ask: restart the game (what changed applies at the start) or continue as it is. Also the in-game panel's Display change on a run whose picture is fixed at the start */
+    void askRestart(String title, String message) {
+        if (shapeAsk != null) shapeAsk.dismiss();
+        else askWasPaused = paused;   // the first question's: a second one while it is up keeps it
+        shapeAskUp = false;
+        pause();
+        shapeAsk = dev.peanuts.ingame.AskCard.show(this, PadPanel.confirmBack(Prefs.padMap(this, titleId()), 0), "display", title, message,
+                "Keep playing", () -> { shapeAsk = null; if (!askWasPaused) unpause(); },
+                "Restart", () -> { shapeAsk = null; restartGame(); });
+    }
+    /** Whether this run renders the screen-shaped image (Stray): its picture is fixed at the start, so Display changes need a restart */
+    boolean runScreenRendering() { return runScreenRender != null; }
+    /** The game ends and starts again in a new process (GameRestart waits for this one to end: one host per process, Native.load) */
+    private void restartGame() {
+        Native.note("[nxlaunch] restart for the new screen shape, asked by the player");
+        GameRestart.start(this);
+        ExitWatch.stopped();
+        finishAndRemoveTask();
+        endProcess();
+    }
+
+    @Override public void surfaceCreated(SurfaceHolder h) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); noteShape(); }   // fold13u (review): a start held upright notes its shape too   // displayRefreshUpdate (DM_VK_REFRESH_FOLD)
     // The replay letterboxes the game's 16:9 picture into the window (vka_present.c); TouchControls gives the host that rectangle (nxhost_touch_layout) with its own size
-    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { Native.setSurface(h.getSurface()); }
+    @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { displayRefreshUpdate(getDisplay()); Native.setSurface(h.getSurface()); fillLiveUpdate(); ui.postDelayed(this::shapeWatch, 400); }   // fold19: shapeWatch   // displayRefreshUpdate (DM_VK_REFRESH_FOLD); fold13: Fill live
     @Override public void surfaceDestroyed(SurfaceHolder h) { Native.setSurface(null); }
 
     private static boolean gamepad(int source) {

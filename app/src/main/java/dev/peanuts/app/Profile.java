@@ -90,10 +90,11 @@ public final class Profile {
     // game.tsv aspect_plan rows (build.gradle aspectPlanOf): "<main build>,<kind>,m0x<offset>,<expected word>", ';' between them.
     // The host's loader makes the game's own 16:9 number the picture's shape (engine/host/aspect_plan.h); exact main build only.
     String aspectPlan = "";
+    boolean hudFill;   // personal build fold13: game.tsv hud_fill_layout rows: a start with Fill makes the HUD overlay for its screen if the pack lacks it (MainActivity.launchHud)
     boolean aspectUntested;   // the profile has aspect_plan rows that release/aspect-tested.tsv does not list: candidates from a scan of the game's code, not run on a device; Fill says so
     // Display › Fill for a pack whose main build is mainBuild (null: not known): the host's camera patch (aspect rows) holds for every build, aspect_plan
     // rows only for the builds they name, as the game's start passes them (GameActivity). Rows for another build offered Fill that then kept 16:9 (issue #362)
-    boolean fillable(String mainBuild) { return !cameraAspects.isEmpty() || (!aspectPlan.isEmpty() && aspectPlanMatches(mainBuild)); }
+    boolean fillable(String mainBuild) { return !cameraAspects.isEmpty() || (!aspectPlan.isEmpty() && aspectPlanMatches(mainBuild)) || camMatrixMatches(mainBuild); }
     // Fill as a card's choice: offered for that card's main build and stored for the title (fillStored: GameSettings reads the stored ScreenShape.CHOICE,
     // so Profile, which many tests compile on its own, does not need ScreenShape). The Display dialog, its checked item, the row's value and a stored Fill's
     // clearing take the build of the card they are about (GameSettings: the opened card), not the title's card played last (#701 review)
@@ -118,6 +119,62 @@ public final class Profile {
     }
 
 
+    /** Personal build fold13y: whether aspect_plan screen_reg rows name this main build (null: not known, any such row): Display › Fill, screen-shaped image needs them */
+    boolean screenRegMatches(String mainBuild) { return screenRegIn(aspectPlan, mainBuild); }
+    /** The same for a DM_ASPECT_PLAN value ("<main build>,<kind>,...", ';' between rows), as a start passes it */
+    static boolean screenRegIn(String plan, String mainBuild) {
+        if (plan == null || plan.isEmpty()) return false;
+        for (String row : plan.split(";")) {
+            String[] f = row.split(",");
+            if (f.length > 1 && f[1].equals("screen_reg") && (mainBuild == null || f[0].equals(mainBuild))) return true;
+        }
+        return false;
+    }
+    // personal build fold13: the aspect_plan kinds the host follows while the game runs (engine/host/aspect_plan.h asp_live_kind)
+    private static final java.util.Set<String> LIVE_ASPECT_KINDS = new java.util.HashSet<>(java.util.Arrays.asList("word", "page_adrp", "page_ldr_scale", "page_ldr_tall",
+        "page_ldp_half", "page_ldp_h360", "page_ldr_h360", "page_ldr_w640", "call_ratio", "tail_ratio", "call_layer_h", "call_layer_w", "page_ldr_wide"));
+    /** Whether every aspect_plan row of this main build follows the shape live (false: the shape of the start stays, as Mario Kart 8 Deluxe's 2D tables made once) */
+    boolean aspectPlanLive(String mainBuild) {
+        if (aspectPlan.isEmpty() || mainBuild == null) return false;
+        for (String row : aspectPlan.split(";")) {
+            String[] f = row.split(",");
+            if (f.length > 1 && f[0].equals(mainBuild) && !LIVE_ASPECT_KINDS.contains(f[1])) return false;
+        }
+        return true;
+    }
+    // personal build fold12: game.tsv fov_plan rows (build.gradle fovPlanOf): "<main build>,<kind>,m0x<offset>,<expected word>,<new word>", ';' between them.
+    // With DM_FOV_LIVE=1 the loader makes the camera read its field of view factor from a page the in-game panel's slider writes (engine/host/fov_plan.h)
+    String fovPlan = "";
+    /** Whether cam_matrix fov_plan rows (Fill, field of view and View height on the camera's projection matrix) name this main build (null: not known, any such row) */
+    boolean camMatrixMatches(String mainBuild) {
+        if (fovPlan.isEmpty()) return false;
+        for (String row : fovPlan.split(";"))
+            if (row.contains(",cam_matrix,") && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;
+        return false;
+    }
+    /** Personal build fold13v: whether Fill keep width rows (fovy_keep, fold13x; hor_plus, fold22; or cam_matrix rows with the "fill" field) name this main build (null: not known, any such row) */
+    boolean keepWidthMatches(String mainBuild) {
+        if (fovPlan.isEmpty()) return false;
+        for (String row : fovPlan.split(";"))
+            if ((row.contains(",fovy_keep,") || row.contains(",hor_plus,") || (row.contains(",cam_matrix,") && java.util.Arrays.asList(row.split(",")).contains("fill"))) && (mainBuild == null || row.startsWith(mainBuild + ","))) return true;   // fold13x: fovy_keep
+        return false;
+    }
+    // personal build fold14: game.tsv hud_anchor / hud_word / hud_pane rows (build.gradle hudPlanOf, engine/host/hud_anchor.h): the HUD placed live, in place of the overlay
+    String hudPlan = "";
+    /** Personal build fold14: whether hud_anchor rows name this main build (null: not known, false) */
+    boolean hudPlanMatches(String mainBuild) {
+        if (hudPlan.isEmpty() || mainBuild == null) return false;
+        for (String row : hudPlan.split(";"))
+            if (row.startsWith(mainBuild + ",anchor,")) return true;
+        return false;
+    }
+    /** Whether fov_plan rows name this main build (null: not known, false) */
+    boolean fovPlanMatches(String mainBuild) {
+        if (fovPlan.isEmpty() || mainBuild == null) return false;
+        for (String row : fovPlan.split(";"))
+            if (row.startsWith(mainBuild + ",")) return true;
+        return false;
+    }
     // the ordinary FPSLocker code plan requires a matching main build.
     boolean fpsLockerPlanMatches(String mainBuild) {
         if (fpsLockerPlan.isEmpty() || mainBuild == null) return true;
@@ -564,6 +621,9 @@ public final class Profile {
             p.fpsLocks = c.length > 54 ? c[54] : "";   // fps_lock
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
+            p.fovPlan = c.length > 57 ? c[57] : "";   // personal build fold12: fov_plan
+            p.hudFill = c.length > 58 && c[58].equals("1");   // personal build fold13: hud_fill_layout rows
+            p.hudPlan = c.length > 59 ? c[59] : "";   // personal build fold14: the HUD placed live (engine/host/hud_anchor.h)
             out.add(p);
         }
         return Collections.unmodifiableList(out);

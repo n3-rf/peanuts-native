@@ -17,7 +17,7 @@ import dev.peanuts.settings.CompanionSection;
  */
 public final class KitRows {
     private final Activity a;
-    private final String titleId, name;
+    private final String titleId, name, prefId;   // prefId: the title ID as the caller gave it, the key of its Show the companion (CompanionSection.secondScreen)
     private final Runnable changed;
     private final KitRow kit, companion;
     private final PUi.Setting show;
@@ -28,21 +28,39 @@ public final class KitRows {
         this.a = a;
         this.titleId = titleId.toUpperCase(java.util.Locale.ROOT);
         this.name = name;
+        this.prefId = titleId;
         this.changed = changed;
         kit = withKit ? new KitRow(a, waiting(false), true, this::load) : null;
         companion = new KitRow(a, waiting(true), true, this::load);
         if (kit != null) list.addView(kit, PUi.fill());
         list.addView(companion, PUi.fill());
-        show = new PUi.Setting(a, "", "Show the companion", null).value("On the second screen, a TV or beside the game")
-                .toggle(a, !CompanionSection.secondScreen(a, titleId).equals(CompanionSection.OFF), (b, on) -> {
-                    Feel.toggled(b, on);
-                    CompanionSection.secondScreen(a, titleId, on ? CompanionSection.PHYSICAL : CompanionSection.OFF);
-                });
-        show.view.setOnClickListener(v -> show.toggle.toggle());
-        Icons.tile((TextView) show.view.getChildAt(0), "tv-companion");
+        // where the companion shows: On (a second screen, a TV, beside the game or the in-game menu), This screen around the game's picture (dev.peanuts.FreeSpace),
+        // or Off; not chosen, Settings › Screens › Companion screen decides (CompanionSection.secondScreen)
+        show = new PUi.Setting(a, "", "Show the companion", v -> new Sheet(a).setTitle("Show the companion")
+                .setSingleChoiceItems(new String[] {"On (a second screen, a TV or beside the game)", "This screen, around the game", "Off"}, showIndex(), (d, w) -> {
+                    Feel.picked(d);
+                    CompanionSection.secondScreen(a, prefId, w == 2 ? CompanionSection.OFF : w == 1 ? CompanionSection.FREE : CompanionSection.PHYSICAL);
+                    d.dismiss();
+                    showValue();
+                }).setNegativeButton("Cancel", null).show());
+        showValue();
         show.view.setVisibility(View.GONE);
         list.addView(show.view);
         load();
+    }
+
+    private int showIndex() {
+        String ss = CompanionSection.secondScreen(a, prefId);
+        return ss.equals(CompanionSection.OFF) ? 2 : ss.equals(CompanionSection.FREE) ? 1 : 0;
+    }
+
+    /** The row's value and its tile, which follows the value as on the game page (GameAreas.BY_VALUE) */
+    private void showValue() {
+        int at = showIndex();
+        String from = CompanionSection.secondScreenChosen(a, prefId) ? "" : " (Settings › Screens › Companion screen)";
+        show.value((at == 2 ? "Off: the companion does not load" : at == 1 ? "This screen: the companion and the overlay in the room around the game's picture"
+                : "On: the second screen, a TV or beside the game") + from);
+        Icons.tile((TextView) show.view.getChildAt(0), at == 2 ? "screens-android" : at == 1 ? "screen-free" : "tv-companion");
     }
 
     /** The companion alone, for the game's settings (dev.peanuts.settings.CompanionSection) */

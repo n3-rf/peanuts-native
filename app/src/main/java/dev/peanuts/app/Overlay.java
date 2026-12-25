@@ -270,6 +270,7 @@ final class Overlay {
         /** Hands text (null: nothing in this corner) to the present. True = the present draws the overlay, so the on-screen views hide */
         boolean host(CharSequence text) {
             int st = Native.overlayState();
+            if (dev.peanuts.FreeSpace.perfs(slot, text != null && st >= 0, this::host)) sent = false;   // the free space of a foldable laid the block out anew, and may draw it again at once (dev.peanuts.FreeSpace)
             if (st < 0) { sent = false; return false; }
             String k = text == null ? null : key(text);
             if (!sent || !Objects.equals(k, key)) {
@@ -281,6 +282,7 @@ final class Overlay {
         }
 
         private boolean draw(CharSequence text) {
+            text = dev.peanuts.FreeSpace.text(slot, view, text);   // larger and without its pill in the free space of a foldable (dev.peanuts.FreeSpace)
             view.setText(text);
             int any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
             view.measure(any, any);
@@ -292,6 +294,7 @@ final class Overlay {
             int inL = pm != null ? pm[0] : this.inL, inT = pm != null ? pm[1] : this.inT, inR = pm != null ? pm[2] : this.inR;
 
             int bw = w + inL + inR, bh = h + inT;   // the margin is empty pixels at the block's top and its side(s)
+            bh += dev.peanuts.FreeSpace.fillRows(slot);   // and the free space's fill rows (dev.peanuts.FreeSpace)
             if (bm == null || bm.getWidth() < bw || bm.getHeight() < bh) {   // a little larger than asked, so a block a few pixels wider does not need a new one
                 bm = Bitmap.createBitmap(Math.max(bw + 32, bm != null ? bm.getWidth() : 0), Math.max(bh + 16, bm != null ? bm.getHeight() : 0), Bitmap.Config.ARGB_8888);
                 canvas = new Canvas(bm);
@@ -304,6 +307,7 @@ final class Overlay {
             view.draw(canvas);
             canvas.restoreToCount(save);
             canvas.restore();
+            dev.peanuts.FreeSpace.drawn(slot, view, canvas, inL, inT, w, h, bw);   // the block's lines measured, its bands in the free space handed to the host (dev.peanuts.FreeSpace)
             px.rewind();
             bm.copyPixelsToBuffer(px);   // premultiplied RGBA bytes, as the present blends them
             return Native.overlaySet(slot, px, bw, bh, bm.getRowBytes());

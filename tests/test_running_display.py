@@ -61,6 +61,7 @@ class Native {
         calls++;
     }
     static void frameGenBackendSet(String name) {}
+    static void frameGenQuality(boolean q) {}
 }
 class FrameGenChoice {static String backend(int v){return "zerofg";}}
 class Lsfg {
@@ -70,6 +71,7 @@ class Lsfg {
     static int multiplier(Context c){return 2;}
     static int target(Context c){return 0;}
     static int flow(Context c){return 50;}
+    static boolean quality(Context c,String titleId){return false;}
 '''+push+'''
 }
 public class DisplayTest {
@@ -281,7 +283,7 @@ public class DisplayTest {
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
-static _Atomic int g_on=-1,g_mult=2,g_target,g_flow=75;
+static _Atomic int g_on=-1,g_mult=2,g_target,g_flow=75,g_quality;
 static int initial;
 static const char *environment(const char *key) {return !strcmp(key,"DM_LSFG") ? initial ? "1" : "0" : NULL;}
 #define getenv environment
@@ -309,7 +311,11 @@ int main(void) {
 #include <stdatomic.h>
 #include <vulkan/vulkan_core.h>
 #include "vka_fg_pace.h"
-static struct { struct { void *held; VkFence fence; int submitted; } fr[1]; struct { int issued; } pacer; int count, warm_streak, prev_ng; } F;
+static struct { struct { void *held; VkFence fence; int submitted, timed, probed; } fr[1]; struct { int issued; } pacer; int count, warm_streak, prev_ng; } F;
+#define gputime_take(k) ((void)(k))   /* the GPU time and probe reads after the wait, and DM_VK_FG_GRID's fence note */
+#define probe_poll() ((void)0)
+#define fg_gw_release(k) ((void)(k))
+#define fg_gw_take(k, f, t) ((void)(k), (void)(f), (void)(t))
 static struct { VkDevice dev; } V;
 static int image, next, drops, waits, lost;
 static VkResult wait_result;
@@ -322,7 +328,7 @@ static int fence_step(void *f) { return (int)vk.vkWaitForFences(V.dev, 1, (VkFen
 #define vka_device_lost(what) (lost++)
 static void vka_tex_drop(void *im) { assert(im == (wait_result ? &next : &image)); drops++; }
 static int frame(void *im, VkResult r) {
-    int k = 0, count = F.count, ng = 1;
+    int k = 0, count = F.count, ng = 1; unsigned long long tsub = 0; (void)tsub;
     F.count = count + 1;
     F.pacer.issued = F.warm_streak = 1;
 ''' + src[reuse:src.index('vk.vkResetFences', reuse)] + src[submit:src.index('    { static int last, left;', submit)] + r'''

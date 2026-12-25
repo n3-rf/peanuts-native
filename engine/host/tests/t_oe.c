@@ -4,6 +4,7 @@
 #define HLE_OE_SOURCE "../hle_oe.c"
 #endif
 #include HLE_OE_SOURCE
+#include "aspect_plan.h"   // PEANUTS(personal build fold13y): the screen mode's decision
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -219,6 +220,24 @@ int main(void) {
       nxhost_graphics_mode_set(0, 0); CHECK(defres_sig == 1, "default display resolution change event: signalled once on a mode change (asked for twice, kept once)");
       while (h_oe_TryPopMsg(&(uint32_t){0})) {}
       g_defres_n = 0; }
+    // PEANUTS(personal build fold13y): the screen mode (screen_render.h). The loader's decision (asp_screen_render, as dm_screen_render_init reads it), then
+    // GetDefaultDisplayResolution's answer in both operation modes, and no change event on a mode change
+    { int w = -1, h = -1, dw, dh;
+      CHECK(!asp_screen_render(NULL, "2184:1968", NULL, &w, &h) && !asp_screen_render("0", "2184:1968", NULL, &w, &h) && w == -1, "screen mode: off without DM_SCREEN_RENDER=1");
+      CHECK(!asp_screen_render("1", NULL, NULL, &w, &h) && !asp_screen_render("1", "junk", NULL, &w, &h) && w == -1, "screen mode: off without a picture shape");
+      CHECK(!asp_screen_render("1", "2184:1968", "/p/mods/a:/p/hud_fill/1600x720", &w, &h) && w == -1, "screen mode: off with a hud_fill/ overlay (already laid out for its size)");
+      CHECK(asp_screen_render("1", "2184:1968", "/p/mods/a", &w, &h) && w == 1008 && h == 912, "screen mode: the unfolded Fold's 2184:1968 renders 1008x912");
+      CHECK(asp_screen_render("1", "16:9", NULL, &w, &h) && w == 1280 && h == 720, "screen mode: 16:9 renders 1280x720");
+      reset(); g_screen_render_w = g_screen_render_h = 0;
+      g_opmode = 1; h_oe_DefRes(&dw, &dh); CHECK(dw == 1920 && dh == 1080, "mode off: 1920x1080 docked");
+      g_opmode = 0; h_oe_DefRes(&dw, &dh); CHECK(dw == 1280 && dh == 720, "mode off: 1280x720 handheld");
+      asp_screen_render("1", "2184:1968", NULL, &g_screen_render_w, &g_screen_render_h);
+      h_oe_DefRes(&dw, &dh); CHECK(dw == 1008 && dh == 912, "screen mode: the render size handheld");
+      g_opmode = 1; h_oe_DefRes(&dw, &dh); CHECK(dw == 1008 && dh == 912, "screen mode: the render size docked too (the same 1280x720 budget)");
+      uint8_t ev[0x80]; defres_sig = 0; h_oe_DefResEv(ev); g_opmode = 0;
+      nxhost_graphics_mode_set(0, 1); CHECK(defres_sig == 0, "screen mode: no default display resolution change event on a mode change (the size stays)");
+      while (h_oe_TryPopMsg(&(uint32_t){0})) {}
+      g_defres_n = 0; g_screen_render_w = g_screen_render_h = 0; reset(); }
     // DM_LANG: the console's codes as they are, BCP-47 style tags mapped to them (fr-FR fell back to Japanese when it went to the game as typed), others en-US
     static const char *const lang_in[][2] = {
         {"ja", "ja"}, {"en-US", "en-US"}, {"en-GB", "en-GB"}, {"fr", "fr"}, {"fr-CA", "fr-CA"}, {"de", "de"}, {"it", "it"}, {"es", "es"}, {"es-419", "es-419"}, {"nl", "nl"},

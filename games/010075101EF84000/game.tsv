@@ -40,3 +40,31 @@ shader_note	Stray shaders
 # BaseSwitchDeviceProfiles.ini sets rhi.syncinterval=2 and DefaultEngine.ini sets bUseFixedFrameRate=True (FixedFrameRate=30);
 # patches.py disables bUseFixedFrameRate and the host writes t.MaxFPS 60 and rhi.SyncInterval 1 (hle_fpslock.c).
 fps_target	60
+
+# ---- Fill, field of view, View height (personal build fold13v, fiche only) ----
+# FMinimalViewInfo::CalculateProjectionMatrixGivenView (0x285b3cc; CalculateProjectionMatrix 0x285b260): every path joins at 0x285b678 with x19 the
+# FSceneViewProjectionData, its ProjectionMatrix at +0x50 (Unreal row vectors: layout B, reversed Z, W 1 at +0x2c). Run in Unicorn on this main (tanf
+# hooked): Fit leaves it bit for bit; Fill 1.2 keeps the 16:9 horizontal FOV and gains height (Vert+), 2.4 keeps the vertical one (Hor+); FOV and View
+# height act. The HUD (UMG) draws at 1280x720 and is stretched with the picture.
+# fold22: hfov: Unreal keeps the horizontal field of view itself (MaintainXFOV), so with screen render (its matrices of the screen's shape) keep width,
+# now on there as everywhere with Fill, leaves its matrices as they were (without the field they would be widened a second time).
+fov_plan	0dbe0a904fd985953f07063934ebe6a8	cam_matrix	m0x285b678	e923466d	B	x19	0x50	hfov
+# ---- Screen render (personal build fold13y, fiche only) ----
+# Unreal sets its window to 1280x720 (nninitStartup) and every r.SetRes goes through 0x2f3fba0: with DM_SCREEN_RENDER=1 the window's default size (the two MOVZ)
+# and the r.SetRes receiver's width and height (two paths for the height) take the screen mode's render size, even when the docked profile asks 1920x1080.
+# Read in a disassembler and run in Unicorn on this main; none of these words is rewritten by Peanuts (main.sites.tsv).
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0xb730c4	08a08052	w:w8
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0xb730d0	085a8052	h:w8
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f3fc50	f40f40b9	w:w20
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f3fc78	f50b40b9	h:w21
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f3fca0	f50b40b9	h:w21
+# Personal build fold16: the HUD drew 27 % larger at 1008x912. UUserInterfaceSettings::GetDPIScaleBasedOnSize (0x2f8e77c; its CalculateScale 0x2f8e810,
+# rule at +0x18c, ApplicationScale +0x188, UIScaleCurve +0x1a8) evaluates the curve on the viewport's shortest side (912 instead of 720). Its two callers
+# (SGameLayerManager 0x2e587ac, the widget layout library 0x23b0bcc) reach it with the real size. CalculateScale's two reads of the size (x20 = X,
+# w8 = Y, before the rule's jump table) take the largest 16:9 within the render instead (W / H: 1008x567 for 1008x912), so every rule but Custom gives
+# the scale of a 16:9 image as wide as the render (ShortestSide 0.525 for 1008x912: 1920 layout units across, the size of the HUD in Fit); Custom gets
+# W'x0. Its cache still keys on the real size. Run in Unicorn on this main: 1008x912, 856x1072, 1464x624 and 1280x720 give the 16:9 image's scale.
+# Custom is not used: the main has no UDPICustomScalingRule class of its own (the engine falls back to 1). SGameLayerManager's fixed-scale branch
+# (0x2e58770, flag +0x4a8, a reference size at +0x4a0) would get the 16:9 image's scale too and shrink the HUD twice: to check on the phone that it stays off.
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f8e854	f40301aa	W:w20
+aspect_plan	0dbe0a904fd985953f07063934ebe6a8	screen_reg	m0x2f8e858	28fc60d3	H:w8

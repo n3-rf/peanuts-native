@@ -110,6 +110,22 @@ public final class Prefs {
     /** The in-game panel's Picture size (per game): the picture's share of its fitted or stretched size, PictureFit.SIZE_MIN..100 % (DM_VK_PICTURE_SIZE; 100, the default, is not passed) */
     static int pictureSize(Context c, String titleId) { return PictureFit.size(of(c).getInt(gameKey("picture_size", titleId), PictureFit.SIZE_MAX)); }
     static void pictureSize(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("picture_size", titleId), PictureFit.size(pct)).commit(); }
+    /** Personal build fold12: the in-game panel's Field of view, % of the game's own (fov_plan rows, engine/host/fov_plan.h), kept per game; 100 by default */
+    static final int FOV_MIN = 100, FOV_MAX = 300, FOV_STEP = 5;   // fold13: 100 % to x3 (Theo: below the game's own showed nothing); the stubs hold the angle under 170 degrees (fov_plan.h clamp_fmul)
+    static int fovPct(int pct) { return pct >= FOV_MIN && pct <= FOV_MAX ? Math.round(pct / (float) FOV_STEP) * FOV_STEP : 100; }
+    static int fovPct(Context c, String titleId) { return fovPct(of(c).getInt(gameKey("fov_pct", titleId), 100)); }
+    static void fovPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("fov_pct", titleId), fovPct(pct)).apply(); }
+    /** Personal build fold13v: Display › Fill · keep width (cam_matrix "fill" rows): kept for this game, with Fill */
+    static boolean fillKeepWidth(Context c, String titleId) { return of(c).getBoolean(gameKey("fill_keep_width", titleId), false); }
+    static void fillKeepWidth(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("fill_keep_width", titleId), on).commit(); }
+    /** Personal build fold13y: Display › Fill, screen-shaped image (DM_SCREEN_RENDER=1, GameSettings.screenRendering), kept per game; off by default */
+    static boolean screenRender(Context c, String titleId) { return of(c).getBoolean(gameKey("screen_render", titleId), false); }
+    static void screenRender(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("screen_render", titleId), on).commit(); }
+    /** Personal build fold13: the in-game panel's View height, % of the view height the picture moves (shift_add rows, engine/host/fov_plan.h), kept per game; 0 by default */
+    static final int SHIFT_MIN = -50, SHIFT_MAX = 50, SHIFT_STEP = 5;
+    static int shiftPct(int pct) { return pct >= SHIFT_MIN && pct <= SHIFT_MAX ? Math.round(pct / (float) SHIFT_STEP) * SHIFT_STEP : 0; }
+    static int shiftPct(Context c, String titleId) { return shiftPct(of(c).getInt(gameKey("shift_pct", titleId), 0)); }
+    static void shiftPct(Context c, String titleId, int pct) { of(c).edit().putInt(gameKey("shift_pct", titleId), shiftPct(pct)).apply(); }
 
     /** The in-game panel's own size and text size (PanelLook: 0 Small, 1 Normal, 2 Large), for every game */
     static int panelSize(Context c) { return PanelLook.of(of(c).getInt("panel_size", PanelLook.NORMAL)); }
@@ -251,7 +267,7 @@ public final class Prefs {
     /** The recommended frame rate cap as the launcher stores it (Recommend.cap), null for none */
     static Integer recCap(Context c, String titleId) { return Recommend.cap(rec(c, titleId, Recommend.FPS_CAP), limited(titleId)); }
     /** Game settings › Reset to defaults: every choice of the game's own back to the main screen's default (Extra environment's lines stay) */
-    static final String[] GAME_SETTINGS = {"window", "render_pct", "gfx_quality", "fps_cap", "gpu_driver", "gpu_ts", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "decouple", "hold60", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "console_mode", "res_scale", "fg_choice", "lsfg"};   // console_mode (ScreenMode), res_scale (ResScale); fg_choice: the frame generator (Lsfg.choice), lsfg: its older on / off (moved by Lsfg.migrate)
+    static final String[] GAME_SETTINGS = {"window", "render_pct", "gfx_quality", "fps_cap", "gpu_driver", "gpu_ts", "pause_return", "ndsr_choice2", "ndsr_sharp", "drs2", "ram_saver", "decouple", "hold60", "full_vegetation", "gsr2_clarity", "dlss_sharp", "dlss_mode", "scene_res", "res_preset", "aspect", "cheats", "console_mode", "res_scale", "fg_choice", "lsfg", "lsfg_quality"};   // console_mode (ScreenMode), res_scale (ResScale); fg_choice: the frame generator (Lsfg.choice), lsfg: its older on / off (moved by Lsfg.migrate); lsfg_quality: its shader set (Lsfg.quality)
     static void resetGame(Context c, String titleId) {
         SharedPreferences.Editor e = of(c).edit();
         for (String k : GAME_SETTINGS) e.remove(gameKey(k, titleId));

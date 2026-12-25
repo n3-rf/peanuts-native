@@ -125,8 +125,13 @@ final class Native {
     /** active display's required buffer-queue lead in nanoseconds; zero means unavailable. */
     static native void presentationDeadlineSet(long deadlineNanos);
 
+    /** The game's display's frame rate (Display.getRefreshRate), for the host's check of the driver's refresh period; 0 = not known. */
+    static native void displayRefreshSet(float hz);
+
     /** Frame generation's settings for the next frames (nxhost_framegen_set): on, images per game frame 2..4, target rate (0 = fixed), flow scale % (0 = auto). */
     static native void frameGenSet(boolean on, int multiplier, int targetRate, int flowPct);
+    /** Frame generation's shader set (nxhost_framegen_quality): true quality, false performance; the chain is made again at the next frame. */
+    static native void frameGenQuality(boolean quality);
 
     /** "<state> <reason>": state 0 off, 1 generating, 2 on and not generating, -1 unavailable, -2 not in this host. */
     static native String frameGenStatus();
@@ -208,6 +213,22 @@ final class Native {
     static native boolean graphicsModeSet(int scale, int opmode);
     /** Donkey Kong Bananza's dynamic resolution range while it runs, % of the window (probe.c nxhost_drs_set); 100, 100 = off (the native size) */
     static native void drsSet(int minPct, int maxPct);
+    /** The field of view while the game runs, % of the game's own (loader.c nxhost_fov_set: the page fov_plan rows read); nothing without one */
+    static native void fovSet(int pct);
+    /** Whether this run's camera reads the field of view page (loader.c nxhost_fov_active): false without, or with a host that has no such call */
+    static native boolean fovActive();
+    /** View height while the game runs, % of the view height the picture moves (loader.c nxhost_shift_set: shift_add rows); nothing without one */
+    static native void shiftSet(int pct);
+    /** Whether this run's projection reads the View height slot (loader.c nxhost_shift_active) */
+    static native boolean shiftActive();
+    /** The picture's shape while the game runs, w:h (0, 0: 16:9, Fit), and the host's aspect page with it (loader.c nxhost_aspect_set): true when rows follow it */
+    static native boolean aspectSet(int w, int h);
+    /** Whether this run's aspect rows all follow the page (loader.c nxhost_aspect_live): false before main is loaded, or with rows that keep the shape of the start */
+    static native boolean aspectLive();
+    /** Fill keep width on or off while the game runs (loader.c nxhost_keep_width_set: cam_matrix "fill" rows); false without them */
+    static native boolean keepWidthSet(boolean on);
+    /** Whether this run's camera has Fill keep width rows (loader.c nxhost_keep_width_active) */
+    static native boolean keepWidthActive();
     /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_ndsr.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
     static native int ndsrStatus();
     /** The skipped-work warning (vka_exec.c nxhost_skip_status): "<percent> <causes>" once the replay skipped a large share of the game's draws for causes of the GPU driver, "" before or when it is off; SkipNotice reads it */

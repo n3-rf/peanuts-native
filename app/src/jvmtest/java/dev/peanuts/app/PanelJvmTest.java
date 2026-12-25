@@ -85,6 +85,13 @@ public final class PanelJvmTest {
         check(near(r[0], 0.25f) && near(r[1], 0.25f) && near(r[2], 0.5f) && near(r[3], 0.5f), "stretch at 50 %");
         r = PictureFit.rect(1200, 900, 3f, -1f, false, 100);
         check(near(r[0], 0) && near(r[1], 0), "the place clamped: " + r[0] + " " + r[1]);
+        // PEANUTS(personal build fold13y): screen render's image, shown at its own shape, fills the view within 1 % of its shape (vka_fit_near), else bars
+        check(PictureFit.near(2184, 1968, 1008 / 912f), "1008x912 on 2184x1968: filled");
+        check(!PictureFit.near(1968, 2184, 1008 / 912f) && !PictureFit.near(2400, 1080, 1008 / 912f) && !PictureFit.near(0, 1080, 1.5f), "turned or folded: bars");
+        r = PictureFit.rect(2184, 1968, 0.5f, 0.5f, PictureFit.near(2184, 1968, 1008 / 912f), 100, 1008 / 912f);
+        check(near(r[0], 0) && near(r[1], 0) && near(r[2], 1) && near(r[3], 1), "filled: the whole view");
+        r = PictureFit.rect(1968, 2184, 0.5f, 0.5f, PictureFit.near(1968, 2184, 1008 / 912f), 100, 1008 / 912f);
+        check(near(r[2], 1) && near(r[3], 1968f * 912 / 1008 / 2184) && near(r[1], (1 - 1968f * 912 / 1008 / 2184) / 2), "turned: bars above and below, as the present to the pixel (" + r[1] + " " + r[3] + ")");
         System.out.println("ok");
     }
 }

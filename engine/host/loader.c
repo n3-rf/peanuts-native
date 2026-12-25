@@ -881,21 +881,372 @@ static uint64_t fpslocker_reserve(module_t *m,uint64_t size) {
 }
 // aspect rows (game.tsv aspect_plan, aspect_plan.h): the game's own 16:9 number becomes the picture's shape, before code is sealed.
 #include "aspect_plan.h"
+// Fill live. With DM_FILL_LIVE=1 the plan is written even in Fit (its live kinds neutral), the page stays the loader's,
+// and nxhost_aspect_set rewrites it, with the picture's shape (vka_present.c), when the launcher says the shape changed: Fill on or off, the screen
+// folded or turned. Rows of the other kinds keep the shape of the start until the next one
+int g_vk_picture_live_w = -1, g_vk_picture_live_h = 0;   // the picture's shape set while the game runs (vka_present.c reads it): -1 none (DM_VK_PICTURE_ASPECT rules), 0 0 the crop's own (Fit), else w:h; here so every host links
+static volatile uint32_t *g_asp_page;
+static int g_asp_live;
+static int g_asp_layers;   // the applied aspect plan has a row that makes the 2D layers grow (the HUD's live placement needs one)
+static void cam_aspect_set(double shape);   // cam_matrix rows (fov_plan.h), below
+static void hud_aspect_set(double shape);   // hud_anchor rows (hud_anchor.h), below
+static int g_cam_live;   // cam_matrix rows applied: their page's Fill numbers follow nxhost_aspect_set
+// screen render (DM_SCREEN_RENDER=1): the game renders into an image of the screen's shape, g_screen_render_w x
+// g_screen_render_h (aspect_plan.h asp_render_size), set once by the loader before the modules and never changed (0 0: off). The present shows that image at
+// its own shape (vka_present.c), the aspect rows and the cameras get its exact shape at the start, and nothing follows a fold or a turn: the picture keeps
+// its shape, with bars, until the next start (the game's render targets keep their size)
+extern int g_screen_render_w, g_screen_render_h;
+static double screen_render_shape(void) { return g_screen_render_w > 0 && g_screen_render_h > 0 ? (double)g_screen_render_w / g_screen_render_h : 0; }
+__attribute__((visibility("default"))) int nxhost_aspect_set(int w, int h) {
+    char s[32]; if (w > 0 && h > 0) snprintf(s, sizeof s, "%d:%d", w, h); else s[0] = 0;
+    double shape = w > 0 && h > 0 ? asp_shape(s) : 0;
+    if (screen_render_shape() > 0) {   // the image keeps the start's shape; the present fits it (bars after a fold or a turn)
+        __atomic_store_n(&g_vk_picture_live_h, 0, __ATOMIC_RELAXED); __atomic_store_n(&g_vk_picture_live_w, 0, __ATOMIC_RELAXED);
+        LOG("aspect: %s not followed: screen render keeps its %dx%d image until the next start", shape > 0 ? s : "16:9", g_screen_render_w, g_screen_render_h);
+        return 0;
+    }
+    if (!g_asp_page && !g_cam_live) { LOG("aspect: %s not followed: this run's rows keep the shape of the start", shape > 0 ? s : "16:9"); return 0; }   // the picture keeps it too: no stretch
+    hud_aspect_set(shape);   // the HUD's live placement follows the 2D layers (only when they follow: g_asp_page)
+    __atomic_store_n(&g_vk_picture_live_h, shape > 0 ? h : 0, __ATOMIC_RELAXED); __atomic_store_n(&g_vk_picture_live_w, shape > 0 ? w : 0, __ATOMIC_RELAXED);
+    if (g_cam_live) cam_aspect_set(shape);   // PEANUTS
+    if (g_asp_page) {
+        uint32_t v[ASP_PAGE_WORDS]; asp_page_words(shape, v);
+        for (unsigned i = 0; i < ASP_PAGE_WORDS; i++) __atomic_store_n(&g_asp_page[i], v[i], __ATOMIC_RELAXED);   // each word whole; a frame may mix old and new numbers once
+    }
+    LOG("aspect: %s, live%s", shape > 0 ? s : "16:9 (Fit)", g_cam_live ? " (camera matrix)" : "");
+    return 1;
+}
+__attribute__((visibility("default"))) int nxhost_aspect_live(void) { return g_asp_live || g_cam_live; }
+// the screen mode (screen_render.h): decided once, from the start's lines and main's build (the profile must have a
+// screen_reg row for it: without one the game would keep rendering 1280x720 while the size, the touch and the present took the screen's); here so every host links
+#include "screen_render.h"
+int g_screen_render_w, g_screen_render_h;
+void dm_screen_render_init(const char *main_build) {
+    static int done; if (done) return; done = 1;
+    const char *sw = getenv("DM_SCREEN_RENDER"), *ov = getenv("DM_ROMFS_OVERLAY"), *a = getenv("DM_VK_PICTURE_ASPECT");
+    int w = 0, h = 0, want = sw && !strcmp(sw, "1");
+    if (!asp_screen_render(sw, a, ov, &w, &h)) { if (want) LOG("screen render: off (%s)", ov && strstr(ov, "hud_fill/") ? "a HUD overlay laid out for its size" : "no picture shape (DM_VK_PICTURE_ASPECT)"); return; }
+    if (!asp_spec_has_screen(getenv("DM_ASPECT_PLAN"), main_build)) { LOG("[RED] screen render: off: the profile has no screen_reg row for main build %s (the game keeps its 1280x720)", main_build && *main_build ? main_build : "?"); return; }
+    g_screen_render_w = w; g_screen_render_h = h; LOG("screen render: the game renders %dx%d, the %s picture's shape (DM_SCREEN_RENDER)", w, h, a);
+}
+// (review) the screen mode given up before the game runs (its screen_reg rows not written): the size, the touch and the present back to 1280x720's
+static void screen_render_off(const char *why) {
+    if (!g_screen_render_w) return;
+    LOG("[RED] screen render: off: %s", why); g_screen_render_w = g_screen_render_h = 0;
+}
 static void aspect_apply_plan(module_t *m) {
     if (strcmp(m->name,"main") || m->nro) return;
+    dm_screen_render_init(m->build_id);   // load_modules decided it already (a host that skips it decides here, before any row is read)
     const char *spec=getenv("DM_ASPECT_PLAN");if (!spec || !*spec) return;
-    double shape=asp_shape(getenv("DM_VK_PICTURE_ASPECT"));if (!shape) return;   // 16:9 or no shape: the game as shipped
+    const char *lv=getenv("DM_FILL_LIVE"); int live=lv && !strcmp(lv,"1");
+    double shape=asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
+    int screen=screen_render_shape()>0;
+    if (screen) {   // screen render: the image's exact shape, fixed for the run (asp_shape's range: about 16:9 is as shipped)
+        double sr=screen_render_shape(); shape=sr>0.4 && sr<4.0 && fabs(sr-ASP_K169)>=0.02?sr:0; live=0;
+    }
+    if (!shape && !live && !screen) return;   // 16:9 or no shape: the game as shipped (screen render: its screen_reg rows still get the size, shape 0)
     struct asp_plan p;int n=asp_plan_parse(spec,m->build_id,&p);
     if (n<0) die("Aspect plan is malformed");
-    if (!n) { LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape);return; }
+    p.screen_w=g_screen_render_w; p.screen_h=g_screen_render_h;   // screen_reg rows get the render size (0 0 with the mode off: the words stay the game's)
+    if (!n) { if (shape) LOG("[RED] aspect plan: no rows for main build %s; the %.4f picture keeps the game's 16:9 view",m->build_id,shape); screen_render_off("no aspect rows"); return; }
+    int screen_rows=screen?asp_plan_screen_rows(&p):0;
+    if (screen && !screen_rows) { screen_render_off("no screen_reg row"); if (!shape) return; }
+    if (!shape && !screen_rows && !asp_plan_needs_page(&p)) return;   // live, Fit, and nothing that could follow later: as shipped
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
-    n=asp_plan_apply(&p,m->base,original,shape);
+    uint32_t *page=NULL,*code=NULL;   // page rows read their numbers for the shape from a page after the modules; fold13: stubs in a code page
+    if (asp_plan_needs_page(&p)) {
+        page=dm_module_arena_tail(0x4000);
+        if (!page) { LOG("[RED] aspect plan: no page after the modules (module arena off or full): the game's 16:9 view"); screen_render_off("no aspect page"); return; }
+        uint32_t v[ASP_PAGE_WORDS];asp_page_words(shape,v);memcpy(page,v,sizeof v);
+    }
+    if (asp_plan_needs_code(&p) && !(code=dm_module_arena_tail(0x4000))) { LOG("[RED] aspect plan: no code page after the modules: the game's 16:9 view"); screen_render_off("no code page for the screen_reg stubs"); return; }
+    n=asp_plan_apply_full(&p,m->base,original,shape,(uint64_t)(uintptr_t)m->base,(uint64_t)(uintptr_t)page,(uint64_t)(uintptr_t)code,code);
     if (n<0) die("Aspect plan for %s failed its expected-word/bounds/width check (%d); nothing written",m->build_id,n);
+    if (code) {
+        if (mprotect(code,0x4000,PROT_READ|PROT_EXEC)) die("aspect plan: code page permissions");
+        plat_icache_invalidate((uint8_t *)code,0x4000);
+    }
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
-    LOG("%s: aspect plan: %d words for the %.4f picture (restart to change)",m->name,n,shape);
+    for (unsigned i=0;i<p.n;i++) if (strchr("HLDERMVXJKY",p.row[i].kind)) g_asp_layers=1;   // layout_height_bl, page_ldr_tall, page_ldp_half, page_ldp_h360, page_ldr_h360, tall_f32_movz, wide_f32_movz, page_ldr_w640, call_layer_h, call_layer_w; fold30: page_ldr_wide
+    int all_live=1; for (unsigned i=0;i<p.n;i++) if (!asp_live_kind(p.row[i].kind)) all_live=0;   // a row that keeps the start's shape (ratio_fmov, *_movz, tall_word) would leave the view half moved
+    if (live && page && all_live) { g_asp_page=page; g_asp_live=1; }
+    else if (live && page) LOG("%s: aspect plan: rows of kinds that keep the shape of the start: Fill follows at the next start only",m->name);
+    int changed=0; for (unsigned i=0;i<p.n;i++) { uint32_t w; memcpy(&w,m->base+p.row[i].off,4); changed+=w!=p.row[i].expected; }   // (review) the words that changed, not the rows read
+    if (screen) LOG("%s: aspect plan: %d of %d words changed for the screen render %dx%d (%.4f)",m->name,changed,n,g_screen_render_w,g_screen_render_h,shape?shape:16.0/9.0);
+    else LOG("%s: aspect plan: %d of %d words changed for the %.4f picture (%s)",m->name,changed,n,shape?shape:16.0/9.0,g_asp_live?"live: Fill and the screen's shape follow while the game runs":"restart to change");
+}
+// field of view rows (game.tsv fov_plan, fov_plan.h), on only with DM_FOV_LIVE=1 (cam_matrix rows also for Fill without it). The game's camera reads its factor from a page
+// of the arena's tail; nxhost_fov_set (the in-game panel's slider) writes it while the game runs. A row that does not match leaves the game as shipped
+// (a [RED] line, no stop: an env line of DM_OPTION_PATCHES on the same words, for one)
+#include "fov_plan.h"
+static volatile float *g_fov_page;
+static int g_fov_has_fov, g_fov_has_shift;   // which sliders the plan drives
+// cam_matrix rows read Fill's ax and ay from the same page (fov_cam_values); nxhost_aspect_set writes them while the game runs
+static int g_cam_native;   // the game renders at the HUD overlay's shape (cam_matrix native): the band stays the start's
+static int g_cam_screen;   // screen render: the game renders at the screen's shape, the cam_matrix rows take matrices of it (fov_cam_screen)
+static int g_cam_fill, g_cam_keepw;   // the plan's cam_matrix rows are "fill" rows (Fill keep width), and keep width is on
+static int g_keep_v;   // the plan has fovy_keep rows (Fill keep width at the camera's angle: FOV_SLOT_KEEP); fold22: or hor_plus rows
+static int g_cam_hfov;   // fold22: a cam_matrix row says hfov: the engine keeps the 16:9 width itself, screen render's keep width leaves its matrices alone
+static double g_cam_shape;   // the shape the page was last written for (0: Fit)
+static void cam_page_set(const float v[4]) {   // the four numbers, each an aligned 32-bit store; a frame may mix old and new once
+    for (unsigned i = 0; i < 4; i++) { uint32_t b; memcpy(&b, &v[i], 4); __atomic_store_n((volatile uint32_t *)&g_fov_page[FOV_SLOT_CAM_AX / 4 + i], b, __ATOMIC_RELAXED); }
+}
+static void cam_aspect_set(double shape) {
+    if (!g_fov_page || (g_cam_native && !g_cam_screen)) return;
+    g_cam_shape = shape;
+    float v[4];
+    if (g_cam_screen) {   // fold13y: only keep width changes (nxhost_keep_width_set): the shape is the start's. A fovy_keep row does keep width, not both
+        fov_cam_screen(shape, g_cam_keepw && !g_keep_v && !g_cam_hfov, v); cam_page_set(v);
+        if (!g_keep_v) return;
+    }
+    if (g_cam_fill || g_keep_v) {   // fold13v: the band follows the shape too; fold13x: and the angle's factor
+        if (g_cam_fill && !g_cam_screen) { fov_cam_keep(shape, g_cam_keepw, v); cam_page_set(v); }   // (review) the screen render's matrices stay fov_cam_screen's
+        if (g_keep_v) { float f = fov_keep_factor(shape, g_cam_keepw); uint32_t b; memcpy(&b, &f, 4); __atomic_store_n((volatile uint32_t *)&g_fov_page[FOV_SLOT_KEEP / 4], b, __ATOMIC_RELAXED); }
+        return;
+    }
+    fov_cam_values(shape, v);
+    g_fov_page[FOV_SLOT_CAM_AX / 4] = v[0]; g_fov_page[FOV_SLOT_CAM_AY / 4] = v[1];
+}
+// Fill keep width on or off while the game runs (the in-game panel's Fill · width): 0 when this run has no fill rows
+__attribute__((visibility("default"))) int nxhost_keep_width_set(int on) {
+    if (!g_fov_page || (!g_cam_fill && !g_keep_v && !g_cam_screen)) return 0;
+    g_cam_keepw = on != 0;
+    cam_aspect_set(g_cam_shape);   // the page for the shape it was last given
+    LOG("Fill keep width: %s", g_cam_keepw ? "on (the 16:9 width kept, more above and below on a taller screen)" : "off");
+    return 1;
+}
+__attribute__((visibility("default"))) int nxhost_keep_width_active(void) { return g_fov_page != NULL && (g_cam_fill || g_keep_v || g_cam_screen); }
+__attribute__((visibility("default"))) void nxhost_fov_set(int pct) {
+    if (!g_fov_page || !g_fov_has_fov) return;   // a page of cam_matrix rows alone (no DM_FOV_LIVE=1) keeps 100 %
+    float k, rad; fov_values(pct, &k, &rad);
+    g_fov_page[FOV_SLOT_K / 4] = k; g_fov_page[FOV_SLOT_RAD / 4] = rad;   // aligned 32-bit stores: the game reads one value or the other, never half
+    LOG("field of view: %d %%", fov_pct(pct));
+}
+__attribute__((visibility("default"))) int nxhost_fov_active(void) { return g_fov_page != NULL && g_fov_has_fov; }
+// View height, live (shift_add rows): % of the view height the projection's centre moves
+__attribute__((visibility("default"))) void nxhost_shift_set(int pct) {
+    if (!g_fov_page || !g_fov_has_shift) return;
+    g_fov_page[FOV_SLOT_SHIFT / 4] = fov_shift_value(pct);
+    LOG("view height: %d %%", fov_shift(pct));
+}
+__attribute__((visibility("default"))) int nxhost_shift_active(void) { return g_fov_page != NULL && g_fov_has_shift; }
+// fold22: Fill keep width at the start. DM_FILL_KEEP_WIDTH=1 from the launcher (Fill with keep width rows, GameActivity); with screen render (only ever
+// on Fill, which is keep width since fold18) it is on unless DM_FILL_KEEP_WIDTH=0: the launcher never passed it there, so a vertical field of view engine
+// (fovy_keep, hor_plus, a cam_matrix row without hfov) lost its sides on a screen taller than 16:9
+static int fill_keep_width(void) {
+    const char *kw = getenv("DM_FILL_KEEP_WIDTH");
+    if (screen_render_shape() > 0) return !(kw && !strcmp(kw, "0"));
+    return kw && !strcmp(kw, "1");
+}
+static void fov_apply_plan(module_t *m) {
+    if (strcmp(m->name, "main") || m->nro) return;
+    const char *on = getenv("DM_FOV_LIVE"), *spec = getenv("DM_FOV_PLAN");
+    int fov_live = on && !strcmp(on, "1");
+    if (!spec || !*spec) return;
+    struct fov_plan p; int n = fov_plan_parse(spec, m->build_id, &p);
+    if (n < 0) { LOG("[RED] field of view plan is malformed: the game's own field of view"); return; }
+    // cam_matrix rows also carry Fill: without DM_FOV_LIVE=1 they alone (and the plan's word rows, fold13u) are written (field of view 100 %, View height 0), when a shape
+    // is asked (DM_VK_PICTURE_ASPECT) or Fill is live (DM_FILL_LIVE=1); the other rows wait for DM_FOV_LIVE=1 as before
+    const char *fl = getenv("DM_FILL_LIVE");
+    double shape = asp_shape(getenv("DM_VK_PICTURE_ASPECT"));
+    int fill_live = fl && !strcmp(fl, "1");
+    if (screen_render_shape() > 0) { shape = screen_render_shape(); fill_live = 0; }   // screen render: its exact shape, nothing follows
+    if (!fov_live) {
+        unsigned k = 0;
+        int cam = 0; for (unsigned i = 0; i < p.n; i++) cam |= p.row[i].kind == 'm' && !p.row[i].fill;   // fold13v: a fill row needs no word row
+        // fold13u (review): and the word rows of a plan with cam_matrix rows: they serve the matrix (The Witcher 3's marks its game camera's zoom, which the
+        // row's skip field reads; without them every camera is skipped and Fill does nothing)
+        int keepv = 0; for (unsigned i = 0; i < p.n; i++) keepv |= p.row[i].kind == 'V';   // fold13x: fovy_keep rows and the tanf / atanf rows they call
+        // (fold22: not hor_plus rows: their site may be code the plan's other rows write, Xenoblade's, which wait for DM_FOV_LIVE=1)
+        for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm' || (cam && p.row[i].kind == 'w') || (keepv && strchr("VTA", p.row[i].kind))) p.row[k++] = p.row[i];
+        p.n = k; n = (int)k;
+        if (!n || (!shape && !fill_live)) return;
+    }
+    if (!n) { LOG("field of view plan: no rows for main build %s", m->build_id); return; }
+    float *page = dm_module_arena_tail(0x4000);
+    if (!page) { LOG("[RED] field of view: no page after the modules (module arena off or full): the game's own field of view"); return; }
+    const char *pe = fov_live ? getenv("DM_FOV_PCT") : NULL;
+    int pct = fov_pct(pe ? atoi(pe) : 100);
+    float k, rad; fov_values(pct, &k, &rad); page[FOV_SLOT_K / 4] = k; page[FOV_SLOT_RAD / 4] = rad;
+    const char *se = fov_live ? getenv("DM_FOV_SHIFT") : NULL;   // View height
+    page[FOV_SLOT_SHIFT / 4] = fov_shift_value(se ? atoi(se) : 0);
+    { float v[4]; fov_cam_values(shape, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }   // cam_matrix: Fill's start shape and the 16:9 band
+    page[FOV_SLOT_KEEP / 4] = 1.0f;   // fovy_keep off until below
+    {   // "fill" rows (Fill keep width, DM_FILL_KEEP_WIDTH=1 at the start, then nxhost_keep_width_set): the camera has the
+        // screen's shape from the aspect rows; a plan mixing them with other cam_matrix rows would share the page's numbers: the fill rows are left out
+        int fill = 0, other = 0; for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm') { if (p.row[i].fill) fill = 1; else other = 1; }
+        if (fill && other) {
+            unsigned k = 0; for (unsigned i = 0; i < p.n; i++) if (!(p.row[i].kind == 'm' && p.row[i].fill)) p.row[k++] = p.row[i];
+            p.n = k; LOG("[RED] camera plan: fill rows beside other cam_matrix rows: the fill rows left out");
+        }
+        int keepv = 0; for (unsigned i = 0; i < p.n; i++) keepv |= p.row[i].kind == 'V' || p.row[i].kind == 'H';   // fold22: hor_plus reads FOV_SLOT_KEEP as fovy_keep does
+        if ((fill && !other) || keepv) {
+            g_cam_fill = fill && !other; g_keep_v = keepv; g_cam_keepw = fill_keep_width(); g_cam_shape = shape;
+            if (g_cam_fill) { float v[4]; fov_cam_keep(shape, g_cam_keepw, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); }
+            if (g_keep_v) page[FOV_SLOT_KEEP / 4] = fov_keep_factor(shape, g_cam_keepw);
+            LOG("%s: %s: Fill keep width %s", m->name, g_keep_v ? "camera angle (fovy_keep / hor_plus)" : "camera matrix", g_cam_keepw ? "on" : "off (the rows wait for the panel's Fill · width)");
+        }
+    }
+    {   // a cam_matrix row marked native and a HUD overlay (.../hud_fill/<W>x<H> or .../hud_fill/<H>, 1280 wide): the game renders
+        // at that layer's shape, so the stub takes matrices of that shape (fov_cam_native) and the band does not follow later turns (the render keeps its start)
+        int nat = 0; for (unsigned i = 0; i < p.n; i++) nat |= p.row[i].kind == 'm' && p.row[i].native;
+        int plain = 0; for (unsigned i = 0; i < p.n; i++) plain |= p.row[i].kind == 'm' && !p.row[i].fill;
+        if (screen_render_shape() > 0) nat = 0;   // fold13y: screen render below, whatever overlay is named
+        const char *ov = getenv("DM_ROMFS_OVERLAY"), *h = ov ? strstr(ov, "hud_fill/") : NULL;
+        while (h && strstr(h + 1, "hud_fill/")) h = strstr(h + 1, "hud_fill/");
+        unsigned lw = 1280, lh = 0;
+        if (nat && h && (sscanf(h + 9, "%ux%u", &lw, &lh) == 2 || (lw = 1280, sscanf(h + 9, "%u", &lh) == 1)) && lw && lh) {
+            float v[4]; fov_cam_native((double)lw / lh, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v); g_cam_native = 1;
+            LOG("%s: camera matrix: the game renders %ux%u (its HUD overlay): matrices of that shape, Vert+ when taller than 16:9", m->name, lw, lh);
+        }
+        // screen render: the game's cameras build matrices of the image's own shape; the cam_matrix rows (other than fill rows,
+        // which fov_cam_keep serves as before) take matrices of that shape, with no second aspect correction (ax = ay = 1) unless keep width is on
+        // (DM_FILL_KEEP_WIDTH=1, or the panel's Fill · width: nxhost_keep_width_set). The field of view and View height act as at 16:9
+        if (plain && screen_render_shape() > 0) {
+            for (unsigned i = 0; i < p.n; i++) g_cam_hfov |= p.row[i].kind == 'm' && !p.row[i].fill && p.row[i].hfov;   // fold22: one page for every row: one hfov row says it for the engine
+            g_cam_screen = g_cam_native = 1; g_cam_keepw = fill_keep_width(); g_cam_shape = shape;
+            float v[4]; fov_cam_screen(shape, g_cam_keepw && !g_keep_v && !g_cam_hfov, v); memcpy(page + FOV_SLOT_CAM_AX / 4, v, sizeof v);
+            LOG("%s: camera matrix: screen render %dx%d: matrices of that shape%s", m->name, g_screen_render_w, g_screen_render_h,
+                g_cam_hfov ? " (hfov: the engine keeps the 16:9 width itself)" : g_cam_keepw && !g_keep_v ? ", keep width (Vert+ when taller than 16:9)" : "");
+        }
+    }
+    uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
+    uint32_t *code = NULL;   // clamp_fmul rows: their stubs (FMUL, then FMIN with 170 degrees) in a code page after the factor page
+    size_t code_bytes = FOV_CODE_BYTES(p.n);   // fold22: a stub slot a row, past 64 rows a second 16 KiB page
+    if (fov_plan_needs_code(&p) && !(code = dm_module_arena_tail(code_bytes))) { LOG("[RED] field of view: no code page after the modules: the game's own field of view"); return; }
+    n = fov_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
+    if (n < 0) { LOG("[RED] field of view plan for %s failed its %s check (%d); nothing written, the game's own field of view", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
+    for (unsigned i = 0; i < p.n; i++) if (p.row[i].kind == 'm')   // PEANUTS
+        LOG("%s: camera matrix at m0x%llx: x%u+%#x, layout %c%s%s, %u skip field%s", m->name, (unsigned long long)p.row[i].off, p.row[i].reg, p.row[i].imm, p.row[i].layout,
+            p.row[i].ysign ? ", ysign -" : "", p.row[i].expected == FOV_RET ? ", at a RET" : "", p.row[i].nskip, p.row[i].nskip == 1 ? "" : "s");
+    if (code) {   // the stubs sealed: read and execute, never written again
+        if (mprotect(code, code_bytes, PROT_READ | PROT_EXEC)) die("field of view: code page permissions");
+        plat_icache_invalidate((uint8_t *)code, code_bytes);
+    }
+    for (unsigned i = 0; i < p.n; i++) if (p.row[i].off < m->text_end) plat_icache_invalidate(m->base + p.row[i].off, 4);
+    g_fov_has_fov = fov_live && fov_plan_has_fov(&p); g_fov_has_shift = fov_live && fov_plan_has_shift(&p);   // no sliders without DM_FOV_LIVE=1
+    g_fov_page = page;
+    g_cam_live = (fov_plan_has_cam(&p) || g_keep_v) && fill_live && !g_cam_native && ((!g_cam_fill && !g_keep_v) || g_asp_live);   // fold13v: fill rows follow only a camera whose aspect rows do
+        // (Mario Kart 8 Deluxe's keep the start's shape: following would stretch the picture)   // with DM_FILL_LIVE=1, Fill follows the screen through the page (nxhost_aspect_live);
+        // fold13u (review): not a native row's: the game renders at its start shape, and a picture that followed a fold or a turn would stretch that frame
+    LOG("%s: camera plan: %d words, page %p, field of view %d %%%s, view height %s (live from the in-game panel)%s", m->name, n, (void *)page, pct,
+        g_fov_has_fov ? "" : " (no rows)", g_fov_has_shift ? "on" : "no rows", fov_plan_has_cam(&p) ? (g_cam_live ? "; camera matrix Fill live" : "; camera matrix Fill at the start's shape") : "");
+}
+// the HUD placed live (game.tsv hud_anchor / hud_word / hud_pane rows, hud_anchor.h): the stubs move the named panes of the
+// game's nn::ui2d layouts by the 2D layer's growth, read from a page the host rewrites when the shape changes. In place of the hud_fill RomFS overlay
+// (the launcher passes no overlay with DM_HUD_PLAN). The page follows nxhost_aspect_set only when the aspect rows do (the layers then grow live)
+#include "hud_anchor.h"
+static volatile uint32_t *g_hud_page;
+static uint8_t g_hud_axes, g_hud_place;
+static void hud_aspect_set(double shape) {
+    if (!g_hud_page || !g_asp_live || !g_hud_place) return;
+    float v[6]; uint32_t on; hud_page_values(shape, g_hud_axes, v, &on);
+    __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], 0u, __ATOMIC_RELAXED);   // off while the four numbers change: the stub reads them with plain loads, so a frame may still mix old and new once (one frame, never more)
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    for (unsigned i = 0; i < 4; i++) { uint32_t b; memcpy(&b, &v[i], 4); __atomic_store_n(&g_hud_page[i], b, __ATOMIC_RELAXED); }
+    __atomic_store_n(&g_hud_page[HUD_SLOT_ON / 4], on, __ATOMIC_RELEASE);
+    LOG("HUD placement: layer grows %.0f x %.0f (live)", (double)v[0] * 2, (double)v[1] * 2);
+}
+// DM_HUD_TRACE=1: the stub sends each layout/parent/pane it sees, once, and this thread logs it as
+//   hud_trace <layout> <parent>/<pane> <actions of the plan, or -> [stale]
+// every pane the game works out a world matrix for (the HUD, menus, map, messages, the names of places: all nn::ui2d), so a profile's author sees what
+// the rows miss by playing (packer/hud_trace_report.py sorts a log). Names are read when logged: a pane freed meanwhile reads as stale.
+static const struct hud_plan *g_hud_trace_plan;
+static void hud_trace_name(char *out, size_t cap, const struct hud_name *n, const uint8_t *obj) {   // an object's name as its anchor declares it
+    if (!obj || n->form == HUD_NAME_NONE) { out[0] = 0; return; }
+    hud_name_read(out, cap, n, (uint64_t)(uintptr_t)obj, plat_mem_read);   // through the kernel: a pane freed meanwhile reads as no name, not a fault
+}
+static void *hud_trace_thread(void *arg) {
+    volatile uint32_t *pg = arg;
+    uint32_t last = 0, logged = 0, lost = 0;
+    for (;;) {
+        uint32_t cur = __atomic_load_n(&pg[HUD_SLOT_TIDX / 4], __ATOMIC_ACQUIRE);
+        for (; last != cur; last++) {   // the stub waits for this thread (TREAD): the ring goes round only in the overrun below
+            volatile uint8_t *e = (volatile uint8_t *)pg + HUD_TRACE_RING + 32 * (last % HUD_TRACE_N);
+            uint32_t seq = __atomic_load_n((volatile uint32_t *)(e + 4), __ATOMIC_ACQUIRE);   // the sequence, the anchor whose names it is in its top 3 bits
+            uint32_t ahead = (seq - (last + 1)) & 0x1fffffffu;
+            if (ahead && ahead < 0x10000000u && ahead % HUD_TRACE_N == 0) {   // overwritten: two stubs passed the room check together at the full mark (it is
+                // not inside their LDAXR / STLXR), and the later one took the entry HUD_TRACE_N on, in this slot: this entry is lost, the later one is read
+                // when its turn comes. Waiting for this one would wait for ever
+                if (!lost++) LOG("[RED] hud_trace: the ring overran (several threads at once while full): an entry lost, its pane not logged (logged once)");
+                continue;
+            }
+            if ((seq & 0x1fffffffu) != ((last + 1) & 0x1fffffffu)) break;   // a writer between its two stores: the next round
+            uint32_t key = *(volatile uint32_t *)e;
+            const char *lay = *(const char *volatile *)(e + 8);
+            const uint8_t *pane = *(const uint8_t *volatile *)(e + 16), *parent = *(const uint8_t *volatile *)(e + 24);
+            const struct hud_anchor *an = &g_hud_trace_plan->a[seq >> 29 < g_hud_trace_plan->na ? seq >> 29 : 0];
+            char l[65], pa[64], pn[64], acts[96] = "-";
+            if (an->lname.form == HUD_NAME_NONE) l[0] = 0;
+            else if (an->lname.form == HUD_NAME_PATH) hud_trace_name(l, sizeof l, &an->lname, (const uint8_t *)lay);   // the stub sends a path's start
+            else if (an->lname.form == HUD_NAME_ID) hud_name_text(l, sizeof l, 1, (uint32_t)(uintptr_t)lay, NULL, 0);   // the id itself
+            else { struct hud_name at = an->lname; at.form = HUD_NAME_INLINE; at.off = 0; hud_trace_name(l, sizeof l, &at, (const uint8_t *)lay); }   // the string's address
+            hud_trace_name(pn, sizeof pn, &an->name, pane);
+            hud_trace_name(pa, sizeof pa, &an->name, parent);
+            const struct hud_plan *p = g_hud_trace_plan;
+            for (unsigned i = 0; p && i < p->np; i++) if (p->key[i] == key) {
+                static const char *names[8] = {"up", "down", "right", "left", "stretch_y", "stretch_x", "auto_y", "auto_x"};
+                acts[0] = 0;
+                for (unsigned k = 0; k < 8; k++) if (p->act[i] >> k & 1) { if (acts[0]) strcat(acts, ","); strcat(acts, names[k]); }
+            }
+            LOG("hud_trace\t%s\t%s/%s\t%s%s", l, pa, pn, acts, hud_key_as(l, pa, pn, an->lname.form == HUD_NAME_ID, an->name.form == HUD_NAME_ID) == key ? "" : "\tstale");
+            if (++logged == HUD_TRACE_SEEN_N / 2) LOG("[RED] hud_trace: %u panes logged, the seen set half full: from %u on, new panes may go unlogged (restart the game to go on)", logged, HUD_TRACE_SEEN_N);
+        }
+        __atomic_store_n(&pg[HUD_SLOT_TREAD / 4], last, __ATOMIC_RELEASE);
+        usleep(2000);
+    }
+    return NULL;
+}
+static void hud_apply_plan(module_t *m) {
+    if (strcmp(m->name, "main") || m->nro) return;
+    const char *spec = getenv("DM_HUD_PLAN");
+    if (!spec || !*spec) return;
+    static struct hud_plan p;
+    int n = hud_plan_parse(spec, m->build_id, &p);
+    if (n < 0) { LOG("[RED] HUD placement plan is malformed: the HUD stays at the centre"); return; }
+    if (!n) { LOG("HUD placement plan: no rows for main build %s", m->build_id); return; }
+    const char *lv = getenv("DM_FILL_LIVE"), *tr = getenv("DM_HUD_TRACE");
+    int trace = tr && !strcmp(tr, "1");
+    // fold15 review: with screen render the layer grows by the render image's shape (rounded to 8 pixels), as aspect_apply_plan takes it. A plan whose
+    // every anchor has scale= (the library sizes itself to its render target) is placed only with screen render: without it the game renders 1280 x 720
+    // whatever the picture's shape, and moving its HUD by the picture's growth put it off the frame (review: (0, 219) at 1.105, render off)
+    double shape;
+    int place = hud_place_decide(p.own_scale, asp_shape(getenv("DM_VK_PICTURE_ASPECT")), screen_render_shape(), lv && !strcmp(lv, "1"), g_asp_live, g_asp_layers, &shape);
+    if (place < 0) {
+        LOG("[RED] HUD placement: the aspect plan in force has no row that makes the 2D layers grow for this build (a DM_ASPECT_PLAN line of yours?): the HUD stays at the centre"); place = 0; }
+    else if (!place && p.own_scale && asp_shape(getenv("DM_VK_PICTURE_ASPECT")) > 0) LOG("HUD placement: off (the plan's layer is its render target's size: it grows only with screen render, which is off or at 16:9)");
+    if (!place && !trace) return;
+    uint32_t *page = dm_module_arena_tail(HUD_PAGE_BYTES), *code = page ? dm_module_arena_tail(HUD_CODE_BYTES) : NULL;
+    if (!page || !code) { LOG("[RED] HUD placement: no page after the modules (module arena off or full): the HUD stays at the centre"); return; }
+    hud_page_fill(&p, page, shape);
+    if (!place) page[HUD_SLOT_ON / 4] = 0;   // tracing only
+    page[HUD_SLOT_TRACE / 4] = (uint32_t)trace;
+    g_hud_place = (uint8_t)place;
+    uint64_t original = m->fpslocker_code_off ? m->fpslocker_code_off : m->size;
+    n = hud_plan_apply(&p, m->base, original, (uint64_t)(uintptr_t)m->base, (uint64_t)(uintptr_t)page, (uint64_t)(uintptr_t)code, code);
+    if (n < 0) { LOG("[RED] HUD placement plan for %s failed its %s check (%d); nothing written, the HUD stays at the centre", m->build_id, n == -2 ? "expected-word" : n == -3 ? "page or stub reach" : "bounds", n); return; }
+    if (mprotect(code, HUD_CODE_BYTES, PROT_READ | PROT_EXEC)) die("HUD placement: code page permissions");
+    plat_icache_invalidate((uint8_t *)code, HUD_CODE_BYTES);
+    for (unsigned i = 0; i < p.na; i++) if (p.a[i].off < m->text_end) plat_icache_invalidate(m->base + p.a[i].off, 4);
+    for (unsigned i = 0; i < p.nw; i++) if (p.w[i].off < m->text_end) plat_icache_invalidate(m->base + p.w[i].off, 4);
+    g_hud_axes = p.axes;
+    __atomic_store_n(&g_hud_page, (volatile uint32_t *)page, __ATOMIC_RELEASE);
+    if (trace) {
+        pthread_t t; g_hud_trace_plan = &p;
+        if (pthread_create(&t, NULL, hud_trace_thread, page)) LOG("[RED] hud_trace: no thread"); else { pthread_detach(t); LOG("hud_trace: on (every layout/parent/pane worked out, once each)"); }
+    }
+    {   // a shape the launcher sent while the plan was being written (nxhost_aspect_set ran before g_hud_page was there): the page follows it now
+        int lw = __atomic_load_n(&g_vk_picture_live_w, __ATOMIC_RELAXED), lh = __atomic_load_n(&g_vk_picture_live_h, __ATOMIC_RELAXED);
+        if (lw >= 0 && g_asp_live) { char b[32]; if (lw > 0 && lh > 0) snprintf(b, sizeof b, "%d:%d", lw, lh); else b[0] = 0; hud_aspect_set(lw > 0 && lh > 0 ? asp_shape(b) : 0); }
+    }
+    float v[6]; uint32_t on; hud_page_values(shape, p.axes, v, &on);
+    LOG("%s: HUD placement: %u site%s, %u word%s, %u panes, page %p; layer grows %.0f x %.0f%s", m->name, p.na, p.na == 1 ? "" : "s", p.nw, p.nw == 1 ? "" : "s", p.np, (void *)page,
+        (double)v[0] * 2, (double)v[1] * 2, g_asp_live ? " (live)" : " (the start's shape)");
 }
 static void fpslocker_apply_plan(module_t *m) {
     aspect_apply_plan(m);   // aspect rows, at the same pre-seal point
+    fov_apply_plan(m);   // field of view rows
+    hud_apply_plan(m);   // the HUD placed live
     struct fpw_plan *p=m->fpslocker_plan;if (!p) return;
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;
     int n=fpw_plan_apply(p,m->base,original,m->fpslocker_code_off,m->fpslocker_data_off,!m->fpslocker_active);
@@ -1074,6 +1425,7 @@ void load_modules(const char *dir, const char **names, int n) {
         strlcpy(m->name, names[i], sizeof m->name);
         read_layout(m, mdir[i]);
     }
+    for (int i = 0; i < n; i++) if (!strcmp(g_mod[i].name, "main") && !g_mod[i].nro) dm_screen_render_init(g_mod[i].build_id);   // the screen mode, once main's build is known, before any row or game code reads it
     plat_slots_init();
     g_hook_pack = hook_pack(dir, mdir, names, n);   // a hook module changes the arena (see hook_pack)
     if (g_hook_pack) for (int i = 0; i < n; i++) g_mod[i].hook = !strcmp(g_mod[i].name, g_hook_name);

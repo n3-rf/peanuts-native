@@ -27,7 +27,7 @@ public final class PlayerWords {
         PANEL.put("Applies at the next start (this run takes no live changes: DM_CTL is off).", "Applies at the next start.");   // SidePanel
         PANEL.put("This build has no frame rate cap.", "This version of the app has no frame rate cap.");                         // SidePanel.refresh
         PANEL.put("Not in this build (built with -PnxLsfg=false).", "Not in this version of the app.");                           // Lsfg.rows
-        PANEL.put("Mode: performance (the only shader set Eden's LSFG uses)", "Mode: performance.");                              // Lsfg.rows
+        PANEL.put("Quality: more detail in the generated frames, about four times the GPU time", "Quality: sharper extra frames, uses more GPU.");   // Lsfg.rows
     }
 
     /** A line of the in-game menu in player words; the line itself when there is none for it */
@@ -47,6 +47,7 @@ public final class PlayerWords {
         int sp = status.indexOf(' ');
         String code = sp > 0 ? status.substring(0, sp) : status, why = sp > 0 ? status.substring(sp + 1).trim() : "";
         if (why.equals("generating")) return "Now: adding frames.";
+        if (why.startsWith("generating, performance shaders")) return "Now: adding frames. Your Lossless.dll has no Quality shaders: Performance is used.";
         if (why.equals("on, waiting for a steady frame rate")) return "Now: waiting for a steady frame rate.";
         Matcher hz = HZ.matcher(why);
         if (hz.find()) return "Now: paused. At " + hz.group(1) + " Hz the screen has no room for extra frames.";

@@ -57,3 +57,401 @@ sys_resource	0x0
 # ---- Shader split ----
 shader_groups	/chr/=chr /menu/=menu /eff/=eff /script/=script /bdat/=bdat /cs/=cs /map/=map /monolib/=monolib /sound/=sound /movie/=movie /param/=param /config/=config
 shader_note	Xenoblade Chronicles: Definitive Edition shaders
+
+# ---- Fill, field of view (personal build fold20, fiche only) ----
+# The main keeps its symbols (dynsym). Monolith's engine takes the screen's size from two functions: ml::WorkRoot::getWidth / getHeight (0x6ef860,
+# 0x6ef870: MOVZ 1280 / 720), which ml::DevGraph::getRootWidth / getRootHeight return to everything that sizes the picture: the render targets
+# (ml::DrPixlMemMan::setupMainScreenMemBuff -> setupMemBuff(w, h): every buffer from w and h, halves, quarters), the windows and viewports (ml::WinView),
+# and the cameras (ml::ScnObjCam::infoInit and setSize: RENDER_INFO +0x1f0 aspect = width / height, +0x1e0 / +0x1e4 the size). The NVN window is made
+# apart, 1280x720, in grlib::CGLibDisplay::setup (0x727c88 / 0x727c8c, then CGLibDisplay::resize). With DM_SCREEN_RENDER=1 the four MOVZ take the screen
+# mode's render size (1008x912 on the Fold unfolded). No 16:9 float is used for the picture: the only three 16/9 constants in ro are a camera shake and
+# a menu message (read in a disassembler).
+# The HUD (Monolith's own layer library, not nn::ui2d): layer::LayerShdManager::beginShader (0x8c7850, from LayerManager::finalRender) reads the
+# target's size (+0x580 / +0x584 of the draw info, kept at +0x5b0 / +0x5b4) and draws every layout at one scale s = min(width / 1280, height / 720)
+# (FMINNM, +0x5d8), from the top-left corner. It is left drawing over the whole render (layer size = target size), and the hud_anchor rows
+# further down move it live. An earlier build (fold23) gave the layer a 16:9 band instead (screen_reg on beginShader's two UCVTF); the party
+# bars at 0.79 of the text spacing and the enemy bar over its name seen then (Fold, 2026-12-02) were not the band's doing: they came back without
+# it, with the menu texts out of their frames, and come from the rect-linked objects' factor (the 0x8be1e4 row below). What stays here, over the same dead function (0x26100 on, root = ml::WorkRoot::
+# getWidth / getHeight, the render size; the 16:9 size the HUD covers is s x the layout's size, +0x5d8 x +0x5d0 / +0x5d4):
+# - the menus' 3D markers (target cursor, overhead HUD, talk balloons, field popups, character info: MenuActorDataAccessor x2,
+#   MenuObjPosUtil::GetTargetCursorPos, MenuPartsFieldPopup::refreshPos, MenuSeqCharacterInfo) call game::CameraUtil::calcScreenPos, which gives
+#   pixels of the whole render; their five calls go through code that turns them into the layout as the centred HUD shows it:
+#   (p - (root - 1280 s, 720 s) / 2) / s. MenuActorDataAccessor::getActorScreenPosEp350 (output in x3, its three calls) likewise. The game's own
+#   on-screen tests (Awareness, automatic talk) keep the render's pixels. LayerManager::getScreenWidth / getHeight, read by those menus (clamps,
+#   the Kizunagram and area maps), return the layout's 1280 x 720 (+0x5d0 / +0x5d4) instead of the target's size.
+# - layer::LayerAccManager::getScreenPos (no caller found; kept consistent) multiplies NDC by root / (1280 s, 720 s).
+# - 0x261f4 on: the clamps of those markers (the target cursors: MenuSeqTargetCursor::updateMainTarget / updateGroupLinkTarget / updateSubTarget,
+#   MenuObjPosUtil::GetTargetCursorPos; the talk balloons: MenuSeqTalkBalloon / MenuSeqAutoTalkBalloon::setObjectScreenPos) kept them within
+#   [0, 1280] x [0, 720] (getScreenWidth / Height), the centred 16:9 frame: they now take the whole render in layout units, [-g, 1280 + g] with
+#   g = (root - 1280 s) / 2 / s per axis. The menus' own clamps (Kizunagram, area maps, screen cursor) keep 1280 x 720.
+# A root of exactly 1280x720 leaves every position and bound as the game gave it (g = 0). Fit writes nothing. 206 aspect rows (ASP_ROWS 256).
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef860	00a08052	w:w0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x6ef870	005a8052	h:w0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c88	15a08052	w:w21
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	screen_reg	m0x727c8c	165a8052	h:w22
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26100	1509201e	e07bbfa9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26104	3609201e	d7251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26108	7f0e00b9	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2610c	07092b1e	d9251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26110	7f4203f8	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26114	7fc202f8	0b5a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26118	b7082b1e	00004b7a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2611c	a508201e	80010054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26120	664a042d	31d945bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26124	260a2b1e	4701231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26128	200a201e	30d145bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2612c	12092a1e	100a311e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26130	f12a341e	e718301e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26134	a538301e	2108271e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26138	602a201e	0700231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2613c	c638361e	30d545bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26140	a88b00f0	100a311e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26144	032944fd	e718301e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26148	a88b00d0	a508271e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2614c	016544fd	e07bc1a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26150	a88b00d0	a308241e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26154	7f1e00b9	fbd12114
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26158	022145fd	fd7bbda9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2615c	a88b00d0	fd030091
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26160	722a00bd	e00b00f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26164	046d46fd	475d0194
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26168	711e002d	05000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2616c	6556022d	fd7bbda9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26170	660a00bd	fd030091
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26174	601a00bd	e30b00f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26178	880a40f9	da480694
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2617c	891a40b9	e01b00b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26180	681a00f9	b8251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26184	668240ad	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26188	693a00b9	ba251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2618c	6502c03d	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26190	a88b00d0	0b5a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26194	670ec03d	00004b7a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26198	b038804e	80020054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2619c	a078804e	4201231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a0	c578874e	0300231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a4	1140006e	62040c6e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261a8	1268854e	e89d00f0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ac	1338850e	089942f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b0	b440056e	080140f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b4	1240126e	082540f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261b8	313a940e	04e942fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261bc	0078854e	06d945bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c0	c538874e	8390860f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c4	4742126e	42d4a30e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261c8	1240006e	05f4030f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261cc	0042106e	42dc252e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d0	063a854e	e10b40f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d4	147a854e	250040fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261d8	103a850e	a5d4a20e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261dc	b540056e	a5dc242e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e0	161eb04e	a5fc232e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e4	0522102e	250000fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261e8	1006186e	e01b40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261ec	1538950e	fd7bc3a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f0	771eb34e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f4	6022132e	e007b9a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261f8	7306186e	01008052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x261fc	3a1eb14e	0d000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26200	f704186e	e007b9a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26204	b81eb54e	21008052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26208	9442146e	0a000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2620c	c740066e	e007b9a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26210	7b02020e	41008052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26214	3a06186e	07000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26218	5c03020e	e007b9a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2621c	9806186e	81008052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26220	3422112e	04000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26224	5106186e	e007b9a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26228	123d43fd	a1008052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2622c	f604186e	01000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26230	0702030e	e82701a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26234	e504186e	ea7b02a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26238	e702010e	e18f01ad
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2623c	6707186e	e49702ad
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26240	3b02010e	88251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26244	3d02120e	ea03002a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26248	3102040e	8a251b94
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2624c	b922152e	e89d00f0
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26250	3d06186e	089942f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26254	f102120e	080140f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26258	f702040e	082540f9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2625c	b506186e	01e942fd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26260	9b07186e	05e4002f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26264	7302030e	5f011471
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26268	f106186e	095a8052
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2626c	dc02120e	0000497a
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26270	6006186e	a0010054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26274	5303030e	03d945bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26278	d702040e	6820201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2627c	7406186e	4d010054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26280	fc06186e	4401231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26284	a302030e	0500231e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26288	f3dc3d6e	a4040c6e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2628c	b502020e	2590830f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26290	37de3b6e	85d4a50e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26294	1203120e	04f4030f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26298	7904186e	a5dc242e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2629c	0403040e	6304040e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262a0	73d6b74e	a5fc232e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262a4	1703010e	21d4250e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262a8	0202020e	04e4002f
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262ac	c102010e	85d4a50e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262b0	a88b00b0	61000036
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262b4	03dc3d6e	21040c5e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262b8	9ade316e	a5040c5e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262bc	9204186e	e1001037
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262c0	84de276e	81000837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262c4	63d4ba4e	2040201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262c8	b706186e	a240201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262cc	4104186e	04000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262d0	15dc3b6e	a040201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262d4	30df336e	02000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262d8	f0cea34e	a840201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262dc	a4d6a44e	e49742ad
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262e0	90cc324e	e18f41ad
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262e4	82df376e	ea7b42a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262e8	36dc326e	e82741a9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262ec	b8dc326e	e007c7a8
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262f0	95df396e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8160	4815fb97	feb7f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b81f0	2415fb97	dab7f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8da8	3612fb97	ecb4f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x262024	976df897	4d10f797
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x3a8e38	1252f397	c8f4f197
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d164	dfecf597	02a4ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d84c	25ebf597	48a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43da6c	9deaf597	c0a1ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6b4	00b145bd	00d145bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a6e4	00b545bd	00d545bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x89a93c	a308241e	f12dde17
+# Rect-linked objects (the texts, portraits and icons a TopGrp group hangs on its rects: LayerAccRectObj::createFontObj / createTexObj,
+# game::UILayerBuilderDefGrp::createChildUILayerFont) are placed by layer::LayerObjTopGrp::updateEndLink (0x8bdf40): their rect's anchor, in
+# layout units, is divided by +0x5dc (target width / 1280; FDIV S1, S9, S3 at 0x8be1e4, S9 = 1.0) before the layer's unit 1 / W (+0x5c0).
+# The group's meshes take the unit only. At 1280 wide the factor is 1.0; on any other target the linked objects' offsets in their group come
+# out 1280 / W times the meshes' (1008x912: 1.27, the layout's own numbers in pixels; 1464x624: 0.87). Seen on the Fold (1008x912, and
+# already in the band, 1008x567): menu texts right of and below their frames, party bars at 0.79 of the names' spacing, the arts palette's
+# icons out of their circles. The FDIV becomes FMOV S1, S9: the factor the game has at 1280 wide (1280x720 bit-identical). Run in Unicorn
+# on main 1.1.2 (this function, a synthetic group and linked object, three anchor types): the linked anchor = a mesh at the same layout
+# point (s x layout + the centre move) at 1008x912, 1464x624, 1008x567 and 1920x1080. getRectDataInfo (0x8bed00) divides the same way but has
+# no caller.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8be1e4	2119231e	2141201e
+# The same unit slip in the 9-slice windows (frames, gauges' cases): layer::LayerObjMesh::call_uniform_win (0x8af640) and setUniformWinHeight
+# (0x8b0530) take the window's size from its matrix (column length / the layer's unit +0x5c8 = 1 / W) and then multiply it by 2 / +0x5e4
+# (= 1 / s), where setUniformWinGaX / GaY (0x8b01c0, 0x8b0380) start from the NDC box (+0x184..+0x190, which holds s) and need it. A 2D
+# window's matrix is in 1 / W units, so its size wants the factor 1 (the original's 1 / s draws the borders s^2 on screen). A world-space
+# window (bit 11 of +0xac, the bit both pass to 0x8b0060) has its matrix in the W-independent +0x94 unit (1 / 320), so its size wants
+# 1280 / W: the original's 1 / s is right only where s = W / 1280 (1008x912, any 16:9), wrong on height-limited targets (1464x624). One
+# word can't give both, so each LDR of +0x5e4 (0x8af698, 0x8b05a4) becomes a BL to a six-word cave that returns 2.0 for a 2D window and
+# 2 x +0x5dc (2 W / 1280) for a world-space one; it keeps the site's own registers (base x11 / x9, object x20 / x21, result s1 / s0) and
+# uses only w16 besides (free in both functions; both save x30 in their prologue). At 1280 wide both values are exactly 2s = 2.0, so
+# 1280x720 is bit-identical. The caves sit over fw::CtrlCamUtil::getFrustum (0x263c0, 0x80 bytes, just after the getViewMatrix cave): no
+# BL / B / ADR / ADRP+ADD reaches it or any word inside it, no relocation names it, its only pointer is its own dynsym entry, and no other
+# module imports it (read on main 1.1.2). Run in Unicorn on main 1.1.2 (each function, a synthetic window, 2D and world space): at
+# 1008x912, 1464x624, 1008x567 and 1920x1080 every uniform word equals the 1280x720 one within float rounding (largest relative
+# difference 1.7e-7; the original: up to 0.55 for 2D, and 32 / 10 words off in world space at 1464x624); 1280x720 bit-identical both ways.
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c0	2004472d	90ae40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c4	3038201e	61dd45bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263c8	220c462d	2128211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263cc	6738221e	50005837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d0	4228231e	0110201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d4	2028201e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263d8	4240211e	b0ae40b9
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263dc	0040211e	20dd45bd
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e0	4218271e	0028201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e4	a88b00d0	50005837
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263e8	2494532d	0010201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x263ec	a138241e	c0035fd6
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8af698	61e545bd	4adbdd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x8b05a4	20e545bd	8dd7dd97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ddc	35861b94	06b5f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e10	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e14	e903271e	4940201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e24	2f861b94	f7b4f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e58	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8e5c	204d211e	404c211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ea4	e003271e	dab4f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8eb0	00861b94	d1b4f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ebc	09861b94	d1b4f997
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ef0	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x1b8ef4	e003271e	4040201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d2dc	f5741194	c6a3ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d310	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d314	e903271e	4940201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d324	ef741194	b7a3ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d358	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d35c	294d211e	494c211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d434	e003271e	76a3ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d620	24741194	f5a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d62c	2d741194	f5a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d660	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d664	e003271e	4040201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d744	401daa4e	6a000054
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d748	6b0a0054	b1a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d74c	e00240f9	52000014
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d750	d8731194	a9a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d858	96731194	67a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d88c	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d890	404d211e	404c211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d89c	91731194	59a2ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d8d0	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43d8d4	494d211e	494c211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43db08	ea721194	bba1ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43db3c	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43db40	e903271e	4940201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43db50	e4721194	aca1ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43db84	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43db88	204d211e	404c211e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43dc6c	e003271e	68a1ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43dc9c	85721194	56a1ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43dca8	8e721194	56a1ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43dcdc	0820201e	0020221e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x43dce0	e003271e	4040201e
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x434fdc	e803271e	8fc4ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x434ff4	af951194	80c4ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x435040	800240f9	79c4ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x435048	a6951194	6ec4ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x438798	e803271e	a0b6ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x4387a0	c4871194	95b6ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x4387ec	800240f9	8eb6ef97
+aspect_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x4387f4	bb871194	83b6ef97
+# The HUD placed live, centred (dm/host/hud_anchor.h; read in the disassembly, run in Unicorn on this main, not yet seen on a phone). The
+# layer library draws over the whole render at s = min(W / 1280, H / 720) from the top-left corner (layer size = target size), and these rows move every root
+# object by the layer's growth half, ((W - 1280 s) / 2, (H - 720 s) / 2) in pixels.
+# layer::LayerObjManager::apply (0x8aee80) calls apply (vtable + 0x28) on every root object each frame; six classes have one (LayerObj,
+# LayerObjTopDef, TopLayout, TopListObj, TopGrp, and TopBitMaskObj, which runs LayerObj::apply then applies its copy). Each builds its root
+# matrix (layer::LayerResMatrix, 2x3 floats, the translation first) from its base position each frame, then hands it to its meshes and, through
+# LayerArgMdlRenInf + 0x18 / LayerResUpdateInfo + 0x40, to its children, which compose parent x own on their stacks (TopGrp::applyEnd,
+# TopLayout::applyEnd): one row per place a root's matrix is final, so the children follow and nothing builds up. LayerObj::apply: on its stack
+# at + 8 (both paths reach 0x8a7f24); TopDef: + 0x38 (0x8b4e4c, three paths); TopLayout and TopListObj: + 0x18 (0x8b6d94, 0x8bfc3c); TopGrp: its
+# own + 0x1fc for its meshes (0x8bd59c) and a copy at + 0 of its stack for its children (0x8bd70c). The translation is in the layer's own unit
+# (layout units x LayerManager::getScreenCalcPosWidth / Height, LayerShdManager + 0x5c0 / + 0x5c4, through the GOT entry at 0x13e5530): scale=.
+# 3D-space objects (bit 11 of + 0xac: world markers projected by the camera) are left alone (skip); TopLayout and TopListObj pick their
+# world-space matrix by their space type, + 0xcb == 2 (0x8b6ccc, 0x8bfa9c), which their updateSpace marks with that same bit 11 before the site
+# (0x8b7334, 0x8c0334): skip=0xcb:eq2 states the branch itself. Every root is centred (default=centre).
+# The HUD's blocks are TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file (LAGP), named on their two rows by the file's group-section
+# offset (layout=x19/*0xc0/id:0x3c) and the group index (name=id:0x358, 0 for a root); the hud_pane rows below glue each to its edge (ydown=1:
+# the layer's y grows downwards; up / left cancel the centre move, down / right double it). mat=: that matrix is 2x3 floats, tx, ty, then
+# x' = tx + m[2] x + m[5] y, y' = ty + m[4] x + m[3] y (TopGrp::applyEnd composes parent x own so, 0x8be938): stretch_x scales + 8 and + 0x14, stretch_y
+# + 0xc and + 0x10, and the translation less the growth half (corner: this layer's origin is its top-left corner), about the screen's centre.
+# Child groups (a group inside a file's root, its index at + 0x358 1 or more): TopGrp::applyEnd builds each child's world matrix = parent x own on its
+# stack at x29 - 0x78 (sp + 0x108) twice, as apply does for a root: for its meshes (final at 0x8be9e0, before updateParams 0x8bdc00) and again from
+# its layout matrix for its linked objects and child groups (final at 0x8bec40, before updateEndLink 0x8bdf40); x20 the object, + 0xc0 its file
+# (the root's: workGrpCreate 0x8bc808). Two rows there; no default=centre: the parent already moved, so only a child a row names moves, and only by
+# its row (a child under a centred root: down / right glue it to the edge, stretch fills the screen). skip=0x358:eq0: an index 0 (a file's root
+# nested in a TopLayout or TopListObj, which call applyEnd too) is left alone, so a root's row never acts twice.
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8be9e0	2001c03d	x20	pos=sp:0x108	name=id:0x358	layout=x20/*0xc0/id:0x3c	skip=0xad:3	skip=0x358:eq0	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bec40	a0c318bc	x20	pos=sp:0x108	name=id:0x358	layout=x20/*0xc0/id:0x3c	skip=0xad:3	skip=0x358:eq0	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8a7f24	680240f9	x19	pos=sp:0x8	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b4e4c	68324339	x19	pos=sp:0x38	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8b6d94	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bfc3c	e8630091	x19	pos=sp:0x18	default=centre	skip=0xad:3	skip=0xcb:eq2	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd59c	68324339	x19	pos=0x1fc	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+hud_anchor	92c78bb3dcbbc3f7a3caf601d7b85f7a	m0x8bd70c	e8030091	x19	pos=sp:0x0	name=id:0x358	layout=x19/*0xc0/id:0x3c	default=centre	skip=0xad:3	scale=m0x13e5530/*0x0/*0x0/*0x48/0x5c0:4	axes=xy	ydown=1	mat=0x8.0x14/0xc.0x10/corner
+# Blocks glued to their edge (TopGrp roots, one per menu/image/mnuNNN_contNN.wilay file; key: the file's group-section offset u32[file + 0x3c],
+# each of these 16 belongs to one file only among the 181 LAGP files read; 9 others are shared: check a new one; group index + 0x358: 0). Moved whole (children follow the root matrix). Everything else
+# stays centred: action prompts, QTE, place / time telops, menus, and the blocks the game places from 3D (target cursor, balloons, pop-ups).
+# party plates (mnu023_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000fb65	/#00000000	up,left
+# party gauge (mnu022_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00009630	/#00000000	up,left
+# enemy plate (mnu021_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00015b56	/#00000000	up
+# vision banner (mnu028_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0002151f	/#00000000	up
+# quest update window (mnu019_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000a0d	/#00000000	up
+# arts palette (mnu026_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000147b7	/#00000000	down
+# minimap frame, clock, area name (mnu013_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000066d3	/#00000000	up,right
+# button prompts (mnu012_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000115a	/#00000000	up,right
+# quest navigator and button bar (mnu053_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00003d25	/#00000000	down,right
+# info pop-ups (mnu003_cont01), stacked under the button prompts as in 16:9
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00004689	/#00000000	up,right
+# caution bar (mnu024_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00001484	/#00000000	down
+# Nopon damage bonus (mnu067_cont02)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000083ca	/#00000000	down,right
+# time-attack timer (mnu068_cont01)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000ab4	/#00000000	down,left
+# Future Connected Nopon HUD (mnu065_cont01, MenuSeqNoponStatus), above the party gauge
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000e2c	/#00000000	up,left
+# subtitles: cutscene (mnu009_cont01) and field scene with the speaker's name (mnu009_cont02), MenuSeqSubtitle (tied by its names)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000102e	/#00000000	down
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00002139	/#00000000	down
+# Full-screen covers (1280x720 shapes in the layout files, read 2026-12-03): stretched over the whole screen instead of a 16:9 band. Each row's group
+# holds nothing but full-screen shapes (its own and its child groups'), and its key is one file's only (#55c below excepted). Whole roots: the main / save menu background
+# (mnu030_bg: a full-screen shape and a full-screen blur rect), the black fade (mnu002_cont02, bg_mc), the menu background mnu041_cont01_bg
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000003c9	/#00000000	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000001c4	/#00000000	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000021a	/#00000000	stretch_x,stretch_y
+# Child groups (index at + 0x358): the loading screen (mnu002_cont01): bg_mc (1) stretched, loading_mc (2) bottom-right, saving_mc (3) bottom-left
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000002	down,right
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000664e	/#00000003	down,left
+# the dialog dim (mnu004_cont02 Fade_mc, 1), the credits background (mnu052_cont01 bg_mc, 1: its root holds the credits list too), mnu060_cont01
+# bg_mc (1), the Nopon bonus blur (mnu067_cont01 Blur_mc, 3, under Extra_mc)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000933	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000234	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00003c9b	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#000024ad	/#00000003	stretch_x,stretch_y
+# the shop background (mnu036_cont02 bg_mc, 1; the key is also mnu036_cont03's, whose group 1 is the same bg_mc) and a shop dialog's dim
+# (mnu051_cont01 Dialog_mc, 1): groups holding their cover alone (screen check, 2026-12-03)
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#0000055c	/#00000001	stretch_x,stretch_y
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00000433	/#00000001	stretch_x,stretch_y
+# chain attack (mnu027_cont01): only its counter banner Chain_mc (11, x 937-1281, the info pop-ups' box) glued right; the root and
+# its result read-out Result_mc (1, a full-width stripe) stay centred
+hud_pane	92c78bb3dcbbc3f7a3caf601d7b85f7a	#00008eb4	/#0000000b	right
+# Camera: the camera's vertical field of view in degrees sits in its RENDER_INFO at +0x1e8 (ml::ScnObjCam::updateFovNearFar: 1 / tan(fov / 2),
+# then x / aspect). Every reader takes it from there: the projection, the clustered lights (ml::DrShdLgtClustered::updateCluster), the shadow
+# cascades, SSAO, screen positions. With the screen's shape and the same vertical angle the sides would be cut (Hor-): one Fill keeps the 16:9 width
+# and adds above and below (Vert+), so the angle is widened where the game writes it each frame, before every reader. fw::CameraLayer::update
+# writes it on two paths, each followed by ScnObjCam::updateViewMatrix(false): one camera (0x23c28..0x23c3c: fw::Camera +0xb4) and a blend
+# (0x24608..0x24618: s8; cutscenes go through it too, EventCamera::update copies its angle to +0xb4). Each path's first three words become: the angle
+# into s0, BL to code written over fw::CtrlCamUtil::getViewMatrix (0x26070, 0x348 bytes: a debug-camera helper nothing reaches: no BL, B, ADR,
+# ADRP, relocation or vtable), B to the word after the path. That code multiplies the angle by the Field of view factor (ldr_k), caps it at 170
+# degrees, and gives it to hor_plus's stub (2 atan(tan(a / 2) x max(1, (16/9) / s1))) with s1 = (16/9) x the page's FOV_SLOT_CAM_AY: the screen's
+# own shape on a screen taller than 16:9, 16/9 otherwise (fov_cam_values; the page is page-aligned, so [x16, #0x10]). So the widening depends on the
+# screen only: at Fit, or on a wider screen, every camera keeps its angle (within one float step), menu model views of their own shape included.
+# That s1 is this profile's workaround for the fold20 stub, which took (16/9) / s1 from the camera's own aspect. From fold22 on (Fill's generic fixes)
+# hor_plus's stub reads the screen's shape from the page itself (FOV_SLOT_KEEP) and no longer reads s1: the three words that build it (LDR s1 from
+# CAM_AY, LDR s2 = 16/9, FMUL) are then dead but harmless. To remove after fold23, once the generic stub is in every build this profile runs on.
+# Then it stores the angle and calls updateViewMatrix itself. The game imports tanf and atan2f, not atanf: the fn_atanf row names two words over
+# the same dead function, FMOV S1,#1.0 then B atan2f (atan2f(y, 1) = atanf(y)). An fn_* row only names a function and writes
+# nothing (fov_plan_apply, fold20), so the word rows at its address win in any order. Run in Unicorn on this main with the loader's own fov_plan_parse / fov_plan_apply
+# (both paths, fov 30-80, factor 1-3, 1280x720, 1008x912, 856x1072, 1464x624: within 0.001 degree; a 0.8-shaped camera at Fit kept at 40 degrees;
+# x19, x20, x29, sp kept; updateViewMatrix called with the camera and false). Three independent reviews of the words. None is rewritten by Peanuts
+# (main.changed.tsv, main.sites.tsv). Without DM_FOV_LIVE=1 these rows are not applied (the picture is then Hor-). No View height yet.
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	fn_tanf	m0xb2ffb0	70450090	70450090
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	fn_atanf	m0x26070	ed33bb6d	ed33bb6d
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26070	ed33bb6d	01102e1e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26074	eb2b016d	e3272c14
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x23c28	601a40f9	80b640bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x23c2c	88b640b9	13090094
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x23c30	e1031f2a	04000014
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x24608	601a40f9	0041201e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2460c	084040f9	9b060094
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x24610	e1031f2a	03000014
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26078	e923026d	fd7bbfa9
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2607c	f44f03a9	621a40f9
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26080	fd7b04a9	434040f9
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	adrp	m0x26084	fd030191	10000090
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	ldr_k	m0x26088	2828402d	010240bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2608c	2c0840bd	0008211e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26090	001da84e	8101001c
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26094	f40301aa	0058211e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x26098	f30300aa	011240bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x2609c	8d272c94	4201001c
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260a0	0d1ca04e	2108221e
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	hor_plus	m0x260a4	001da84e	00000094
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260a8	8e272c94	60e801bd
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260ac	081ca04e	e00302aa
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260b0	401daa4e	e1031f2a
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260b4	87272c94	b3851a94
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260b8	091ca04e	fd7bc1a8
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260bc	401daa4e	c0035fd6
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260c0	88272c94	00002a43
+fov_plan	92c78bb3dcbbc3f7a3caf601d7b85f7a	word	m0x260c4	0a1ca04e	398ee33f

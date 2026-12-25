@@ -90,6 +90,24 @@ extern _Atomic uint32_t *g_sver;
 extern _Atomic uint32_t g_tgen;
 extern _Atomic uint32_t *g_tver;
 extern _Atomic uint8_t *g_tisbuf;
+// What expires the memos, counted for the `texture memo:` line (vka_tex.c vka_tex_memo_stats, every 300 frames): raises of the global epoch by cause (0 a swap of a
+// level child or parent or with DM_VK_TEX_MEMO_IMGEN=0, 1 an image freed: unref_locked, 2 its serial map entries dropped: map_del_im, 3 a pool finalized), swaps
+// that raised their image's own epoch, and vka_tex_id_view_rec's hits and misses
+enum { TG_SWAP, TG_FREE, TG_MAPDEL, TG_POOL, TG_N };
+extern _Atomic uint64_t g_tg_n[TG_N], g_tg_img, g_vm_hit, g_vm_miss;
+#define TGEN_BUMP(c) do { atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release); atomic_fetch_add_explicit(&g_tg_n[c], 1, memory_order_relaxed); } while (0)
+// An image swapped in place (a new VkImage behind the same vka_img: resolution scale, memory of its own, soft harden, storage upgrade, rebase, a new view
+// start) retires the views of that image only. Until 2026-12-13 each such swap raised g_tgen, the global epoch, so the recording memos of every texture ID expired
+// and the frame's later draws took id_view's slow path for all their textures: Zelda BOTW at x1.25 makes ~24 new render targets about 4 times a second, each
+// scaled up at its first draw, and those frames cost the replay 40-80 ms of CPU instead of 10-12 (log 2026-12-13 001024). The image itself stays alive through
+// a swap, so its own epoch (im->vepoch) is enough; a memo entry reads it only after g_tgen matched (an image freed since raised g_tgen: unref_locked, map_del_im,
+// a pool drop). DM_VK_TEX_MEMO_IMGEN=0 (live): the global epoch as before
+static inline void views_retired(vka_img *im) {
+    if (VKA_ENV("DM_VK_TEX_MEMO_IMGEN", 1) && !im->nkids && !im->par) { atomic_fetch_add_explicit(&im->vepoch, 1, memory_order_release); atomic_fetch_add_explicit(&g_tg_img, 1, memory_order_relaxed); }   // (level children's memo entries name the child: the global epoch for those)
+    else TGEN_BUMP(TG_SWAP);
+}
+static inline int vg_ok(const vka_img *im, uint32_t vg) { return !im || atomic_load_explicit(&((vka_img *)im)->vepoch, memory_order_acquire) == vg; }
+static inline uint32_t vg_of(const vka_img *im) { return im ? atomic_load_explicit(&((vka_img *)im)->vepoch, memory_order_acquire) : 0; }
 int cpuw_take(uint64_t s, int add);
 void img_destroy(void *arg);
 void im_unhold_locked(vka_img *im);

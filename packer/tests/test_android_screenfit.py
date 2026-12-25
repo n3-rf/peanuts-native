@@ -33,6 +33,19 @@ class Wiring(unittest.TestCase):
         self.assertIn('"Screen rotation"', (JAVA / 'MainActivity.java').read_text())
         self.assertIn('defY()', (JAVA / 'TouchControls.java').read_text())   # a portrait window puts the picture at the top
 
+    def test_screen_render_wiring(self):   # PEANUTS(personal build fold13y): Fill, screen-shaped image
+        a = (JAVA / 'GameActivity.java').read_text()
+        self.assertIn('runScreenRender = ScreenShape.screenRender(screenSw, screenAspect, screenOverlay, Profile.screenRegIn(', a)   # the host's decision on the final lines
+        gs = (JAVA / 'GameSettings.java').read_text()
+        self.assertIn('return filling(a, id) && screenRenderable(a, id);', gs)   # fold18: one Fill, the screen-shaped image wherever screen_reg rows are for the build
+        self.assertNotIn('SCREEN_RENDER_NAME', gs)   # no separate Display choice
+        self.assertIn('return filling(a, id) && keepWidthable(a, id);', gs)   # fold18: one Fill, keep width wherever its rows are
+        self.assertIn('p.screenRegMatches(mainBuild(a, id))', gs)
+        self.assertIn('f[1].equals("screen_reg")', (JAVA / 'Profile.java').read_text())
+        sp = (JAVA / 'SidePanel.java').read_text()
+        self.assertIn('if (i != 2) Prefs.screenRender(act, g, false);', sp)   # Fit or Stretch leaves the mode
+        self.assertIn('canFill && !GameSettings.screenRendering(act, g)', sp)   # no Fill · width on top of it
+
     def test_overlay_uses_insets(self):
         t = (JAVA / 'GameActivity.java').read_text()
         self.assertIn('RoundedCorner.POSITION_TOP_RIGHT', t)

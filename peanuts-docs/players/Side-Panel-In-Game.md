@@ -66,12 +66,15 @@ At the top: the frame rate now, the last frames' times as a line, the power and 
 - **Console mode**, **Resolution**: the same choices as on the game page. For some games the window changes at once and the 3D picture at the next start; a line says which.
 - **Upscaler** and, for FSR 1, **Sharpness**: for a game whose upscaler the app replaces; applies from the next frame. Hidden for a game with Resolution presets unless Settings > Developer > Tester settings is on.
 - **Dynamic resolution**: a slider from 30% to Off.
-- **Frame generation**: the method (**Off**, **ZeroFG**, **LSFG**), the target, the frames shown and, for LSFG, the motion detail ([Settings: Performance](Settings-Performance.md#frame-generation)). A new method takes over from the next frame. It is kept for this game (the same as the game page's Frame generation); the other choices count for every game.
+- **Frame generation**: the method (**Off**, **ZeroFG**, **LSFG**), the target, the frames shown and, for LSFG, the motion detail and **Shaders** (Performance / Quality) ([Settings: Performance](Settings-Performance.md#frame-generation)). A new method or shader set takes over from the next frame. The method and Shaders are kept for this game (the same as the game page's Frame generation and Quality frames); the other choices count for every game.
 - **This game**: the game's own switches, if its profile has any. Those that need a restart say **From the next start**.
 
 ### Display
 - **Performance overlay**: a slider from Off over Minimal, Normal and Full to Custom, where **Lines** has a switch for every line the chosen style can show: in the table also the 1% low, the frame time, the frame generation and the two memory lines each by itself. **Style and position** has the look, the place on the screen and the size.
 - **Shape** (**Fit**, **Stretch** and, for some games, **Fill**), **Size** 50 to 100% in 5% steps (the picture shrinks with its shape kept and black around it), and **Position**: Top, Centre, Bottom, or **Arrange screens** to drag it anywhere in the black bars.
+  Going into or out of **Fill** while the game runs pauses it and asks: **Restart** (Fill is set up when the game starts) or **Keep playing** as it is. A fold, an unfold or a turn of a game started with Fill asks the same.
+- **View height** and **Field of view** (games whose profile has the rows for this build): move the 3D picture up or down, and widen the view up to 3 times the game's. Both apply now and are kept for this game.
+- **Companion** (Second screen: This screen): where the companion goes in the room around the picture, applied now and kept for this game.
 - **Screen filter**: scanlines, CRT, dot matrix and more, each shown on the game's own picture of that moment. The filter you pick shows on the game at once.
 
 ### Cheats

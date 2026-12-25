@@ -253,6 +253,69 @@ int main(void) {
     deadline_grid_cases(8437500, 11333333, "Thor 118.52 Hz");
     deadline_grid_cases(16710000, 16666666, "Thor 59.84 Hz");
 
+    // PEANUTS: vkpanel_fold (DM_VK_REFRESH_FOLD): the driver's vsync against the display's rate, only for a driver figure under 5 ms. A 240 Hz vsync under a 120 Hz or a
+    // 60 Hz mode gives the display's period; under a 30 Hz or 24 Hz vote (a period over 25 ms) the smallest whole part of it from 5 ms; a 120 Hz under 360 likewise;
+    // a driver figure of 5 ms or more is kept whatever the display says (120 -> 30, 60 -> 30, 180 -> 90: the grid as before); a display at the driver's own rate,
+    // faster than it, not a whole multiple of it (144 under 240), or not known keeps the driver's figure; the driver's 0.02 Hz drift is within the 1 %
+    {   struct { uint64_t drv, disp, want; const char *what; } c[] = {
+            {4166667, 8333333, 8333333, "240 Hz vsync, 120 Hz shown"}, {4166667, 16666667, 16666667, "240 Hz vsync, 60 Hz shown"},
+            {4166667, 33333333, 8333333, "240 Hz vsync, 30 Hz shown"}, {4166667, 41666667, 8333333, "240 Hz vsync, 24 Hz shown"},
+            {8333333, 33333333, 8333333, "120 Hz vsync, 30 Hz shown: as before"}, {16666667, 33333333, 16666667, "60 Hz vsync, 30 Hz shown: as before"},
+            {16611295, 33333333, 16611295, "60.2 Hz vsync, 30 Hz shown: as before"}, {8333333, 41666667, 8333333, "120 Hz vsync, 24 Hz shown: as before"},
+            {5555556, 11111111, 5555556, "180 Hz vsync, 90 Hz shown: as before (5.56 ms is believed)"}, {2777778, 8333333, 8333333, "360 Hz vsync, 120 Hz shown"},
+            {4166667, 4166667, 4166667, "a real 240 Hz panel"}, {8333333, 8333333, 8333333, "120 Hz, the same"}, {16666667, 8333333, 16666667, "display faster than the driver"},
+            {8333333, 16666667, 8333333, "120 Hz vsync, 60 Hz shown: as before"},
+            {4166667, 6944444, 4166667, "144 Hz shown under 240: no whole multiple"}, {4166667, 0, 4166667, "display not known"}, {0, 8333333, 0, "driver not known"},
+            {4165900, 8333333, 8333333, "the driver's figure 0.02 Hz off"}, {4166667, 8500000, 4166667, "2 % off: not the same grid"} };
+        for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) { uint64_t f = vkpanel_fold(c[i].drv, c[i].disp); CHECK(f == c[i].want, "fold, %s: %llu, not %llu", c[i].what, (unsigned long long)f, (unsigned long long)c[i].want);
+            if (c[i].drv >= VKPN_MIN_NS) CHECK(f == c[i].drv, "fold, %s: a driver figure of 5 ms or more changed", c[i].what);
+            else if (f != c[i].drv) CHECK(f >= VKPN_MIN_NS && f <= VKPN_MAX_NS, "fold, %s: %llu out of the grid's range", c[i].what, (unsigned long long)f); }
+        for (uint64_t drv = 2000000; drv < 30000000; drv += 137001) for (uint64_t disp = 1000000; disp < 60000000; disp += 251003) {   // any pair: never out of range
+            uint64_t f = vkpanel_fold(drv, disp); if (f != drv && (f < VKPN_MIN_NS || f > VKPN_MAX_NS || drv >= VKPN_MIN_NS)) { CHECK(0, "fold %llu %llu: %llu", (unsigned long long)drv, (unsigned long long)disp, (unsigned long long)f); break; } }
+        static vkpanel p; vkpanel_seed(&p, vkpanel_fold(4166667, 8333333)); CHECK(p.seed == 8333333, "a 240 Hz vsync under 120 Hz seeds the panel at 120 Hz");
+        static vkpanel q; vkpanel_seed(&q, 4166667); CHECK(!q.seed, "unfolded, a 240 Hz figure is not believed (as before)"); }
+
+    // PEANUTS: DM_VK_FG_REPHASE (vkpanel.rephase): a panel that moves its frames by half a refresh (vsync 240 Hz under 120 Hz frames: one 12.5 ms interval, then 8.33 ms again).
+    // Without the switch the 8th reading off the grid drops the estimate and 32 refreshes pass without one, as before; with it the phase moves at the second
+    // reading and the period stays. One stray reading moves nothing either way; at most one move a block
+    for (int flag = 0; flag < 2; flag++) {
+        vkpanel p = {0}; p.rephase = (uint32_t)flag; uint64_t r = 8333333, t = 1000000000ull; int lost = 0, zero = 0;
+        vkpanel_seed(&p, r);
+        for (int i = 0; i < 600; i++) { t += r; lost += vkpanel_sample(&p, t + (uint64_t)(i * 7919 % 20000)); }
+        CHECK(p.period && !lost, "rephase %d: a steady 120 Hz panel is measured", flag);
+        t += r / 2 - 40000;   // (a hair under half a refresh: at exactly 8.5 refreshes the 8th reading is a coin flip between "a pause" and "a new grid")
+        for (int i = 0; i < 200; i++) { t += r; lost += vkpanel_sample(&p, t + (uint64_t)(i * 7919 % 20000)); zero += !p.period; }
+        if (flag) CHECK(!lost && !zero && p.rephased == 1 && vkpn_absdiff(p.period, r) < 100 && (p.last - t) % r < 20000, "rephase on: %d lost, %d readings without a period, %u phase moves, period %llu", lost, zero, p.rephased, (unsigned long long)p.period);
+        else CHECK(lost == 1 && zero >= 30 && !p.rephased, "rephase off (as before): %d lost, %d readings without a period, %u phase moves", lost, zero, p.rephased);
+        vkpanel q = {0}; q.rephase = (uint32_t)flag; vkpanel_seed(&q, r); t = 5000000000ull;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&q, t); }
+        uint64_t per = q.period; vkpanel_sample(&q, t + r + 3000000); t += 2 * r; vkpanel_sample(&q, t);
+        CHECK(!q.rephased && q.last == t && q.period == per, "rephase %d: one stray reading moves nothing", flag);
+        // another period (120 -> 90 Hz: readings 1.33 refreshes apart) is no phase move: the same readings give the same state with and without the switch
+        static vkpanel c0; vkpanel c = {0}; c.rephase = (uint32_t)flag; vkpanel_seed(&c, r); t = 7000000000ull;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&c, t); }
+        for (int i = 0; i < 400; i++) { t += 11111111; vkpanel_sample(&c, t); }
+        if (!flag) c0 = c;
+        else CHECK(!c.rephased && c.period == c0.period && c.last == c0.last && c.resets == c0.resets && c.n == c0.n && c.blocks == c0.blocks, "120 -> 90 Hz: %u phase moves, period %llu / %llu, resets %u / %u", c.rephased, (unsigned long long)c.period, (unsigned long long)c0.period, c.resets, c0.resets);
+        // a stray reading, then the move: the move is taken from the last reading off the grid, not the first
+        vkpanel m = {0}; m.rephase = (uint32_t)flag; vkpanel_seed(&m, r); t = 9000000000ull; lost = 0;
+        for (int i = 0; i < 300; i++) { t += r; vkpanel_sample(&m, t); }
+        vkpanel_sample(&m, t + r + 3000000); t += r / 2 - 40000;
+        for (int i = 0; i < 40; i++) { t += r; lost += vkpanel_sample(&m, t); }
+        if (flag) CHECK(m.rephased == 1 && !lost && m.period, "rephase on: a stray reading then a move: %u phase moves, %d lost", m.rephased, lost);
+        // a panel at twice the measured rate (60 -> 120 Hz, frames held 1 or 2 refreshes) and timestamps noisy past 1/16 of a refresh (0.35 ms at 120 Hz) look like a
+        // move at every other reading: at most one move a block, and the estimate is dropped as without the switch
+        vkpanel w = {0}; w.rephase = (uint32_t)flag; uint64_t r60 = 16666667; vkpanel_seed(&w, r60); t = 20000000000ull; lost = 0; uint32_t sd = 12345;
+        for (int i = 0; i < 300; i++) { t += r60; vkpanel_sample(&w, t); }
+        uint64_t t1 = t;
+        for (int i = 0; i < 3000; i++) { sd = sd * 1103515245u + 12345u; t += (sd >> 16) % 2 ? r : 2 * r; lost += vkpanel_sample(&w, t); }
+        CHECK(lost >= 1 && (uint64_t)w.rephased <= (t - t1) / ((uint64_t)VKPN_BLOCK * r) + 1, "rephase %d, 60 -> 120 Hz: %d lost, %u phase moves", flag, lost, w.rephased);
+        vkpanel j = {0}; j.rephase = (uint32_t)flag; vkpanel_seed(&j, r); t = 40000000000ull; uint64_t tj = t;
+        for (int i = 0; i < 20000; i++) { sd = sd * 1103515245u + 12345u; int64_t g = 0; for (int u = 0; u < 4; u++) { sd = sd * 1103515245u + 12345u; g += (int64_t)((sd >> 8) % 606218) - 303109; }
+            t += r; vkpanel_sample(&j, (uint64_t)((int64_t)t + g)); }   // (a sum of 4 uniforms: about 0.35 ms standard deviation)
+        CHECK((uint64_t)j.rephased <= (t - tj) / ((uint64_t)VKPN_BLOCK * r) + 1, "rephase %d, noisy timestamps: %u phase moves in %llu blocks", flag, j.rephased, (unsigned long long)((t - tj) / ((uint64_t)VKPN_BLOCK * r)));
+    }
+
     printf(fails ? "t_android_panel: %d FAILED\n" : "t_android_panel: all passed\n", fails);
     return fails != 0;
 }

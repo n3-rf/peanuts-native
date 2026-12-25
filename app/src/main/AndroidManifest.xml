@@ -98,6 +98,15 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Game shortcuts pinned before the rename start FrontendLaunch by its old name -->
         <activity-alias android:name="dev.nxnative.android.FrontendLaunch" android:targetActivity=".FrontendLaunch" android:exported="false" />
+        <!-- PEANUTS(personal build fold19): starts the game again once its process has ended (GameActivity: Restart after the screen's shape changed).
+             fold27: an opaque "Restarting" screen without noHistory, so it is still there (and visible) when it starts the game -->
+        <activity
+            android:name=".GameRestart"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
         <!-- No intent filters: Android 15 checks an explicit intent against an exported component's filters when it has any (and never matches one with no
              action, Daijisho's -e game {file.path}), so the frontends' alias has none and takes every form (FRONTENDS.md) -->
         <activity-alias
@@ -164,10 +173,16 @@
         <!-- oe::ExecuteProgram's relay (GameActivity.executeProgram): in the launcher's process, it waits for the game's process to end, then starts the next program -->
         <activity android:name=".ProgramSwitchActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />
         <!-- The game runs in a process of its own: the host starts once per process and ends it when it stops, the launcher stays. sensorLandscape is for a phone: GameActivity.fitOrientation drops the request on a large screen (GameOrientation), where it would letterbox the window -->
+        <!-- PEANUTS begin (backport): the game's task, as Banana Native v0.3.51. Its own task (taskAffinity), whoever starts it: never stacked on Home's
+             task, so the launcher's icon (which brings Home's task forward) cannot close the game's screen while its process runs on, and Recents has the game's
+             card; the card goes when the screen finishes (autoRemoveFromRecents), and the screen's finish ends the process (GameActivity.endProcess).
+             docs/reference/threads.md, "Two game instances, and a host left without its screen" -->
         <activity
             android:name=".GameActivity"
             android:exported="false"
             android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.game"
+            android:autoRemoveFromRecents="true"
             android:process=":game"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
@@ -189,6 +204,7 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <!-- PEANUTS end (backport) -->
         <!-- The graphics selftest (nxhost_vk_selftest), in a process of its own so it never meets a running game's Vulkan device -->
         <activity
             android:name=".SelftestActivity"

@@ -92,7 +92,9 @@ class Wiring(unittest.TestCase):
     def test_launch_upgrades_before_its_shader_check(self):
         s = read(MAIN)
         launch = s[s.index('    void launch(Game card) {'):s.index('    private void launchModShaders(')]
-        self.assertRegex(launch, r'if \(dev\.peanuts\.build\.ShaderUpgradeUi\.before\(this, g\.titleId, new File\(g\.packDir\), shaderInputs\(g\.titleId\), true, \(\) -> launchModShaders\(g, gd, dump, pickPack\)\)\) return;\s*launchModShaders\(g, gd, dump, pickPack\);')
+        self.assertRegex(launch, r'if \(dev\.peanuts\.build\.ShaderUpgradeUi\.before\(this, g\.titleId, new File\(g\.packDir\), shaderInputs\(g\.titleId\), true, \(\) -> launchHud\(g, gd, dump, pickPack, p\)\)\) return;\s*launchHud\(g, gd, dump, pickPack, p\);')
+        # launchHud (personal build fold13: the HUD at the edges is Prepare's only) goes on to the mods' shaders
+        self.assertIn('launchModShaders(g, gd, dump, pickPack);', method(s, '    private void launchHud('))
         # then the mods' own shaders (dev.peanuts.build.ModShadersUi), and only then launch's shader check
         self.assertRegex(method(s, '    private void launchModShaders('), r'if \(dev\.peanuts\.build\.ModShadersUi\.before\(this, g\.titleId, new File\(g\.packDir\), dev\.peanuts\.build\.NspDirect\.gameHome\(gd\), true, \(\) -> launchShaders\(g, gd, dump, pickPack\)\)\) return;[^\n]*\s*launchShaders\(g, gd, dump, pickPack\);')
         self.assertIn('return p == null ? null : p.shaderInputs;', method(s, '    private static String shaderInputs(String titleId) {'))

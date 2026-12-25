@@ -37,7 +37,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, themeRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, smoothRow, mixAudioRow, devRow, homeViewRow, rescanRow;
+    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, themeRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, smoothRow, mixAudioRow, devRow, homeViewRow, screenRow, freePlaceRow, rescanRow;
     private static Activity rowsOf;
     private static boolean rescanAsked;   // Rescan was tapped: its row says what the scan found
 
@@ -121,6 +121,29 @@ public final class LibrarySettings {
             });
             card.addView(swapRow.view);
         }
+        // Companion screen: the one place that says where every game's companion shows (a game's own Show the companion comes first): the second display, this screen
+        // around the game's picture (a foldable's inner screen, a tablet; dev.peanuts.FreeSpace), or nowhere. A list, as a game's own row
+        screenRow = new PUi.Setting(a, "", "Companion screen", v -> {   // no emoji: its tile is Peanuts' icon for the value (SettingsSections)
+            String[] keys = {dev.peanuts.settings.CompanionSection.PHYSICAL, dev.peanuts.settings.CompanionSection.FREE, dev.peanuts.settings.CompanionSection.OFF};
+            int at = java.util.Arrays.asList(keys).indexOf(PeanutsPrefs.companionScreen(a));
+            new Sheet(a).setTitle("Companion screen").setSingleChoiceItems(new String[] {"On (a second screen, a TV or the in-game menu)", "This screen, around the game", "Off"}, at, (d, w) -> {
+                Feel.picked(d);
+                PeanutsPrefs.companionScreen(a, keys[w]);
+                d.dismiss();
+                refreshRows();
+            }).setNegativeButton("Cancel", null).show();
+        });
+        card.addView(screenRow.view);
+        freePlaceRow = new PUi.Setting(a, "", "Companion's place", v -> {   // where it goes on This screen: a list too
+            if (!PeanutsPrefs.freeSpace(a)) { Haptics.play(v, Haptics.Word.REJECT); return; }
+            new Sheet(a).setTitle("Companion's place").setSingleChoiceItems(dev.peanuts.FreeSpace.PLACE_LABELS, placeIndex(a), (d, w) -> {
+                Feel.picked(d);
+                PeanutsPrefs.freeSpacePlace(a, dev.peanuts.FreeSpace.PLACES[w]);
+                d.dismiss();
+                refreshRows();
+            }).setNegativeButton("Cancel", null).show();
+        });
+        card.addView(freePlaceRow.view);
         // TV and monitors: the system decides what a TV shows (the default), or a game plays on it (dev.peanuts.screens.Screens, #358)
         tvRow = new PUi.Setting(a, "", "TV and monitors", v -> {   // no emoji: its tile is Peanuts' "tv" icon (SettingsSections, SettingsPage.rowIcon)
             PeanutsPrefs.tvPlay(a, !PeanutsPrefs.tvPlay(a));
@@ -274,6 +297,13 @@ public final class LibrarySettings {
         box.addView(r.view);
     }
 
+    /** Settings' place of the companion in the free space, as an index of FreeSpace.PLACES (Auto for a value it does not know) */
+    private static int placeIndex(Activity a) {
+        String p = PeanutsPrefs.freeSpacePlace(a);
+        for (int i = 0; i < dev.peanuts.FreeSpace.PLACES.length; i++) if (dev.peanuts.FreeSpace.PLACES[i].equals(p)) return i;
+        return 0;
+    }
+
     private static CharSequence companionsValue(Activity a) {
         String base = dev.peanuts.companion.Companion.hasSecondDisplay(a) ? "Pages for your games on the second screen" : "Pages for your games beside them, or in the in-game menu";
         return PeanutsPrefs.developerReadout(a) ? PUi.joined(base, "developer readout on (long press to turn off)") : base;
@@ -309,6 +339,21 @@ public final class LibrarySettings {
         if (swapRow != null) swapRow.value(PeanutsPrefs.swapScreens(a)
                 ? "On: games start on the other screen, the companion is on this one. Tap to swap back. Takes effect at the next game start."
                 : "Off: games start on this screen, the companion is on the other one. Tap to swap, for a clip-on top screen. Takes effect at the next game start.");
+        if (screenRow != null) {
+            String s = PeanutsPrefs.companionScreen(a);
+            screenRow.value(s.equals(dev.peanuts.settings.CompanionSection.FREE)
+                    ? "This screen: on a large screen, as a foldable's inner one, the companion and the overlay fill the room around the game's picture. Takes effect at the next game start."
+                    : s.equals(dev.peanuts.settings.CompanionSection.OFF) ? "Off: companions do not load. Takes effect at the next game start."
+                    : dev.peanuts.companion.Companion.hasSecondDisplay(a) ? "On: the companion shows on the second screen while you play. Takes effect at the next game start."
+                    : "On: no second screen here, so a TV, Companion beside the game or the in-game menu's Companion row shows it. Pick This screen for a foldable or a tablet.");
+        }
+        if (freePlaceRow != null) {
+            boolean on = PeanutsPrefs.freeSpace(a);
+            int i = placeIndex(a);
+            freePlaceRow.view.setAlpha(on ? 1f : 0.5f);
+            freePlaceRow.value(!on ? "Needs Companion screen on This screen."
+                    : dev.peanuts.FreeSpace.PLACE_LABELS[i] + ": " + dev.peanuts.FreeSpace.PLACE_LINES[i] + ". A game's in-game panel can set its own.");
+        }
         if (tvRow != null) tvRow.value(PeanutsPrefs.tvPlay(a)
                 ? "Play on the TV: a game starts full screen on a TV or monitor. Tap to follow the system."
                 : "System: a TV or monitor shows what Android sends it. Tap to start games on the TV instead.");

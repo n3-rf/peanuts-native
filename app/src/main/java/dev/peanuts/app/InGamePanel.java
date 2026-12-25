@@ -128,6 +128,7 @@ public final class InGamePanel {
             menu.close(() -> shareLog(a, id, name));
         }));
         GameMenu.Item stop = new GameMenu.Item("stop", "Stop the game", false, () -> {
+            if (a instanceof GameActivity) { ((GameActivity) a).stop(); return; }   // as the side panel's Stop: its screen and task go, Home's card comes back to Recents, then the process (GameActivity.endProcess)
             Native.note("stopped by the user");
             ExitWatch.stopped();
             dev.peanuts.online.OnlineBeat.end(a);   // the kill skips onDestroy, so the online start's end goes to Nextendo here

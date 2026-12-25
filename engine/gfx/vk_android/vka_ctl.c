@@ -76,7 +76,7 @@ static const char *const g_restart[] = {"DM_RES_SCALE", "DM_RES_SCALE_POT", /* t
 static const char *const g_live[] = {"DM_VK_TABLE_PREMAKE", /* a table's first textures made at the draw (vka_draw.c make_images) */ "DM_VK_DRAW", "DM_VK_STATS", "DM_VK_HANG_S", "DM_VK_HANG_EXIT", "DM_VK_FRAME_RATE", "DM_VK_FRAME_RATE_HOLD", "DM_VK_PCACHE_SAVE_S", "DM_VK_GPL_GIVEUP", "DM_VK_GPL_PROBE", "DM_VK_PREWARM_KEEP", "DM_VK_PRETRANSFORM", "DM_VK_FSR", "DM_VK_FSR_SHARP", "DM_VK_TEX_TRACK",
                                      "DM_VK_CHUNK", "DM_VK_PASS_CLEARS", "DM_VK_PASS_KEEP", "DM_VK_DYN_FILTER", "DM_VK_DS_PASS", "DM_VK_PROF", "DM_VK_ROWS", "DM_VK_SYNCLOG", "DM_VK_UBWC", "DM_VK_IMG_UPGRADE", "DM_VK_DONE_LAST", "DM_VK_AFF_REPLAY", "DM_VK_AFF_ALL",
                                      "DM_VK_NANSCAN_DUMP", "DM_VK_TEX_STATS", "DM_VK_TEX_STATS_LINES", "DM_VK_TEX_STATS_DRAWS", "DM_VK_TEX_STATS_TABLE", "DM_VK_RT_LOG", "DM_VK_RT_LOG_LINES", "DM_VK_VB_FILTER", "DM_VK_ENC_BATCH", "DM_VK_ENC_SPIN", "DM_VK_BAR_KEEP", "DM_VK_BLEND_COPY", "DM_VK_DRV_MEMO", "DM_VK_PUSH_DELTA", "DM_VK_UPLOAD_MT", "DM_VK_UPLOAD_MT_MIN",
-                                     "DM_LSFG", "DM_LSFG_MULT", "DM_LSFG_TARGET", "DM_LSFG_FLOW", "DM_VK_DISPATCH_ORDER",
+                                     "DM_LSFG", "DM_LSFG_MULT", "DM_LSFG_TARGET", "DM_LSFG_FLOW", "DM_LSFG_QUALITY", "DM_VK_DISPATCH_ORDER",
                                      "DM_VK_NDSR", "DM_VK_NDSR_SHARP", "DM_VK_NDSR_INPUT", "DM_VK_PRESENT_NEAREST", "DM_VK_CRT", "DM_VK_CRT_LINES", /* the CRT filter (vka_present.c crt_copy) */
                                      "DM_VK_PRESENT_SGSR", /* SGSR 1 as the present's scaling step (vka_present.c sgsr_copy) */
                                      "DM_VK_PICTURE_ASPECT", "DM_VK_SWAP_RB", /* the present (vka_present.c) */ "DM_VK_SKIP_FS", "DM_VK_BISECT", "DM_VK_BIND_LOG", "DM_VK_DRAW_SKIP_KEY",
@@ -116,17 +116,19 @@ static int fg_line(const vka_ctlenv_line *l) {   // under g_fgmu: 1 = a frame ge
 }
 static void apply(void) {
     static vka_ctlenv_line p[VKA_CTLENV_N]; static int st[VKA_CTLENV_N];   // apply runs under the submit lock: one caller at a time
-    int n = vka_ctlenv_apply(&g_sw, p, st), lsfg = 0;   // the override table only: the process environment is not changed (vka_ctlenv.h)
+    int n = vka_ctlenv_apply(&g_sw, p, st), lsfg = 0, quality = -1;   // the override table only: the process environment is not changed (vka_ctlenv.h)
     pthread_mutex_lock(&g_fgmu); fg_init_locked();
     for (int i = 0; i < n; i++) {
         if (!st[i]) { VRED("ctl: env %s=%s dropped: %d switches are set live already", p[i].key, p[i].val, VKA_CTLENV_N); continue; }
         lsfg |= fg_line(&p[i]);
+        if (!strcmp(p[i].key, "DM_LSFG_QUALITY")) quality = p[i].val[0] && atoi(p[i].val) != 0;   // the shader set, only when the line names it ("env DM_LSFG_QUALITY=": performance)
         const char *kind = in(g_restart, p[i].key) ? "restart only: takes effect at the next start" : in(g_live, p[i].key) ? "live"
                          : "not in the live table: live where its reader uses vka_env_str, VKA_ENV or VKA_ENV_STR; a getenv reader takes it at the next start";
         VLOG("ctl: env %s=%s applied at frame %llu (%s)", p[i].key, p[i].val, (unsigned long long)vka_frame(), kind);
     }
     // set under g_fgmu (it only stores atomics and logs): a panel request between unlocking and setting would otherwise be overwritten with these older settings
     if (lsfg) nxhost_framegen_set(g_fg.on, g_fg.mult, g_fg.target, g_fg.flow);
+    if (quality >= 0) nxhost_framegen_quality(quality);
     pthread_mutex_unlock(&g_fgmu);
     atomic_fetch_add(&vka_env_gen, 1);   // the present reads DM_VK_PRETRANSFORM through VKA_ENV and makes a new swapchain when it changed (vka_present.c)
 }

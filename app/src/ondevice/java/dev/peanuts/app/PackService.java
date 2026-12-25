@@ -71,6 +71,7 @@ public final class PackService extends Service {
     static final int MSG_UPGRADE = 4, MSG_UPGRADE_DONE = 5;
     /** the shaders of a game's files mods (modShaders below, dev.peanuts.mods.ModShaders): asked with replyTo, answered with MSG_MOD_SHADERS_DONE; MSG_MOD_SHADERS_STOP ends it */
     static final int MSG_MOD_SHADERS = 6, MSG_MOD_SHADERS_DONE = 7, MSG_MOD_SHADERS_STOP = 8;
+    static final int MSG_HUD = 9, MSG_HUD_DONE = 10;   // personal build fold13: the HUD at the edges for this screen, made before a start (dev.peanuts.build.HudMakeUi)
     private static final String TAG = "nxpack", CHANNEL = "pack";
     private static final int NOTE = 1;
     /** Starts of one step the process may not live through before the job fails (Job.start) */
@@ -275,7 +276,7 @@ public final class PackService extends Service {
             startForeground(job);
             return START_STICKY;
         }
-        // a job starting during a short tool runs when it ends, while the service is still in the foreground. ReuseCheck retries on its own.
+        // a job starting during a short tool (a shader upgrade, mod shaders, the HUD for this screen) runs when it ends, while the service is still in the foreground. ReuseCheck retries on its own.
         if (shortTool != null) {
             if (check) {
                 checking = false;
@@ -1066,6 +1067,70 @@ public final class PackService extends Service {
         }
     }
 
+    // personal build fold13 begin: the HUD at the edges for this screen without Prepare (dev.peanuts.build.HudMakeUi). packer/hud_fill.py --size WxH
+    // from the game's own RomFS into <pack>/hud_fill/<W>x<H>/, in this process's Python as the upgrade above, on a thread of its own, only while no job, check or
+    // upgrade runs; then its pack.tsv row and a stamp (HudMakeUi.STAMP: the app's commit, the game version) that tells a later start whether it is still this app's
+    private void hud(Message m) {
+        Messenger to = m.replyTo;
+        Bundle d = m.getData();
+        String title = d.getString("title", ""), pack = d.getString("pack", ""), dump = d.getString("dump", ""), size = d.getString("size", ""), stamp = d.getString("stamp", "");
+        long version = d.getLong("version", -1);
+        if (to == null) return;
+        String busy = !title.matches("[0-9A-Fa-f]{16}") || pack.isEmpty() || dump.isEmpty() || !size.matches("[0-9]{3,4}x[0-9]{3,4}") || version < 0 ? "nothing to make"
+                : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : null;
+        if (busy != null || shortTool != null) { hudDone(to, 2, busy != null ? busy : shortTool + " runs"); return; }
+        shortTool = "the HUD for this screen";   // one tool at a time in this process (finishShortTool)
+        File log = new File(new File(getFilesDir(), "hud"), title.toUpperCase(java.util.Locale.ROOT) + ".log");
+        Thread t = new Thread(() -> {
+            int code = 1;
+            String line;
+            long t0 = SystemClock.elapsedRealtime();
+            try {
+                log.getParentFile().mkdirs();
+                Files.write(log.toPath(), new byte[0]);
+                File dumpF = new File(dump), out = new File(pack, "hud_fill");
+                String nupFd = "";
+                if (Nup.picked(dumpF)) nupFd = nupFd(dumpF) + ":" + dumpF.getAbsolutePath();
+                PackEngine.setenv("DM_NUP_FD", nupFd);
+                PackEngine.setenv("TMPDIR", getCacheDir().getPath());
+                String romfs = DumpCheck.versionPath(dumpF, version, "romfs");
+                int rc = engine.run("packer/hud_fill.py", new String[] {romfs, out.getPath(), "--game", title.toUpperCase(java.util.Locale.ROOT), "--size", size}, log.getPath());
+                File made = new File(out, size);
+                if (rc == 0 && made.isDirectory()) {
+                    Files.write(new File(made, ".hud_stamp").toPath(), stamp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    File tsv = new File(pack, "pack.tsv");
+                    String row = "hud_fill\t" + size + "\thud_fill/" + size;
+                    byte[] had = Files.readAllBytes(tsv.toPath());
+                    List<String> rows = java.util.Arrays.asList(new String(had, java.nio.charset.StandardCharsets.UTF_8).split("\r?\n"));
+                    String lead = had.length > 0 && had[had.length - 1] != '\n' ? "\n" : "";   // a pack.tsv without its last newline: the row on a line of its own
+                    if (!rows.contains(row)) Files.write(tsv.toPath(), (lead + row + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+                    code = 0;
+                    line = "made in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s";
+                } else line = "hud_fill.py exit " + rc + " (log " + log + ")";
+            } catch (Throwable e) {
+                Log.e(TAG, "hud", e);
+                line = String.valueOf(e);
+            }
+            Log.i(TAG, "hud: " + title + " " + size + ": code " + code + ": " + line);
+            final int c = code;
+            final String l = line;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                hudDone(to, c, l);
+                finishShortTool();   // the job starts that waited for the HUD
+            });
+        }, "nxpack-hud");
+        t.start();
+    }
+    private static void hudDone(Messenger to, int code, String line) {
+        Message r = Message.obtain(null, MSG_HUD_DONE);
+        Bundle b = new Bundle();
+        b.putInt("code", code);
+        b.putString("line", line);
+        r.setData(b);
+        try { to.send(r); } catch (RemoteException e) { Log.w(TAG, "hud: the launcher is gone: " + e); }
+    }
+    // personal build fold13 end
+
     private static void upgradeDone(Messenger to, int code, String from, String line) {
         Message r = Message.obtain(null, MSG_UPGRADE_DONE);
         Bundle b = new Bundle();
@@ -1411,6 +1476,7 @@ public final class PackService extends Service {
         stepLog(j, s + ": " + mem.why);
         if (j.memLevel() > 0 && (s.equals("split") || s.equals("shaders"))) j.stepNote(s, "slower this time, to use less memory");
         PackEngine.setenv("DM_GAME", j.titleId());
+        PackEngine.setenv("PN_HUD_SHAPES", String.join(",", HudFill.shapes(getExternalFilesDir(null))));   // personal build fold13u (review): the screens seen, wherever the pack is (a build folder's has no packs folder above it)
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
         // the split's J is its process pool, one worker per fast core (CpuCores), the workers nxpack_worker (engine/peanuts/pack_worker, unpacked with the Python home) run
@@ -2011,6 +2077,9 @@ public final class PackService extends Service {
                 return true;
             case MSG_MOD_SHADERS_STOP:   // Play without them
                 if (modShadersRunning) engine.interrupt();
+                return true;
+            case MSG_HUD:   // personal build fold13: the HUD at the edges for this screen
+                hud(m);
                 return true;
             default:
                 return false;

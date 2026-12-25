@@ -394,6 +394,9 @@ typedef struct vka_img {
     // through (1 linear, 2 sRGB); rb_holds: how many of its holds are a readback's (they read no field of it unlocked: img_storage_upgrade does not count them)
     uint64_t rb_gen, rb_fence, rb_pgen, rb_pfence, rb_frame; uint8_t rb_rt, rb_redrawn, rb_pok, rb_srgb; uint16_t rb_holds;
     uint32_t smap_n;   // its entries in the serial map (vka_smap.h vksm_del_im), under g_tmu
+    // its views' own epoch (vka_tex_int.h views_retired): raised when its VkImage is swapped in place (it stays alive, its old views go), which the recording
+    // memos check beside the global g_tgen; in the struct's tail padding (the size below is unchanged)
+    _Atomic uint32_t vepoch;
     uint64_t *sb_ph; uint32_t sb_np; uint8_t sb_ok;   // DM_VK_REUP_SAME (vka_tex_upload.c same_skip): a hash per 4 KiB page of its storage as the image holds it (0 = not known), sb_np pages; sb_ok: the hashes stand
     uint32_t dg_n, dg_same; uint64_t dg_bytes, dg_hash;   // DM_VK_REUP_LOG (vka_tex_upload.c reup_note): re-uploads since the last line, those whose bytes matched the previous one, bytes, that hash
 } vka_img;
@@ -829,5 +832,7 @@ void vka_fps_fg(int state, int mult);
 enum { VKA_FG_MAX = 3 };
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
                  double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period, uint64_t *wait_ns);   // wait_ns: its CPU wait for the frame's fence
+uint64_t vka_fg_gpu_ns(int *known);   // DM_VK_FG_GRID: how long a generation takes on the GPU from its submission, p90 of the last 64
+uint64_t vka_fg_gpu_max_ns(void);   // DM_VK_FG_GRID_FRAC: the slowest of the same 64 (0: not known)
 uint64_t vka_refresh_ns(void);   // vka_present.c: the panel's refresh period in ns from display timing, 0 when not known (present thread)
 #include "vka_tf.h"   // NVN transform feedback (vka_tf.c)

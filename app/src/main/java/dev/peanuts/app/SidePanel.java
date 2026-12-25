@@ -746,6 +746,7 @@ final class SidePanel extends FrameLayout {
         under.accept(level);
 
         picture(k);
+        if (act instanceof GameActivity && dev.peanuts.FreeSpace.on(act)) dev.peanuts.FreeSpace.rows(act, k.section("Companion"), g);   // the companion's place around the picture, live (dev.peanuts.FreeSpace)
 
         k.section("Filter");
         int crt = CrtFilter.mode(act, g);
@@ -770,6 +771,9 @@ final class SidePanel extends FrameLayout {
         int sz = live ? ga.runPictureSize() : Prefs.pictureSize(act, g);
         String noFill = GameSettings.noFill(act, g);   // null for a game that can fill, else the line that says why Fill is not offered
         boolean canFill = noFill == null, fillRun = ga != null && ga.runFill();   // whether this run started with Fill
+        // Fill keeps the 16:9 width on a taller screen where the profile has cam_matrix "fill" rows (fold18: Fill is keep width there); not on top of the
+        // screen-shaped image (GameSettings.screenRendering), which is Fill's own mode for a game with screen_reg rows
+        boolean canWidth = canFill && !GameSettings.screenRendering(act, g) && (live ? Native.keepWidthActive() : GameSettings.keepWidthable(act, g));
         k.section("Picture");
         dev.peanuts.ingame.Row[] shape = new dev.peanuts.ingame.Row[1], size = new dev.peanuts.ingame.Row[1];
         Runnable send = () -> { if (ga != null) ga.picture(shape[0].at() == 1, PictureFit.sizeOfStep(size[0].at())); };
@@ -781,15 +785,26 @@ final class SidePanel extends FrameLayout {
         };
         String line = "Fit keeps the game's shape, Stretch fills the screen" + (canFill ? ", Fill draws the game for this screen." + (Profile.of(g).aspectUntested ? " Untested on this game." : "") : ". " + noFill);
         shape[0] = k.choice(ID_FIT, "aspect", "Shape", line, canFill ? new String[] {"Fit", "Stretch", "Fill"} : new String[] {"Fit", "Stretch"}, canFill && GameSettings.filling(act, g) ? 2 : st ? 1 : 0, i -> {
+            boolean wasFill = canFill && GameSettings.filling(act, g);   // the choice before this one
             if (canFill) {
                 if (i == 2) Prefs.aspect(act, g, ScreenShape.CHOICE);
                 else if (GameSettings.filling(act, g)) Prefs.aspect(act, g, null);
+                if (i != 2) Prefs.screenRender(act, g, false);   // (fold13y) Fit or Stretch leaves the screen-shaped image too
+                if (canWidth) Prefs.fillKeepWidth(act, g, i == 2);   // (fold13v, fold18: Fill is keep width; fold19: not live)
                 say.run();
             }
             send.run();
+            // (fold19) Fill is made at the start (one rule for every game): going into or out of Fill while the game runs pauses it and asks to restart (Display is
+            // stored already) or go on as it is (GameActivity.askRestart: dev.peanuts.ingame.AskCard). Fit <-> Stretch stay live (the present only)
+            if (canFill && live && (i == 2) != fillRun && (i == 2) != wasFill) {   // into or out of Fill against this run, once: Fit <-> Stretch after it does not ask again
+                close();
+                String mode = i == 2 ? "Fill" : i == 1 ? "Stretch" : "Fit";
+                ga.askRestart("Restart to apply " + mode, "Fill is set up when the game starts. Restart to apply " + mode + ", or keep playing as it is.\nUnsaved progress is lost on restart.");
+            }
         });
         say.run();
         size[0] = k.slider(ID_PICTURE, "resize", "Size", "Smaller leaves room for the on-screen controls.", PictureFit.steps(), PictureFit.stepOfSize(sz), i -> PictureFit.sizeOfStep(i) + "%", i -> send.run());
+        if (ga != null && ga.runFov()) fovRows(k);   // (fold12) Field of view and View height, under Size
         TouchControls t = rows.touch();
         float y = t.picturePosition();
         k.choice(ID_PLACE, "place", "Position", "Where the picture sits in the free space of this screen.", new String[] {"Top", "Centre", "Bottom"}, Math.abs(y * 2 - Math.round(y * 2)) < 0.02f ? Math.round(y * 2) : -1, i -> t.setPicturePosition(i / 2f));   // -1: moved somewhere else (Arrange screens)
@@ -797,6 +812,27 @@ final class SidePanel extends FrameLayout {
             if (t.onEditStart != null) t.onEditStart.run();   // closes the panel
             dev.peanuts.companion.ArrangeScreens.open(act);
         }).setEnabled(dev.peanuts.companion.CompanionBeside.notArrangeable(act) == null);
+    }
+
+    /**
+     * (fold12, fold13) Field of view, % of the game's own (fov_plan rows, engine/host/fov_plan.h: Native.fovSet), and View height, % of the view height the picture
+     * moves (shift_add rows: Native.shiftSet): live, kept for this game (Prefs.fovPct, Prefs.shiftPct). A plan may drive one slider, the other, or both
+     */
+    private void fovRows(dev.peanuts.ingame.Cards k) {
+        String g = game();
+        boolean fovOn = Native.fovActive(), shiftOn = Native.shiftActive();
+        if (shiftOn) {
+            k.slider(0, "screen_rotate", "View height", "Moves the 3D picture up or down without turning the camera: above 0 the character sits lower, as on a 16:9 screen.",
+                    (Prefs.SHIFT_MAX - Prefs.SHIFT_MIN) / Prefs.SHIFT_STEP, (Prefs.shiftPct(act, g) - Prefs.SHIFT_MIN) / Prefs.SHIFT_STEP,
+                    i -> { int v = Prefs.SHIFT_MIN + i * Prefs.SHIFT_STEP; return v == 0 ? "Game's" : (v > 0 ? "+" : "") + v + "%"; },
+                    i -> { int pct = Prefs.SHIFT_MIN + i * Prefs.SHIFT_STEP; Prefs.shiftPct(act, g, pct); Native.shiftSet(pct); });
+            if (!fovOn) return;
+        }
+        k.slider(0, "eye", "Field of view", fovOn ? "A wider 3D view, up to 3 times the game's. 100% is the game's own."
+                        : "The game's code did not take it at this start (the log says why). Kept for the next start.",
+                (Prefs.FOV_MAX - Prefs.FOV_MIN) / Prefs.FOV_STEP, (Prefs.fovPct(act, g) - Prefs.FOV_MIN) / Prefs.FOV_STEP,
+                i -> { int v = Prefs.FOV_MIN + i * Prefs.FOV_STEP; return v == 100 ? "Game's" : v + "%"; },
+                i -> { int pct = Prefs.FOV_MIN + i * Prefs.FOV_STEP; Prefs.fovPct(act, g, pct); Native.fovSet(pct); });
     }
 
     // ---- Controls: who plays, the buttons, and the controls on the screen

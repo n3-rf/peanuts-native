@@ -536,7 +536,8 @@ public final class MainActivity extends Activity {
         sharpRow.value(GameUpscaler.sharpName(GameUpscaler.sharp(this)));
         sharpRow.view.setVisibility(GameUpscaler.mode(this) == GameUpscaler.MODE_FSR ? View.VISIBLE : View.GONE);
         drsRow.value(Prefs.DRS_NAMES[Prefs.drs(this)]);
-        lsfgRow.value(!BuildConfig.NX_LSFG ? "Not in this build" : Lsfg.summary(this, null));   // Lsfg.summary: the generator with its multiplier or target, or that LSFG needs the DLL
+        lsfgRow.value(!BuildConfig.NX_LSFG ? "Not in this build" : Lsfg.summary(this, null)
+                + (Lsfg.choice(this) == FrameGenChoice.LSFG && Lsfg.quality(this) ? " · Quality" : ""));   // Lsfg.summary: the generator with its multiplier or target, or that LSFG needs the DLL; LSFG's quality shader set (Lsfg.quality)
         fgOptionsRow.view.setVisibility(BuildConfig.NX_LSFG && Lsfg.on(this) ? View.VISIBLE : View.GONE);   // as FSR sharpness under the Upscaler: only while a generator is chosen
         GpuDriver.Info d = GpuDriver.selected(this);
         gpuRow.value(d == null ? "System" : d.label());
@@ -551,7 +552,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (dev.peanuts.GameReturn.back(this, i)) return;   // the app's icon while a game runs: back to the game, not Home (the launcher's start closed the game's screen above this singleTask root)
+        if (dev.peanuts.GameReturn.back(this, i)) return;   // the app's icon while a game runs: back to the game, not Home (the icon brought Home's task forward; the game's own task waits behind it)
         fromIntent(i);
         dev.peanuts.ctl.Ctl.attach(this);   // as in onCreate
     }
@@ -610,7 +611,9 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onResume() {
+        { android.graphics.Rect b = getWindowManager().getCurrentWindowMetrics().getBounds(); HudFill.noteShape(getExternalFilesDir(null), b.width(), b.height()); }   // personal build fold13: Prepare's HUD overlays
         super.onResume();
+        dev.peanuts.GameReturn.homeInRecents(this, true);   // backport: Home's card in Recents again (a game's screen leaves it out while it shows: one card, the game's)
         resumed = true;
         if (gameBox != null && Game.load(this).size() != games.size()) refresh();   // a card FrontendLaunch added while Home was in the background
         onResumeViews();
@@ -1619,7 +1622,13 @@ public final class MainActivity extends Activity {
         }
         // an older app version's shaders that this version's tools upgrade in place (seconds, no game files: dev.peanuts.build.ShaderUpgradeUi)
         // are upgraded first, behind a short wait; then, or when there is nothing to upgrade or the upgrade cannot be made, the launch goes on as before
-        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchModShaders(g, gd, dump, pickPack))) return;
+        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchHud(g, gd, dump, pickPack, p))) return;
+        launchHud(g, gd, dump, pickPack, p);
+    }
+
+    /** Personal build fold13: the HUD at the edges is Prepare's only (Théo, 30/11: all by hand, no HUD made at a start): the launch goes on */
+    private void launchHud(Game g, File gd, boolean dump, Runnable pickPack, Pack p) {
+        if (isFinishing() || isDestroyed()) return;
         launchModShaders(g, gd, dump, pickPack);
     }
 
