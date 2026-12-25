@@ -32,7 +32,7 @@ public final class GameRestart extends Activity {
 
     static void start(GameActivity g) {
         Intent play = new Intent(g, GameActivity.class).putExtras(g.getIntent());
-        play.removeExtra("pn_lift_at"); play.removeExtra("pn_lift_from"); play.removeExtra("pn_lift_screen");   // LaunchLift's: no cover lift from Home's tile
+        play.removeExtra("pn_lift_at"); play.removeExtra("pn_lift_from"); play.removeExtra("pn_lift_screen");   // the cover lift's extras (dev.peanuts.ui): no lift from Home's tile
         play.removeExtra("peanuts_tv");   // Screens.TV: Screens.startGame decides the TV again, as Home's Play does
         // on the built-in screen, as Home: Screens.startGame picks the game's screen (TV, Swap screens) from the launcher's own display, and on the TV it would skip
         // the TV branch (a game moved to a TV mid-run came back without its TV setup, or on Screen 2 with Swap screens)

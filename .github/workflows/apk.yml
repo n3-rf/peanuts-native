@@ -117,7 +117,7 @@ jobs:
             [ $i = 3 ] && exit 1; sleep 30
           done
           # every APK carries libpeanuts_pack.so (crates/, built by app/build.gradle's nxRustAndroid with the NDK's clang): the Rust crates/rust-toolchain.toml
-          # names, with the phones' target. Gradle runs cargo from app/, where rustup would not see that file: RUSTUP_TOOLCHAIN names it
+          # names, with the phones' target (nxRustAndroid runs cargo in crates/, where rustup reads that file; RUSTUP_TOOLCHAIN only makes it plain)
           T=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' crates/rust-toolchain.toml)
           rustup toolchain install "$T" --profile minimal --target aarch64-linux-android
           echo "RUSTUP_TOOLCHAIN=$T" >> $GITHUB_ENV

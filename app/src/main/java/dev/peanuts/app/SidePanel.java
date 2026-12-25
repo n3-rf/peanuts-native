@@ -676,6 +676,8 @@ final class SidePanel extends FrameLayout {
                 i -> { set.accept(() -> Lsfg.target(act, Lsfg.TARGETS[i])); if ((Lsfg.TARGETS[i] == 0) != (target == 0)) restyle(ID_FG_TARGET); });
         if (target == 0) k.choice(0, "layers", "Frames shown", "For each frame the game draws.", new String[] {"2x", "3x", "4x"}, index(Lsfg.MULTS, Lsfg.multiplier(act)), i -> set.accept(() -> Lsfg.multiplier(act, Lsfg.MULTS[i])));
         if (cur == FrameGenChoice.LSFG) k.choice(0, "motion", "Motion detail", "Lower is faster.", new String[] {"25%", "50%", "75%", "100%"}, index(Lsfg.FLOWS, Lsfg.flow(act)), i -> set.accept(() -> Lsfg.flow(act, Lsfg.FLOWS[i])));
+        if (cur == FrameGenChoice.LSFG) k.choice(0, "layers", "Shaders", "Quality: more detail in the generated frames, about four times the GPU time.", new String[] {"Performance", "Quality"},
+                Lsfg.quality(act, g) ? 1 : 0, i -> set.accept(() -> Lsfg.quality(act, g, i == 1)));   // this game's LSFG shader set (fold36)
     }
 
     private static int index(int[] values, int v) { for (int i = 0; i < values.length; i++) if (values[i] == v) return i; return 0; }

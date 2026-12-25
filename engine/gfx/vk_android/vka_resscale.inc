@@ -136,7 +136,7 @@ int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self) {
     if (im->holds) { n->zold = im->zold; im->zold = n; }   // (a holder may have recorded commands that read the old image, or read im->img unlocked on the recording thread: it stays until they let go)
     else vka_after(vka_fence_last() + 1, img_destroy, n);   // (after the submission being recorded, which holds the blit that reads it)
     if (locked) pthread_mutex_unlock(&vka_rs_mu);
-    views_retired(im);   // views of the old image are gone with it (PEANUTS: its own epoch, vka_tex.c views_retired): the recording memo and the pool slots that name the image are made again
+    views_retired(im);   // views of the old image are gone with it (its own epoch, vka_tex_int.h views_retired): the recording memo and the pool slots that name the image are made again
     redirty_ids(im);
     if (!up) { int r = vkrs_deny_add(&g_rs_deny, (uint32_t)im->d.width, (uint32_t)im->d.height, (uint32_t)im->f.vk, (uint32_t)im->d.flags, (uint8_t)why); im->rs_no = 1;
                if (r < 0 && !vka_rs_st.deny_full++) VRED("res scale: the table of shapes kept at 1x is full (%d): further shapes may change scale again and again", VKRS_DENY_MAX); }
